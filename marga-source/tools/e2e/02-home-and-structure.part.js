@@ -5,7 +5,7 @@
     await page.waitForSelector('#main h1');
     const h1 = await page.textContent('#main h1');
     ok(/Learn to fix production/i.test(h1), `unexpected h1: ${h1}`);
-    eq(await page.title(), 'MARGA by EknathaLabs: DevOps, cloud and SRE training', 'title');
+    eq(await page.title(), 'MARGA: free DevOps, cloud and SRE training with real Linux labs', 'title');
     const text = await page.evaluate(() => document.body.innerText);
     ok(!/\bgit(ops|leaks|ea)/i.test(text), 'visible text mentions git');
     ok(/Labs/.test(text) && /planned/i.test(text), 'home should mention planned labs');

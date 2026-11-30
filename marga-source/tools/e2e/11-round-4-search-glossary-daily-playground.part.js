@@ -336,28 +336,28 @@
     await whyCheck(page, id);
   }
 
-  await test('real Linux lab: 149 scenarios (42 beginner, 49 intermediate, 58 advanced) with a typed fix each; the index filters by level, text and status; one lab runs in the real VM; the empty machine boots; phone width, no overflow', async () => {
+  await test('real Linux lab: 158 scenarios (43 beginner, 54 intermediate, 61 advanced) with a typed fix each; the index filters by level, text and status; one lab runs in the real VM; the empty machine boots; phone width, no overflow', async () => {
     const { ctx, page, issues } = await open(); await go(page, '/linux');
     const labs = await page.evaluate(() => window.ACADEMY.vmlabs.map((x) => ({ id: x.id, level: x.level })));
-    eq(labs.length, 149, '149 scenarios');
-    const PER = { Beginner: 42, Intermediate: 49, Advanced: 58 };
+    eq(labs.length, 158, "158 scenarios");
+    const PER = { Beginner: 43, Intermediate: 54, Advanced: 61 };
     for (const lv of ['Beginner', 'Intermediate', 'Advanced']) eq(labs.filter((x) => x.level === lv).length, PER[lv], lv + ' has ' + PER[lv]);
     ok(/real Linux kernel/i.test(await page.textContent('.tl-warn')), 'honest banner');
     for (const x of labs) ok(vmFixes[x.id] && vmFixes[x.id].length, x.id + ' has a typed fix in tools/vmfixes.json');
-    eq(await page.locator('.tl-item').count(), 42, 'a new visitor starts on the Beginner list');
-    ok(/Showing 42 of 149/.test(await page.textContent('#vm-count')), 'the count is announced');
-    await page.click('.vm-tabs [data-lv="All"]'); eq(await page.locator('.tl-item').count(), 149, 'All shows 149');
+    eq(await page.locator('.tl-item').count(), 43, 'a new visitor starts on the Beginner list');
+    ok(/Showing 43 of 158/.test(await page.textContent('#vm-count')), 'the count is announced');
+    await page.click('.vm-tabs [data-lv="All"]'); eq(await page.locator('.tl-item').count(), 158, 'All shows 158');
     for (const lv of ['Intermediate', 'Advanced', 'Beginner']) { await page.click('.vm-tabs [data-lv="' + lv + '"]'); eq(await page.locator('.tl-item').count(), PER[lv], lv + ' shows ' + PER[lv]); eq(await page.locator('.tl-item .vc-lv:text-is("' + lv + '")').count(), PER[lv], lv + ': every row is ' + lv); }
     await page.click('.vm-tabs [data-lv="All"]'); await page.fill('#vm-q', 'hard link'); ok(await page.locator('.tl-item').count() >= 1 && await page.locator('.tl-item').count() < 10, 'search narrows the list');
     await page.fill('#vm-q', 'zzzz-no-such'); ok(/No scenario matches/.test(await page.textContent('#vm-list')), 'an empty search says so'); await page.fill('#vm-q', '');
-    await page.selectOption('#vm-st', 'done'); eq(await page.locator('.tl-item').count(), 0, 'nothing is solved yet'); await page.selectOption('#vm-st', 'open'); eq(await page.locator('.tl-item').count(), 149, 'all are open');
+    await page.selectOption('#vm-st', 'done'); eq(await page.locator('.tl-item').count(), 0, 'nothing is solved yet'); await page.selectOption('#vm-st', 'open'); eq(await page.locator('.tl-item').count(), 158, 'all are open');
     await page.click('#vm-random'); await page.waitForSelector('#vm-start'); ok(/^#\/linux\/[a-z0-9-]+$/.test(await page.evaluate(() => location.hash)), 'Pick one for me opens a lab');
     await go(page, '/linux?q=' + encodeURIComponent('linux/disks-and-filesystems')); await page.waitForSelector('.tl-item');
     ok(await page.locator('.tl-item').count() >= 5, 'a lesson link filters the list to that lesson\'s labs'); eq(await page.inputValue('#vm-q'), 'linux/disks-and-filesystems', 'the search box shows the filter');
-    await go(page, '/linux?q=&level=All'); eq(await page.locator('.tl-item').count(), 149, 'clearing the query shows all 149');
+    await go(page, '/linux?q=&level=All'); eq(await page.locator('.tl-item').count(), 158, 'clearing the query shows all 158');
     await setProgress(page, allDone()); await go(page, '/lesson/linux/disks-and-filesystems'); await page.waitForSelector('#diy'); ok(await page.locator('.diy-labs a[href^="#/linux?q="]').count() === 1, 'the lesson links to all its labs'); ok(await page.locator('.diy-labs a[href^="#/linux/"]').count() === 4, 'four labs are listed on the lesson page');
     await vmSolve(page, 'disk-full');
-    await go(page, '/linux'); ok((await page.textContent('#vm-progress')).startsWith('1 of 149'), 'the index counts the solved lab');
+    await go(page, '/linux'); ok((await page.textContent('#vm-progress')).startsWith("1 of 158"), 'the index counts the solved lab');
     await page.selectOption('#vm-st', 'done'); await page.click('.vm-tabs [data-lv="All"]'); eq(await page.locator('.tl-item').count(), 1, 'the solved filter shows it');
     await go(page, '/linux/sandbox'); await page.click('#vm-start');
     await page.waitForFunction(() => /machine is running/i.test(document.querySelector('#vm-status').textContent), null, { timeout: 180000 });
@@ -375,12 +375,12 @@
     eq(issues.filter((i) => !/favicon/.test(i)).length, 0, 'no console errors: ' + issues.join(' | '));
   });
 
-  await test('real Linux lab kinds: the Kind filter counts (16 diagnose, 10 several-faults, 11 network, 11 systemd-style, 10 packages, 9 TLS); every diagnose lab refuses a wrong answer and accepts the right one in the page; the several-faults and why prompts are present', async () => {
+  await test('real Linux lab kinds: the Kind filter counts (18 diagnose, 10 several-faults, 20 network, 11 systemd-style, 10 packages, 9 TLS); every diagnose lab refuses a wrong answer and accepts the right one in the page; the several-faults and why prompts are present', async () => {
     const { ctx, page, issues } = await open(); await go(page, '/linux?level=All');
     const kinds = await page.evaluate(() => { const v = window.ACADEMY.vmlabs; return { diagnose: v.filter((x) => x.kind === 'diagnose').length, multi: v.filter((x) => x.faults).length, network: v.filter((x) => x.tag === 'network').length, systemd: v.filter((x) => x.tag === 'systemd').length, packages: v.filter((x) => x.tag === 'packages').length, tls: v.filter((x) => x.tag === 'tls').length, why: v.filter((x) => x.why).length }; });
-    eq(kinds.diagnose, 16, 'diagnose labs'); eq(kinds.packages, 10, 'package labs'); eq(kinds.tls, 9, 'TLS labs'); eq(kinds.multi, 10, 'several-faults labs'); eq(kinds.network, 11, 'network labs'); eq(kinds.systemd, 11, 'systemd-style labs'); ok(kinds.why >= 20, 'at least 20 labs ask why: ' + kinds.why);
-    for (const [v, n] of [['diagnose', 16], ['multi', 10], ['network', 11], ['systemd', 11], ['packages', 10], ['tls', 9]]) { await page.selectOption('#vm-tp', v); eq(await page.locator('.tl-item').count(), n, v + ' filter shows ' + n); }
-    await page.selectOption('#vm-tp', 'fix'); eq(await page.locator('.tl-item').count(), 149 - 16, 'the fix filter hides diagnose labs');
+    eq(kinds.diagnose, 18, 'diagnose labs'); eq(kinds.packages, 10, 'package labs'); eq(kinds.tls, 9, 'TLS labs'); eq(kinds.multi, 10, 'several-faults labs'); eq(kinds.network, 20, 'network labs'); eq(kinds.systemd, 11, 'systemd-style labs'); ok(kinds.why >= 20, 'at least 20 labs ask why: ' + kinds.why);
+    for (const [v, n] of [['diagnose', 18], ['multi', 10], ['network', 20], ['systemd', 11], ['packages', 10], ['tls', 9]]) { await page.selectOption('#vm-tp', v); eq(await page.locator('.tl-item').count(), n, v + ' filter shows ' + n); }
+    await page.selectOption('#vm-tp', 'fix'); eq(await page.locator('.tl-item').count(), 158 - 18, 'the fix filter hides diagnose labs');
     const dg = await page.evaluate(() => window.ACADEMY.vmlabs.filter((x) => x.kind === 'diagnose').map((x) => x.id));
     for (const id of dg) {
       const a = vmAnswers[id];
@@ -401,7 +401,7 @@
     await test('real Linux lab, ' + level + ' scenarios: each one boots a real kernel, fails its checks, accepts its typed fix and is remembered', async () => {
       const { ctx, page, issues } = await open(); await go(page, '/linux');
       const ids = await page.evaluate((lv) => window.ACADEMY.vmlabs.filter((x) => x.level === lv).map((x) => x.id), level);
-      eq(ids.length, { Beginner: 42, Intermediate: 49, Advanced: 58 }[level], level + ' count');
+      eq(ids.length, { Beginner: 43, Intermediate: 54, Advanced: 61 }[level], level + ' count');
       const only = process.env.VMONLY ? process.env.VMONLY.split(',') : null;
       const failed = [];
       for (const id of ids) { if (only && !only.includes(id)) continue; try { await vmSolve(page, id); } catch (err) { failed.push(id + ': ' + String(err.message || err).slice(0, 300)); } }

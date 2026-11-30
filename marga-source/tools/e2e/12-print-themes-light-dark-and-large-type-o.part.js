@@ -18,7 +18,7 @@
 
   await test('home page: the Real Linux labs band shows the scenario count and links to the labs, the Kind filters and the empty machine', async () => {
     const { ctx, page, issues } = await open(); await go(page, '/'); await page.waitForSelector('.vmx');
-    const t = await page.textContent('.vmx'); ok(/149 production-style scenarios/.test(t), 'count in the band: ' + t.slice(0, 160));
+    const t = await page.textContent('.vmx'); ok(/158 production-style scenarios/.test(t), 'count in the band: ' + t.slice(0, 160));
     ok(await page.locator('.vmx a[href="#/linux"]').count() >= 1 && await page.locator('.vmx a[href="#/linux/sandbox"]').count() === 1, 'buttons');
     for (const k of ['packages', 'tls']) ok(await page.locator('.vmx-kinds a[href*="topic=' + k + '"]').count() === 1, 'chip ' + k);
     await page.click('.vmx-kinds a[href*="topic=tls"]'); await page.waitForSelector('.tl-item'); eq(await page.locator('.tl-item').count(), 9, 'the TLS chip opens the nine TLS labs');
@@ -396,7 +396,7 @@
   await test('failure and recovery explainers: one filter, 85 stories, every skill has two, each linked to a lesson and its paths', async () => {
     const { ctx, page, issues } = await open();
     await go(page, '/explainers?kind=failure'); await page.waitForSelector('.exf-chip');
-    eq(await page.locator('#exf-list li:not([hidden])').count(), 219, 'failure stories shown');
+    eq(await page.locator('#exf-list li:not([hidden])').count(), 225, 'failure stories shown');
     eq(await page.isChecked('#exf-fail'), true, 'filter checked from the URL');
     eq(await page.locator('#exf-list .exf-g:not([hidden])').count(), data.modules.length, 'every skill has failure stories');
     for (const g of await page.locator('#exf-list .exf-g:not([hidden])').all()) ok((await g.locator('li:not([hidden])').count()) >= 2, 'two or more per skill');
@@ -474,7 +474,7 @@
     eq(names.indexOf('Real Linux labs'), names.indexOf('Practice') + 1, 'Real Linux labs right after Practice');
     await page.hover('#topnav a[data-nav="paths"]');
     await page.waitForSelector('#pmega:not([hidden]) .pm-col');
-    eq(await page.locator('#pmega .pm-col').count(), 6, 'six path columns');
+    eq(await page.locator('#pmega .pm-col').count(), data.paths.live.length, 'a column for every path');
     const skills = await page.locator('#pmega .pm-col').first().locator('.pm-list li').count();
     ok(skills >= 15, 'first path lists its skills: ' + skills);
     const bad = /undefined|NaN|\[object Object\]/.test(await page.textContent('#pmega')); eq(bad, false, 'panel text clean');

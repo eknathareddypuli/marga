@@ -833,7 +833,7 @@ function checkLabsAndChallenges() {
   const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
   const FORBID = /\bgit(ops|leaks|ea)/i, EMOJI = /\p{Extended_Pictographic}/u, ARROW = /[←→⇒]/;
   const vm = A.vmlabs || [], seen = new Set();
-  if (vm.length < 149) err('vm', 'need at least 149 real Linux scenarios');
+  if (vm.length < 158) err('vm', 'need at least 158 real Linux scenarios');
   for (const lv of LEVELS) if (vm.filter((x) => x.level === lv).length < 30) err('vm', `need at least 30 ${lv} scenarios`);
   const answers = JSON.parse(fs.readFileSync(path.join(__dirname, 'vmanswers.json'), 'utf8'));
   for (const f of ['systemctl', 'journalctl', 'sdlib.sh', 'sdrun', 'sdboot', 'netlib.sh', 'inns', 'apt', 'dpkg', 'apt-mark', 'pkglib.sh', 'repolib.sh', 'tlslib.sh', 'shop-tls', 'update-ca-certificates', 'fn.sh']) if (!fs.existsSync(path.join(SRC, 'vm', 'shims', f))) err('vm', `src/vm/shims/${f} is missing`);

@@ -118,7 +118,7 @@
     }
     ok(data.games.filter((x) => x.module === 'go').length >= 3, 'go incident games');
     ok(data.games.filter((x) => x.module === 'helm').length >= 2, 'helm games');
-    for (const p of data.paths.live.filter((q) => !['ai','mlops'].includes(q.id))) { ok(p.modules.indexOf('go') > p.modules.indexOf('python'), p.id + ' go after python'); ok(p.modules.indexOf('helm') > p.modules.indexOf('kubernetes'), p.id + ' helm after kubernetes'); }
+    for (const p of data.paths.live) { if (p.modules.includes('go') && p.modules.includes('python')) ok(p.modules.indexOf('go') > p.modules.indexOf('python'), p.id + ' go after python'); if (p.modules.includes('helm') && p.modules.includes('kubernetes')) ok(p.modules.indexOf('helm') > p.modules.indexOf('kubernetes'), p.id + ' helm after kubernetes'); }
     const lx = data.modules.find((x) => x.id === 'linux');
     ok(lx.lessons.length >= 22 && lx.lessons.some((l) => /debugging/.test(l)), 'linux has a debugging lesson');
     for (const sl of ['kernel-modules-sysctl-and-boot-parameters', 'processes-memory-and-the-oom-killer', 'system-calls-strace-and-perf']) ok(lx.lessons.some((l) => l.endsWith(sl)), 'kernel lesson ' + sl);
@@ -143,7 +143,7 @@
       ok(data.sheets[id], id + ' cheat sheet');
     }
     const ap = data.paths.live.find((p) => p.id === 'ai');
-    ok(ap && ap.modules.join() === 'linux,git,python,networking,llm,prompting,claude-skills,mcp', 'ai path modules');
+    ok(ap && ap.modules.join() === 'linux,git,python,networking,llm,prompting,claude-skills,mcp,agent-platforms', 'ai path modules');
     ok(data.arch.length >= 60, 'architecture studies: ' + data.arch.length);
     for (const k of ['anthropic', 'openai-redis', 'replit', 'air-canada', 'datatalks-terraform', 'ingress-nginx', 'postmark', 'leap-second-2012', 'dirty-pipe', 'dirty-cow']) ok(data.arch.some((a) => a.id.indexOf(k) >= 0), 'study ' + k);
     ok(data.arch.some((a) => a.modules.indexOf('terraform') >= 0 && a.modules.length), 'terraform study');
@@ -214,7 +214,7 @@
     if (await page.locator('.menu-btn').isVisible()) await page.click('.menu-btn');
     await page.click('.nav-more-btn'); ok(await page.locator('#nav-more-menu').isVisible(), 'Elsewhere opens');
     eq(await page.getAttribute('.nav-more-btn', 'aria-expanded'), 'true', 'aria-expanded true');
-    eq(await page.locator('#nav-more-menu a').count(), 4, 'four links in Elsewhere');
+    eq(await page.locator('#nav-more-menu a').count(), 5, 'five links in Elsewhere');
     await page.keyboard.press('Escape'); ok(await page.locator('#nav-more-menu').isHidden(), 'Escape closes it');
     eq(await page.locator('.goal-list a, .gs-list a').count() >= 5, true, 'home links to five goals');
     await go(page, '/find-my-path');
@@ -410,7 +410,7 @@
   await test('round 32: lab cards, 100-day grid, winding skill map, progress share card, one-row phone header', async () => {
     const { ctx, page, issues } = await open({ viewport: { width: 1280, height: 900 } });
     await go(page, '/linux?level=All');
-    ok(await page.locator('.vm-card').count() === 149 && await page.locator('.vm-card .vc-go a').count() === 149, 'lab cards with a Start button each');
+    ok(await page.locator('.vm-card').count() === 158 && await page.locator('.vm-card .vc-go a').count() === 158, 'lab cards with a Start button each');
     await go(page, '/plan/sre-100');
     eq(await page.locator('.pg-d').count(), 100, '100 grid cells');
     ok(await page.locator('.pg-d.pg-today').count() === 1 && await page.locator('.pg-d.pg-review').count() >= 10, 'today and review days marked');

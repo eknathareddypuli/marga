@@ -256,3 +256,8 @@ Delete the old `assets` folder, then upload everything in the zip (keep `packs/`
 
 ## Round 53 addendum
 Delete the old `assets` folder, then upload everything in the zip (keep `packs/`). No other deploy changes.
+
+## Round 54 notes
+- New root files: `og.png`, `skills/`, `linux-labs/`, `plans/`. Upload everything in the zip (keep `packs/`) and delete the old `assets` folder first.
+- After deploying, submit `https://marga.eknathalabs.com/sitemap.xml` in Google Search Console and Bing Webmaster Tools, and check the preview card with the platform debuggers (they cache old cards for days).
+- The Linux lab image (`vm/initrd.gz`) changed because of the new labs; the service worker picks it up on the next visit.
