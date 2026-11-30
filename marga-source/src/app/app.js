@@ -557,7 +557,7 @@ function homeView() {
     return '<button type="button" role="tab" class="tab' + (x.id === p.id ? ' on' : '') + '" data-act="pick-path" data-id="' + x.id + '" aria-selected="' + (x.id === p.id) + '">' + e(x.title) + '</button>';
   }).join('');
   var pp = pathProgress(p);
-  view.title = 'MARGA by EknathaLabs: DevOps, cloud and SRE training';
+  view.title = 'MARGA: free DevOps, cloud and SRE training with real Linux labs';
   view.nav = '';
   var roles = LIVE.map(function (x) {
     var pr = pathProgress(x), on = x.id === p.id;
