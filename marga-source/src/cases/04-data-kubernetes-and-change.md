@@ -90,7 +90,7 @@ lesson: Automation fails under combined faults, so test failover with game days 
 company: Okta
 year: 2023
 area: Identity and security
-modules: security, cloud
+modules: security, cloud, agent-platforms
 source: Okta root cause report | https://sec.okta.com/articles/2023/11/unauthorized-access-oktas-support-case-management-system-root-cause/
 what: Between 28 September and 17 October 2023 an attacker downloaded files linked to 134 customers from Okta's support case system. Session tokens in some files were used to hijack sessions of five customers.
 cause: A service account for the support system had its username and password saved in a personal browser profile on a company laptop. Customers had attached browser traffic files that contained session tokens. Different log events for two ways of viewing files meant the downloads were not detected for about two weeks.
