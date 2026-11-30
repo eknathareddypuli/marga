@@ -4271,5 +4271,276 @@
   ],
   "answer": "3.2.1",
   "tag": "packages"
+ },
+ {
+  "id": "icmp-echo-ignored",
+  "title": "The server that ignores ping",
+  "level": "Beginner",
+  "minutes": 8,
+  "lesson": "networking/troubleshooting-toolkit",
+  "story": "Monitoring says the web server at 10.4.0.10 is down because its ping check fails. Customers say the site works. Somebody tuned the server last week. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Find why ping gets no answer and fix it on the server.",
+  "goals": [
+   "ping -c1 -W1 10.4.0.10 answers.",
+   "The web service on port 8080 keeps answering."
+  ],
+  "hints": [
+   "wget -qO- http://10.4.0.10:8080/ works, so the server is up. Only ICMP echo is affected.",
+   "Linux has a setting that makes it ignore echo requests: look at net.ipv4.icmp_echo_ignore_all inside the server: inns web sysctl net.ipv4.icmp_echo_ignore_all",
+   "Set it back to 0: inns web sysctl -w net.ipv4.icmp_echo_ignore_all=0"
+  ],
+  "solution": "ping -c1 -W1 10.4.0.10\nwget -qO- http://10.4.0.10:8080/\ninns web sysctl net.ipv4.icmp_echo_ignore_all\ninns web sysctl -w net.ipv4.icmp_echo_ignore_all=0\nping -c1 -W1 10.4.0.10",
+  "tag": "network",
+  "why": {
+   "q": "Does a failing ping prove a server is down?",
+   "o": [
+    "Yes, always",
+    "No, ping can be turned off while the service works",
+    "Only on Mondays"
+   ],
+   "a": 1,
+   "x": "Ping uses ICMP, a different protocol from the service. A server can drop ICMP and still serve traffic, so test the real service as well."
+  }
+ },
+ {
+  "id": "static-arp-wrong-mac",
+  "title": "The neighbour entry nobody remembers",
+  "level": "Intermediate",
+  "minutes": 11,
+  "lesson": "networking/dhcp-arp-and-the-local-network",
+  "story": "The app at 10.4.1.10 is on the same network as this machine, yet nothing reaches it: ping and wget both hang. The server itself is healthy. A teammate once pinned its hardware address by hand to debug something. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Find what is wrong on this machine and fix it.",
+  "goals": [
+   "ping -c1 -W1 10.4.1.10 answers.",
+   "wget -qO- http://10.4.1.10:8080/ answers \"app ready\"."
+  ],
+  "hints": [
+   "A packet on the local network needs the target's hardware (MAC) address. The kernel keeps these in the ARP table: arp -n",
+   "Look for an entry with the flag M (permanent, set by hand). Is its hardware address the real one? Compare with inns app ip link show.",
+   "Remove the wrong entry and let the kernel learn it again: arp -i h-app -d 10.4.1.10"
+  ],
+  "solution": "arp -n\ninns app ip link show\narp -i h-app -d 10.4.1.10\nping -c1 -W1 10.4.1.10\nwget -qO- http://10.4.1.10:8080/",
+  "tag": "network",
+  "why": {
+   "q": "What does a permanent ARP entry do?",
+   "o": [
+    "It is relearned every minute",
+    "It never expires, even when it is wrong",
+    "It speeds up DNS"
+   ],
+   "a": 1,
+   "x": "A permanent (static) entry is set by hand and the kernel never replaces it. If the hardware address changes or was wrong, traffic goes to nobody until you delete it."
+  }
+ },
+ {
+  "id": "route-source-hint",
+  "title": "The route that signs with the wrong address",
+  "level": "Intermediate",
+  "minutes": 12,
+  "lesson": "networking/routing-and-nat",
+  "story": "This machine cannot reach the database at 10.4.2.10, but the database can be pinged from its own side and the route looks normal at a glance. The database host has no route to any network except its own. Packets are leaving, answers are not coming back. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Find the cause on this machine and fix it.",
+  "goals": [
+   "wget -qO- http://10.4.2.10:5432/ answers \"orders-db ready\".",
+   "The database host stays as it is (no changes inside it)."
+  ],
+  "hints": [
+   "Read the route carefully: ip route show. The route to 10.4.2.0/24 has an extra word after dev.",
+   "A route can carry \"src ADDRESS\": the source address put on packets sent through it. The database has no way to answer 10.4.8.1.",
+   "Rewrite the route without the src hint: ip route replace 10.4.2.0/24 dev h-db"
+  ],
+  "solution": "ip route\nip addr show\nip route replace 10.4.2.0/24 dev h-db\nwget -qO- http://10.4.2.10:5432/",
+  "tag": "network",
+  "why": {
+   "q": "What does \"src\" on a route change?",
+   "o": [
+    "The speed of the link",
+    "The source address of packets sent through that route",
+    "The destination network"
+   ],
+   "a": 1,
+   "x": "It sets the source address the kernel puts on outgoing packets. If the other side has no way back to that address, requests arrive and answers vanish."
+  }
+ },
+ {
+  "id": "ip-rule-hijack",
+  "title": "The rule that sends everything nowhere",
+  "level": "Advanced",
+  "minutes": 14,
+  "lesson": "networking/routing-and-nat",
+  "story": "Nothing outside the machine is reachable any more, but ip route shows the right route to the web server at 10.4.3.10. The error says \"Network is unreachable\". Somebody experimented with policy routing yesterday. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Find what is overriding the routing table and remove only that.",
+  "goals": [
+   "wget -qO- http://10.4.3.10:8080/ answers \"portal ready\".",
+   "The route to 10.4.3.0/24 in the main table is kept."
+  ],
+  "hints": [
+   "The main table is not the only one the kernel reads. ip rule lists the order of tables, lowest priority number first.",
+   "A rule with a low number sends all traffic to another table. Look at that table: ip route show table 200",
+   "Remove the rule, not the main route: ip rule del priority 100"
+  ],
+  "solution": "ip route\nwget -T2 -qO- http://10.4.3.10:8080/\nip rule\nip route show table 200\nip rule del priority 100\nwget -qO- http://10.4.3.10:8080/",
+  "tag": "network",
+  "why": {
+   "q": "Why can a correct route in the main table be ignored?",
+   "o": [
+    "The main table is read only on Fridays",
+    "An ip rule with a lower priority number sends the lookup to another table first",
+    "Routes expire after an hour"
+   ],
+   "a": 1,
+   "x": "Rules are checked from the lowest number up. A rule that matches and points to a table with a default or unreachable route decides before the main table is read."
+  }
+ },
+ {
+  "id": "sysctl-typo",
+  "title": "The setting that was never applied",
+  "level": "Intermediate",
+  "minutes": 10,
+  "lesson": "linux/kernel-modules-sysctl-and-boot-parameters",
+  "story": "This machine is meant to forward packets. After the last reboot it stopped, even though /etc/sysctl.conf has a line for it. Running sysctl -p prints an error. Fix the file so the setting applies, and apply it now.",
+  "goals": [
+   "net.ipv4.ip_forward is 1 right now.",
+   "/etc/sysctl.conf contains a correct net.ipv4.ip_forward line, so it survives a reboot."
+  ],
+  "hints": [
+   "sysctl -p reads /etc/sysctl.conf and reports lines it cannot apply. Run it and read the message.",
+   "The key is misspelled. Compare it with sysctl net.ipv4.ip_forward.",
+   "Correct the line (sed -i or an editor), then run sysctl -p again."
+  ],
+  "solution": "sysctl net.ipv4.ip_forward\nsysctl -p\ncat /etc/sysctl.conf\nsed -i \"s/ip_foward/ip_forward/\" /etc/sysctl.conf\nsysctl -p\nsysctl net.ipv4.ip_forward",
+  "tag": "network",
+  "why": {
+   "q": "Why write a setting in /etc/sysctl.conf as well as with sysctl -w?",
+   "o": [
+    "sysctl -w is slower",
+    "A value set with -w is lost at the next boot",
+    "The file is read only when you log in"
+   ],
+   "a": 1,
+   "x": "sysctl -w changes the running kernel only. The file is read at boot, so a setting you want to keep must be in the file (and spelled correctly)."
+  }
+ },
+ {
+  "id": "ipv6-address-missing",
+  "title": "The IPv6 client with no IPv6 server address",
+  "level": "Intermediate",
+  "minutes": 12,
+  "lesson": "networking/ipv6-essentials",
+  "story": "A monitoring probe connects to the web server at fd00:6::10 and fails, while the IPv4 address works. The server (inside a private network) listens on all addresses, but it was never given the IPv6 address. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Add the missing address on the server.",
+  "goals": [
+   "wget -qO- \"http://[fd00:6::10]:8080/\" answers \"v6 ready\".",
+   "The IPv4 address 10.4.6.10 keeps working."
+  ],
+  "hints": [
+   "ping6 -c1 -W1 fd00:6::10 fails: check the server side with inns web ip -6 addr.",
+   "The server has an IPv4 address only. This machine already has fd00:6::1/64 on its side.",
+   "Give the server the address: inns web ip -6 addr add fd00:6::10/64 dev w-h"
+  ],
+  "solution": "ping6 -c1 -W1 fd00:6::10\ninns web ip -6 addr\ninns web ip -6 addr add fd00:6::10/64 dev w-h\nwget -qO- \"http://[fd00:6::10]:8080/\"",
+  "tag": "network",
+  "why": {
+   "q": "Is an IPv6 client able to reach a server that only has an IPv4 address?",
+   "o": [
+    "Yes, automatically",
+    "No, the server needs an IPv6 address (or a translator in the path)",
+    "Only with DNS"
+   ],
+   "a": 1,
+   "x": "IPv4 and IPv6 are separate networks. A host must hold an address in the family the client uses, even when its service listens on every address."
+  }
+ },
+ {
+  "id": "rp-filter-asymmetric",
+  "title": "Requests arrive, but only on the wrong door",
+  "level": "Advanced",
+  "minutes": 16,
+  "lesson": "linux/networking-in-the-kernel-sockets-and-conntrack",
+  "story": "The web server at 10.1.0.10 has two network cards. Requests from 10.9.0.1 arrive on one card, but the server's route back to that address goes out the other card (through a second router, which does reach the sender). The service never sees the requests. Another team set the kernel to strict reverse path filtering on this server. The lab builds a small private network inside the machine with network namespaces (inns NAME command runs a command inside one; ls /run/ns lists them). Make the server accept the requests without changing any routes.",
+  "goals": [
+   "wget -qO- http://10.1.0.10:8080/ answers \"web ready\".",
+   "No route is added, changed or removed anywhere."
+  ],
+  "hints": [
+   "Strict reverse path filtering (rp_filter=1) drops a packet when the best route back to its source is not the interface it arrived on. Look: inns web sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.wa.rp_filter",
+   "The kernel uses the larger of the \"all\" and the per-interface value. 2 means loose: accept if the source is reachable via any interface.",
+   "Set both to 2: inns web sh -c \"echo 2 > /proc/sys/net/ipv4/conf/all/rp_filter; echo 2 > /proc/sys/net/ipv4/conf/wa/rp_filter\""
+  ],
+  "solution": "wget -T2 -qO- http://10.1.0.10:8080/\ninns web ip route\ninns web sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.wa.rp_filter\ninns web sh -c \"echo 2 > /proc/sys/net/ipv4/conf/all/rp_filter; echo 2 > /proc/sys/net/ipv4/conf/wa/rp_filter\"\nwget -qO- http://10.1.0.10:8080/",
+  "tag": "network",
+  "why": {
+   "q": "What does rp_filter=2 (loose) allow that rp_filter=1 (strict) drops?",
+   "o": [
+    "Packets whose best return route uses a different interface, if the source is reachable at all",
+    "Packets with no source address",
+    "Packets bigger than the MTU"
+   ],
+   "a": 0,
+   "x": "Strict mode requires the reply path to use the arrival interface. Loose mode only requires the source to be routable somewhere, which allows asymmetric routing."
+  }
+ },
+ {
+  "id": "default-metric-winner",
+  "title": "Two default routes, one wins",
+  "level": "Intermediate",
+  "minutes": 9,
+  "lesson": "networking/routing-and-nat",
+  "story": "This machine has two default routes, one per uplink, and the team argues about which one carries internet traffic. Diagnose only: use the routing table, do not change anything.",
+  "goals": [
+   "Look around the machine with real commands. Do not change anything. Type your diagnosis in the box under the terminal and press Submit."
+  ],
+  "hints": [
+   "ip route lists both default routes and their metrics.",
+   "With equal prefixes the route with the lowest metric wins.",
+   "ip route get 8.8.8.8 asks the kernel which route it would use."
+  ],
+  "solution": "ip route\nip route get 8.8.8.8\nAnswer: 10.7.2.1",
+  "kind": "diagnose",
+  "ask": "Which gateway carries traffic to an address such as 8.8.8.8? Give its IP address.",
+  "accept": [
+   "10\\.7\\.2\\.1"
+  ],
+  "answer": "10.7.2.1 (the default route with metric 100)",
+  "tag": "network",
+  "why": {
+   "q": "With two routes to the same prefix, which is used?",
+   "o": [
+    "The one with the lowest metric",
+    "The one added first",
+    "Both at once, always"
+   ],
+   "a": 0,
+   "x": "The kernel prefers the lowest metric. Only when metrics are equal does it use other tie-breakers (or multipath if configured)."
+  }
+ },
+ {
+  "id": "which-table-wins",
+  "title": "Which routing table answers?",
+  "level": "Advanced",
+  "minutes": 12,
+  "lesson": "networking/routing-and-nat",
+  "story": "Policy routing is set up on this machine with several rules and tables. A request to 192.168.5.7 takes a surprising path. Diagnose only: read the rules, do not change anything.",
+  "goals": [
+   "Look around the machine with real commands. Do not change anything. Type your diagnosis in the box under the terminal and press Submit."
+  ],
+  "hints": [
+   "ip rule lists the rules from the lowest priority number up. The first rule that matches and finds a route wins.",
+   "Which rules match a destination of 192.168.5.7 from any source?",
+   "Then ip route show table N shows what that table holds."
+  ],
+  "solution": "ip rule\nip route show table 20\nip route show table 30\nAnswer: table 20",
+  "kind": "diagnose",
+  "ask": "Which routing table decides the route for a packet from 10.20.0.2 to 192.168.5.7? Give the table number.",
+  "accept": [
+   "\\b20\\b"
+  ],
+  "answer": "Table 20 (rule 200 matches the destination 192.168.0.0/16 before rule 300)",
+  "tag": "network",
+  "why": {
+   "q": "In what order does the kernel read ip rules?",
+   "o": [
+    "Highest number first",
+    "Lowest priority number first",
+    "Alphabetical"
+   ],
+   "a": 1,
+   "x": "Lower numbers are checked first. The first rule that matches and whose table has a route decides the lookup."
+  }
  }
 ]
