@@ -96,3 +96,11 @@ sum by (action) (increase(remediation_rollbacks_total[7d]))
 ```
 
 Watch rollback share, repeat fixes on one target, weekly precision and recall, and data freshness per source.
+
+## Watch out for
+
+> **Warning:** An automatic fix without a rollback plan turns one fault into two.
+
+> **Warning:** A model suggestion is a lead, not proof. Check the evidence before acting.
+
+> **Warning:** An agent with broad credentials can be steered by text it reads. Give it the narrowest tokens.
