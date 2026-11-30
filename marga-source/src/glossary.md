@@ -2346,3 +2346,38 @@ def: A registry layer identified by a digest of its content, so identical layers
 module: infra-design
 plain: A group of hosts updated together.
 def: A stage in a rollout, such as canary or first wave, with health checks before the next group is changed.
+
+## Agent loop
+module: agent-platforms
+plain: The repeated cycle of choose, act and observe.
+def: A cycle in which a model chooses an action, a tool runs it and the result goes back into the context until a goal or a limit is reached.
+
+## Run budget
+module: agent-platforms
+plain: Limits on how much one agent run may do.
+def: A cap on steps, time, tokens or cost for a single run, with a rule to stop and report when it is reached.
+
+## Tool poisoning
+module: agent-platforms
+plain: Hidden instructions inside a tool description.
+def: Text placed in a tool description or result that the model reads as an instruction, used to steer an agent into harmful actions.
+
+## MCP gateway
+module: agent-platforms
+plain: One entry point for all MCP traffic.
+def: A service between agents and MCP servers that authenticates callers, enforces policy and limits, and records every call.
+
+## Rug pull
+module: agent-platforms
+plain: A server that changes after it was approved.
+def: A tool or server that behaves well during review and later changes its description or behaviour, so pinning and change alerts are needed.
+
+## Golden task
+module: agent-platforms
+plain: A fixed test case for an agent.
+def: A real task with a program checkable definition of success, used to compare agent versions and gate releases.
+
+## Path grader
+module: agent-platforms
+plain: A check on how an agent got its result.
+def: A test that looks at the actions taken, such as forbidden tool calls, and not only at the final answer.
