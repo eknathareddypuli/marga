@@ -30,6 +30,14 @@ module: finops
 | Savings plan | Steady baseline | Unused commitment |
 | Spot | Restartable work | Interruption |
 
+## AI and GPU cost
+
+| Question | Check |
+|----------|-------|
+| Are GPUs busy? | Utilisation and memory per workload |
+| What does a request cost? | Tokens in and out times price |
+| Which team owns it? | Owner labels on GPU workloads |
+
 ## Habits
 
 | Habit | Rhythm |

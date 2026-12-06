@@ -7,19 +7,19 @@ module: kubernetes
 ## Repositories and search
 
 ```bash
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm repo update
 helm repo list
 helm search repo nginx --versions | head
-helm show chart bitnami/nginx
-helm show values bitnami/nginx > default-values.yaml
+helm show chart podinfo/podinfo
+helm show values podinfo/podinfo > default-values.yaml
 ```
 
 ## Install, upgrade, roll back
 
 ```bash
-helm install web bitnami/nginx -n shop --create-namespace -f values-prod.yaml
-helm upgrade --install web bitnami/nginx -n shop -f values-prod.yaml --atomic --timeout 5m
+helm install web podinfo/podinfo -n shop --create-namespace -f values-prod.yaml
+helm upgrade --install web podinfo/podinfo -n shop -f values-prod.yaml --atomic --timeout 5m
 helm list -n shop
 helm status web -n shop
 helm history web -n shop
@@ -32,12 +32,12 @@ Keep overrides in values files, not `--set`. `--atomic` rolls back a failed upgr
 ## Inspect and debug
 
 ```bash
-helm template web bitnami/nginx -f values-prod.yaml
+helm template web podinfo/podinfo -f values-prod.yaml
 helm template web ./chart --debug
 helm lint ./chart
 helm get values web -n shop
 helm get manifest web -n shop
-helm diff upgrade web bitnami/nginx -n shop -f values-prod.yaml
+helm diff upgrade web podinfo/podinfo -n shop -f values-prod.yaml
 ```
 
 `helm diff` needs the diff plugin. `helm template` never touches the cluster.
@@ -103,12 +103,12 @@ Base files stay valid YAML; overlays patch them per environment.
 ## Find and inspect charts
 
 ```bash
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm repo update
 helm search repo nginx --versions | head
-helm show values bitnami/nginx > values-default.yaml
-helm show chart bitnami/nginx
-helm pull bitnami/nginx --untar --version 18.2.0
+helm show values podinfo/podinfo > values-default.yaml
+helm show chart podinfo/podinfo
+helm pull podinfo/podinfo --untar --version 6.7.0
 helm lint ./mychart
 helm template web ./mychart -f values-prod.yaml | less
 ```
