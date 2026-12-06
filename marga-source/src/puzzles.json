@@ -1,0 +1,449 @@
+[
+ {
+  "id": "p00",
+  "title": "Deployment never matches its pods",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: apps/v1",
+   "kind: Deployment",
+   "metadata:",
+   "  name: web",
+   "spec:",
+   "  replicas: 2",
+   "  selector:",
+   "    matchLabels:",
+   "      app: web",
+   "  template:",
+   "    metadata:",
+   "      labels:",
+   "        app: site",
+   "    spec:",
+   "      containers:",
+   "      - name: web",
+   "        image: nginx:1.27"
+  ],
+  "bug": 12,
+  "why": "The pod template label must match the selector. The selector asks for app: web but the pods are labelled app: site, so the API rejects the Deployment.",
+  "fix": "app: web"
+ },
+ {
+  "id": "p01",
+  "title": "The Service that reaches nothing",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: v1",
+   "kind: Service",
+   "metadata:",
+   "  name: api",
+   "spec:",
+   "  selector:",
+   "    app: api",
+   "  ports:",
+   "  - port: 80",
+   "    targetPort: 8080",
+   "    protocol: UDP"
+  ],
+  "bug": 10,
+  "why": "The application speaks TCP, but the Service port is declared UDP, so HTTP requests never arrive.",
+  "fix": "protocol: TCP"
+ },
+ {
+  "id": "p02",
+  "title": "A pod that restarts forever",
+  "lang": "yaml",
+  "lines": [
+   "spec:",
+   "  containers:",
+   "  - name: app",
+   "    image: myapp:1.4",
+   "    livenessProbe:",
+   "      httpGet:",
+   "        path: /healthz",
+   "        port: 8080",
+   "      initialDelaySeconds: 1",
+   "      periodSeconds: 5",
+   "      failureThreshold: 1"
+  ],
+  "bug": 8,
+  "why": "The app needs about 30 seconds to start, but the liveness probe starts after 1 second and allows one failure, so Kubernetes kills it before it is ready. Use a startup probe or a longer initial delay.",
+  "fix": "initialDelaySeconds: 30"
+ },
+ {
+  "id": "p03",
+  "title": "Memory limit below the request",
+  "lang": "yaml",
+  "lines": [
+   "resources:",
+   "  requests:",
+   "    memory: 512Mi",
+   "  limits:",
+   "    memory: 256Mi"
+  ],
+  "bug": 4,
+  "why": "A limit cannot be lower than the request. The API rejects the pod. Set the limit at or above the request.",
+  "fix": "memory: 512Mi"
+ },
+ {
+  "id": "p04",
+  "title": "The secret in plain sight",
+  "lang": "yaml",
+  "lines": [
+   "env:",
+   "- name: DB_PASSWORD",
+   "  value: hunter2",
+   "- name: DB_HOST",
+   "  value: db.internal"
+  ],
+  "bug": 2,
+  "why": "A password stored as a plain value ends up in version control and in kubectl output. Read it from a Secret with valueFrom.",
+  "fix": "valueFrom: secretKeyRef"
+ },
+ {
+  "id": "p05",
+  "title": "Dockerfile that rebuilds everything",
+  "lang": "dockerfile",
+  "lines": [
+   "FROM node:22-slim",
+   "WORKDIR /app",
+   "COPY . .",
+   "RUN npm ci",
+   "CMD [\"node\", \"server.js\"]"
+  ],
+  "bug": 2,
+  "why": "Copying all files before installing dependencies means any source change invalidates the install layer. Copy package files first, install, then copy the rest.",
+  "fix": "COPY package*.json ./"
+ },
+ {
+  "id": "p06",
+  "title": "The container that runs as root",
+  "lang": "dockerfile",
+  "lines": [
+   "FROM python:3.13-slim",
+   "WORKDIR /srv",
+   "COPY app.py .",
+   "EXPOSE 8000",
+   "CMD [\"python\", \"app.py\"]"
+  ],
+  "bug": 4,
+  "why": "There is no USER instruction, so the process runs as root. Add a non-root user before CMD.",
+  "fix": "USER 10001"
+ },
+ {
+  "id": "p07",
+  "title": "Latest is not a version",
+  "lang": "dockerfile",
+  "lines": [
+   "FROM ubuntu:latest",
+   "RUN apt-get update && apt-get install -y curl",
+   "CMD [\"bash\"]"
+  ],
+  "bug": 0,
+  "why": "The latest tag changes over time, so the same Dockerfile builds different images on different days. Pin a specific version.",
+  "fix": "FROM ubuntu:24.04"
+ },
+ {
+  "id": "p08",
+  "title": "The script that ignores errors",
+  "lang": "bash",
+  "lines": [
+   "#!/bin/bash",
+   "cd /var/www/app",
+   "rm -rf build/*",
+   "npm run build"
+  ],
+  "bug": 1,
+  "why": "If cd fails, the script keeps going and rm runs in the wrong directory. Use set -e or cd ... || exit 1.",
+  "fix": "cd /var/www/app || exit 1"
+ },
+ {
+  "id": "p09",
+  "title": "The unquoted variable",
+  "lang": "bash",
+  "lines": [
+   "#!/bin/bash",
+   "file=\"my report.txt\"",
+   "if [ -f $file ]; then",
+   "  echo found",
+   "fi"
+  ],
+  "bug": 2,
+  "why": "Without quotes the value splits into two words and the test breaks. Quote the variable.",
+  "fix": "[ -f \"$file\" ]"
+ },
+ {
+  "id": "p10",
+  "title": "The loop that reads lines badly",
+  "lang": "bash",
+  "lines": [
+   "for line in $(cat servers.txt); do",
+   "  ssh $line uptime",
+   "done"
+  ],
+  "bug": 0,
+  "why": "The shell splits on every space, not only on newlines. Use while read to handle one line at a time.",
+  "fix": "while read -r line; do"
+ },
+ {
+  "id": "p11",
+  "title": "Chmod that opens everything",
+  "lang": "bash",
+  "lines": [
+   "chmod -R 777 /var/www",
+   "chown -R www-data /var/www",
+   "systemctl restart nginx"
+  ],
+  "bug": 0,
+  "why": "777 lets every user write to your web files. Use 755 for directories and 644 for files, and give write access only where needed.",
+  "fix": "chmod -R u=rwX,go=rX /var/www"
+ },
+ {
+  "id": "p12",
+  "title": "The cron job that never runs",
+  "lang": "bash",
+  "lines": [
+   "# run the backup every day at 2 am",
+   "* 2 * * * /usr/local/bin/backup.sh",
+   "# logs go to /var/log/backup.log"
+  ],
+  "bug": 1,
+  "why": "The first field is the minute, so this runs every minute during the 2 AM hour, sixty times. Set the minute to 0.",
+  "fix": "0 2 * * *"
+ },
+ {
+  "id": "p13",
+  "title": "Terraform count and for_each mix-up",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_instance\" \"web\" {",
+   "  count         = 3",
+   "  for_each      = toset([\"a\", \"b\"])",
+   "  ami           = var.ami",
+   "  instance_type = \"t3.micro\"",
+   "}"
+  ],
+  "bug": 2,
+  "why": "count and for_each cannot be used together in one resource. Choose one.",
+  "fix": "remove for_each or count"
+ },
+ {
+  "id": "p14",
+  "title": "The hard-coded secret",
+  "lang": "hcl",
+  "lines": [
+   "provider \"aws\" {",
+   "  region     = \"eu-west-1\"",
+   "  access_key = \"AKIAEXAMPLEKEY\"",
+   "  secret_key = \"examplesecret\"",
+   "}"
+  ],
+  "bug": 2,
+  "why": "Credentials in code end up in version control and in state. Use environment variables or a role.",
+  "fix": "remove keys, use a role"
+ },
+ {
+  "id": "p15",
+  "title": "The bucket anyone can read",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_s3_bucket_acl\" \"logs\" {",
+   "  bucket = aws_s3_bucket.logs.id",
+   "  acl    = \"public-read\"",
+   "}"
+  ],
+  "bug": 2,
+  "why": "A public-read ACL exposes every object in the bucket. Keep logs private and block public access.",
+  "fix": "acl = \"private\""
+ },
+ {
+  "id": "p16",
+  "title": "The destroy surprise",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_db_instance\" \"main\" {",
+   "  identifier        = \"prod-db\"",
+   "  allocated_storage = 100",
+   "  skip_final_snapshot = true",
+   "}"
+  ],
+  "bug": 3,
+  "why": "With skip_final_snapshot true, destroying the database leaves no backup. For production keep the snapshot and add prevent_destroy.",
+  "fix": "skip_final_snapshot = false"
+ },
+ {
+  "id": "p17",
+  "title": "Select that scans the world",
+  "lang": "sql",
+  "lines": [
+   "SELECT * FROM orders",
+   "WHERE YEAR(created_at) = 2026",
+   "ORDER BY created_at DESC;"
+  ],
+  "bug": 1,
+  "why": "Wrapping the column in a function stops the index from being used, so the database scans every row. Compare against a date range instead.",
+  "fix": "created_at >= '2026-01-01' AND created_at < '2027-01-01'"
+ },
+ {
+  "id": "p18",
+  "title": "The update with no WHERE",
+  "lang": "sql",
+  "lines": [
+   "UPDATE users",
+   "SET status = 'inactive'",
+   "-- WHERE last_login < now() - interval '1 year';"
+  ],
+  "bug": 2,
+  "why": "The WHERE clause is commented out, so every user is updated. Run it inside a transaction, check the row count and then commit.",
+  "fix": "WHERE last_login < ..."
+ },
+ {
+  "id": "p19",
+  "title": "Certificate that expires unnoticed",
+  "lang": "bash",
+  "lines": [
+   "# renew certificates",
+   "certbot renew --quiet",
+   "# no reload of nginx afterwards"
+  ],
+  "bug": 2,
+  "why": "A renewed certificate is only used after nginx reloads. Add a deploy hook that reloads nginx.",
+  "fix": "--deploy-hook 'systemctl reload nginx'"
+ },
+ {
+  "id": "p20",
+  "title": "Git commit of the wrong file",
+  "lang": "bash",
+  "lines": [
+   "git add .",
+   "git commit -m \"add config\"",
+   "git push origin main"
+  ],
+  "bug": 0,
+  "why": "git add . stages everything, including files such as .env or build output. Add specific files and check git status first.",
+  "fix": "git add config.yaml"
+ },
+ {
+  "id": "p21",
+  "title": "Force push to shared branch",
+  "lang": "bash",
+  "lines": [
+   "git checkout main",
+   "git commit --amend -m \"fix typo\"",
+   "git push --force origin main"
+  ],
+  "bug": 2,
+  "why": "Force pushing a shared branch rewrites history others have already pulled. Use a new commit, or --force-with-lease on your own branch.",
+  "fix": "git push --force-with-lease origin my-branch"
+ },
+ {
+  "id": "p22",
+  "title": "Python mutable default",
+  "lang": "python",
+  "lines": [
+   "def add(item, items=[]):",
+   "    items.append(item)",
+   "    return items"
+  ],
+  "bug": 0,
+  "why": "The default list is created once and shared between calls, so items pile up. Use None and create a new list inside.",
+  "fix": "def add(item, items=None):"
+ },
+ {
+  "id": "p23",
+  "title": "Python swallowing every error",
+  "lang": "python",
+  "lines": [
+   "try:",
+   "    run_backup()",
+   "except Exception:",
+   "    pass"
+  ],
+  "bug": 3,
+  "why": "A silent pass hides failures, so a broken backup looks fine. Log the error and re-raise or alert.",
+  "fix": "logging.exception('backup failed'); raise"
+ },
+ {
+  "id": "p24",
+  "title": "Docker Compose that starts too early",
+  "lang": "yaml",
+  "lines": [
+   "services:",
+   "  app:",
+   "    image: myapp",
+   "    depends_on:",
+   "      - db",
+   "  db:",
+   "    image: postgres:17"
+  ],
+  "bug": 4,
+  "why": "depends_on only waits for the container to start, not for the database to accept connections. Add a healthcheck and use condition: service_healthy.",
+  "fix": "condition: service_healthy"
+ },
+ {
+  "id": "p25",
+  "title": "The alert that always fires",
+  "lang": "yaml",
+  "lines": [
+   "- alert: HighCPU",
+   "  expr: node_cpu_seconds_total > 80",
+   "  for: 5m"
+  ],
+  "bug": 1,
+  "why": "This compares a counter that always grows to 80. Use a rate to get a percentage of busy time.",
+  "fix": "100 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100 > 80"
+ },
+ {
+  "id": "p26",
+  "title": "The retry storm",
+  "lang": "python",
+  "lines": [
+   "while True:",
+   "    try:",
+   "        call_service()",
+   "        break",
+   "    except Exception:",
+   "        continue"
+  ],
+  "bug": 5,
+  "why": "Retrying instantly in a tight loop floods a struggling service. Add exponential backoff with jitter and a retry limit.",
+  "fix": "time.sleep(backoff)"
+ },
+ {
+  "id": "p27",
+  "title": "GitHub Actions with a floating action",
+  "lang": "yaml",
+  "lines": [
+   "steps:",
+   "- uses: actions/checkout@main",
+   "- run: make test"
+  ],
+  "bug": 1,
+  "why": "Pointing at a moving branch means the step can change without your review. Pin to a released version or commit hash.",
+  "fix": "actions/checkout@v5"
+ },
+ {
+  "id": "p28",
+  "title": "Open SSH root login",
+  "lang": "bash",
+  "lines": [
+   "# /etc/ssh/sshd_config",
+   "PermitRootLogin yes",
+   "PasswordAuthentication yes"
+  ],
+  "bug": 1,
+  "why": "Allowing root login with passwords invites brute force attacks. Disable root login and use keys.",
+  "fix": "PermitRootLogin no"
+ },
+ {
+  "id": "p29",
+  "title": "Firewall rule too wide",
+  "lang": "bash",
+  "lines": [
+   "aws ec2 authorize-security-group-ingress \\",
+   "  --group-id sg-0abc --protocol tcp --port 22 \\",
+   "  --cidr 0.0.0.0/0"
+  ],
+  "bug": 2,
+  "why": "Opening SSH to the whole internet exposes every instance in the group. Limit the source to your office or a VPN address.",
+  "fix": "--cidr 203.0.113.0/24"
+ }
+]

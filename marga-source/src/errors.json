@@ -1,0 +1,485 @@
+[
+ {
+  "id": "crashloopbackoff",
+  "name": "CrashLoopBackOff",
+  "tool": "Kubernetes",
+  "meaning": "A container in the pod starts, exits, and Kubernetes keeps restarting it with a growing delay (10 seconds, then 20, 40, up to 5 minutes). The status shows the pod is waiting between restarts, not that the cluster is broken.",
+  "causes": [
+   "The application exits with an error at start, such as a missing environment variable, a bad config file or a failed database connection.",
+   "The container command or arguments are wrong, so the process ends at once.",
+   "A liveness probe fails, so Kubernetes kills a container that is still starting.",
+   "The container is killed for using more memory than its limit (the reason shows as OOMKilled).",
+   "A mounted Secret or ConfigMap holds a wrong value."
+  ],
+  "cmds": [
+   "kubectl get pod <pod> -o wide",
+   "kubectl describe pod <pod>",
+   "kubectl logs <pod> --previous",
+   "kubectl get events --sort-by=.lastTimestamp"
+  ],
+  "fix": [
+   "Read the previous container's logs with --previous, because the current one may have no output yet.",
+   "In describe, find Last State and its Exit Code and Reason. Exit code 137 usually means killed, often by memory; 1 means the application reported an error.",
+   "Fix the config, command or dependency the log points to, then roll out again.",
+   "If the probe is the cause, raise initialDelaySeconds or add a startup probe."
+  ],
+  "faq": [
+   [
+    "What does CrashLoopBackOff mean?",
+    "The container keeps crashing and Kubernetes waits longer between each restart. It is a symptom; the cause is in the container's logs or exit code."
+   ],
+   [
+    "How do I see why the container crashed?",
+    "Run kubectl logs <pod> --previous and kubectl describe pod <pod>, then read Last State, Reason and Exit Code."
+   ],
+   [
+    "Does deleting the pod fix CrashLoopBackOff?",
+    "Usually not. The controller creates a new pod with the same settings and the same failure."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/20-debugging-kubernetes-workloads",
+   "kubernetes/16-probes-metrics-and-logging"
+  ]
+ },
+ {
+  "id": "imagepullbackoff",
+  "name": "ImagePullBackOff and ErrImagePull",
+  "tool": "Kubernetes",
+  "meaning": "The node could not download the container image. ErrImagePull is the first failure; ImagePullBackOff means Kubernetes is waiting before it tries again.",
+  "causes": [
+   "The image name or tag is misspelled, or the tag does not exist.",
+   "The registry is private and the pod has no imagePullSecret, or the secret is wrong or expired.",
+   "The node cannot reach the registry because of network, proxy or DNS problems.",
+   "A registry rate limit was reached.",
+   "The image architecture does not match the node, for example an arm64 image on an amd64 node."
+  ],
+  "cmds": [
+   "kubectl describe pod <pod>",
+   "kubectl get events --sort-by=.lastTimestamp",
+   "kubectl get pod <pod> -o jsonpath='{.spec.containers[*].image}'",
+   "kubectl get secret <name> -o yaml"
+  ],
+  "fix": [
+   "Check the exact image reference in describe and try the same pull from a machine that can reach the registry.",
+   "For private registries, create a docker-registry secret and reference it in imagePullSecrets, in the same namespace as the pod.",
+   "Check that the tag exists and that the image supports the node architecture.",
+   "If a rate limit is the cause, authenticate the pull or use a registry mirror."
+  ],
+  "faq": [
+   [
+    "What is the difference between ErrImagePull and ImagePullBackOff?",
+    "ErrImagePull is the failed pull. ImagePullBackOff is the waiting period before the next attempt."
+   ],
+   [
+    "How do I fix a private registry pull error?",
+    "Create an image pull secret in the pod's namespace and add it to the pod or service account."
+   ],
+   [
+    "Why does the pull fail only on some nodes?",
+    "Those nodes may have network or proxy differences, or a different CPU architecture than the image supports."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/20-debugging-kubernetes-workloads",
+   "kubernetes/10-scheduling-and-troubleshooting"
+  ]
+ },
+ {
+  "id": "oomkilled",
+  "name": "OOMKilled (exit code 137)",
+  "tool": "Kubernetes and Linux",
+  "meaning": "The kernel stopped a process because it used more memory than it was allowed. In Kubernetes the container shows Reason OOMKilled and exit code 137, which is 128 plus signal 9.",
+  "causes": [
+   "The memory limit is lower than the application needs.",
+   "A memory leak makes usage grow until the limit is reached.",
+   "A traffic spike or a large request loads more data than expected.",
+   "A runtime such as Java or Node uses a heap size larger than the container limit.",
+   "On a node under memory pressure, the kernel kills processes even when the pod stays within its own limit."
+  ],
+  "cmds": [
+   "kubectl describe pod <pod> | grep -A5 'Last State'",
+   "kubectl top pod <pod> --containers",
+   "kubectl get pod <pod> -o jsonpath='{.spec.containers[*].resources}'",
+   "dmesg | grep -i 'killed process'"
+  ],
+  "fix": [
+   "Confirm the reason in Last State. If it says OOMKilled, usage reached the limit.",
+   "Measure real usage over time before changing the limit, and set the limit above the normal peak.",
+   "Set the runtime heap relative to the container limit so the runtime and the kernel agree.",
+   "Investigate growth over time if usage rises steadily, since a larger limit only delays a leak."
+  ],
+  "faq": [
+   [
+    "What does exit code 137 mean?",
+    "The process was ended by signal 9 (128 plus 9). In containers it is most often the out of memory killer, but a manual kill gives the same code."
+   ],
+   [
+    "Should I just raise the memory limit?",
+    "Only after you know why usage is high. A higher limit hides a leak and uses more of the node."
+   ],
+   [
+    "Why was my pod killed when it was under its limit?",
+    "The node itself may have run out of memory, so the kernel or kubelet freed memory by stopping pods."
+   ]
+  ],
+  "lessons": [
+   "linux/18-processes-memory-and-the-oom-killer",
+   "kubernetes/07-resources-and-quotas"
+  ]
+ },
+ {
+  "id": "pod-pending",
+  "name": "Pod stuck in Pending",
+  "tool": "Kubernetes",
+  "meaning": "The pod was accepted by the API but no node has been chosen for it, or its volumes are not ready. The scheduler's reason is in the pod events.",
+  "causes": [
+   "No node has enough free CPU or memory for the pod's requests.",
+   "Node selectors, affinity or taints prevent every node from accepting the pod.",
+   "A PersistentVolumeClaim is not bound.",
+   "A ResourceQuota or LimitRange rejects the pod.",
+   "The cluster has no nodes of the needed type, for example no GPU nodes."
+  ],
+  "cmds": [
+   "kubectl describe pod <pod>",
+   "kubectl get nodes",
+   "kubectl describe node <node>",
+   "kubectl get pvc",
+   "kubectl get resourcequota -n <ns>"
+  ],
+  "fix": [
+   "Read the Events section. A FailedScheduling message lists how many nodes failed for which reason.",
+   "If resources are short, lower requests, add nodes or let the autoscaler add them.",
+   "Check tolerations against node taints and labels against selectors.",
+   "If a claim is Pending, fix the StorageClass or the provisioner first."
+  ],
+  "faq": [
+   [
+    "Why is my pod Pending?",
+    "The scheduler cannot place it. The FailedScheduling event in kubectl describe pod names the reason."
+   ],
+   [
+    "How do I see which nodes rejected the pod?",
+    "The event message counts nodes by reason, such as insufficient memory or untolerated taint."
+   ],
+   [
+    "Can a pod be Pending because of storage?",
+    "Yes. If its PersistentVolumeClaim is not bound, the pod waits until the volume is ready."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/10-scheduling-and-troubleshooting",
+   "kubernetes/05-storage"
+  ]
+ },
+ {
+  "id": "createcontainerconfigerror",
+  "name": "CreateContainerConfigError",
+  "tool": "Kubernetes",
+  "meaning": "Kubernetes could not build the container's configuration, usually because a referenced Secret, ConfigMap or key does not exist.",
+  "causes": [
+   "A Secret or ConfigMap named in env or volumes does not exist in the pod's namespace.",
+   "The named key is missing from an existing Secret or ConfigMap.",
+   "A name is misspelled or was created in a different namespace.",
+   "The Secret is created later by another tool and the pod started first."
+  ],
+  "cmds": [
+   "kubectl describe pod <pod>",
+   "kubectl get secret,configmap -n <ns>",
+   "kubectl get secret <name> -o jsonpath='{.data}'"
+  ],
+  "fix": [
+   "The pod event names the missing object or key. Create it in the same namespace, or correct the reference.",
+   "Mark an optional reference as optional only when the application can start without it.",
+   "Order creation so that configuration exists before the workload."
+  ],
+  "faq": [
+   [
+    "What causes CreateContainerConfigError?",
+    "A referenced Secret, ConfigMap or key is missing, so the container cannot be configured."
+   ],
+   [
+    "How do I find the missing Secret?",
+    "Run kubectl describe pod and read the event, which names the object or key."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/04-config-and-secrets",
+   "kubernetes/20-debugging-kubernetes-workloads"
+  ]
+ },
+ {
+  "id": "evicted-pods",
+  "name": "Evicted pods (node pressure)",
+  "tool": "Kubernetes",
+  "meaning": "The kubelet stopped pods on a node because the node ran low on memory, disk or process IDs. Evicted pods stay listed with status Failed until removed.",
+  "causes": [
+   "Node memory pressure from pods using more than they requested.",
+   "Node disk pressure from logs, images or emptyDir volumes.",
+   "Pods without requests, which are the first to be chosen.",
+   "A noisy neighbour on a shared node."
+  ],
+  "cmds": [
+   "kubectl describe node <node> | grep -A8 Conditions",
+   "kubectl get pods -A --field-selector=status.phase=Failed",
+   "kubectl describe pod <pod>",
+   "df -h /var/lib/kubelet"
+  ],
+  "fix": [
+   "Read the pod's Message, which names the pressure type.",
+   "Set requests and limits so the scheduler leaves room and eviction order is predictable.",
+   "Clean images and logs, or give the node more disk.",
+   "Delete old evicted pods after you understand the cause."
+  ],
+  "faq": [
+   [
+    "Why are pods evicted?",
+    "The node ran short of memory, disk or process IDs, so the kubelet stopped pods to protect it."
+   ],
+   [
+    "Do evicted pods come back?",
+    "A controller creates replacements, which may land on other nodes. The evicted record stays until deleted."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/07-resources-and-quotas",
+   "linux/18-processes-memory-and-the-oom-killer"
+  ]
+ },
+ {
+  "id": "502-bad-gateway",
+  "name": "502 Bad Gateway from an ingress or proxy",
+  "tool": "Kubernetes and NGINX",
+  "meaning": "The proxy reached its upstream but got no valid answer. In Kubernetes this usually means the Service has no ready pods, or the pods refuse or close the connection.",
+  "causes": [
+   "The Service selector matches no pods, so there are no endpoints.",
+   "The pods are not ready because the readiness probe fails.",
+   "The Service targetPort does not match the port the application listens on.",
+   "The application listens only on 127.0.0.1 instead of 0.0.0.0.",
+   "The pod crashed or restarted during the request."
+  ],
+  "cmds": [
+   "kubectl get endpoints <service>",
+   "kubectl describe svc <service>",
+   "kubectl get pods -l <selector> -o wide",
+   "kubectl logs <ingress-controller-pod>"
+  ],
+  "fix": [
+   "Check that the Service has endpoints. If it lists none, compare the selector with pod labels.",
+   "Confirm the targetPort and that the app listens on all interfaces.",
+   "Fix the readiness probe so ready pods are added.",
+   "Read the controller logs for the exact upstream error."
+  ],
+  "faq": [
+   [
+    "What does 502 Bad Gateway mean in Kubernetes?",
+    "The ingress or proxy got no valid reply from the backend pods, often because there are no ready endpoints."
+   ],
+   [
+    "What is the difference between 502 and 504?",
+    "502 means a bad or refused reply. 504 means the upstream did not answer in time."
+   ],
+   [
+    "How do I check that a Service has pods behind it?",
+    "Run kubectl get endpoints <service>. An empty list means no ready pods match."
+   ]
+  ],
+  "lessons": [
+   "kubernetes/03-services-and-ingress",
+   "kubernetes/20-debugging-kubernetes-workloads"
+  ]
+ },
+ {
+  "id": "terraform-state-lock",
+  "name": "Terraform: Error acquiring the state lock",
+  "tool": "Terraform",
+  "meaning": "Terraform locks the state while it plans or applies so two runs cannot change it together. This error means a lock already exists, or the lock could not be written.",
+  "causes": [
+   "Another plan or apply is running, for example in CI.",
+   "A previous run was interrupted and left the lock behind.",
+   "The lock table or storage permission is wrong in the backend.",
+   "Two people or pipelines share the same state."
+  ],
+  "cmds": [
+   "terraform plan -lock-timeout=60s",
+   "terraform force-unlock <LOCK_ID>",
+   "terraform state list"
+  ],
+  "fix": [
+   "Read the error, which shows who holds the lock, when, and the lock ID.",
+   "Wait for the running job to finish. Use -lock-timeout to wait rather than fail at once.",
+   "Only if you are sure no run is active, use terraform force-unlock with the ID.",
+   "Fix backend permissions if the lock cannot be written."
+  ],
+  "faq": [
+   [
+    "How do I release a Terraform state lock?",
+    "If you are sure no run is active, run terraform force-unlock with the lock ID shown in the error."
+   ],
+   [
+    "Is it safe to force-unlock?",
+    "Only when no other plan or apply is running. Unlocking during a live run can corrupt state."
+   ]
+  ],
+  "lessons": [
+   "terraform/05-state",
+   "terraform/14-debugging-terraform"
+  ]
+ },
+ {
+  "id": "permission-denied-publickey",
+  "name": "SSH: Permission denied (publickey)",
+  "tool": "Linux and SSH",
+  "meaning": "The server rejected every key your client offered. The server was reached, so the network is fine; authentication failed.",
+  "causes": [
+   "The matching public key is not in the server user's authorized_keys.",
+   "The wrong user name was used.",
+   "File permissions are too open on the key, the .ssh directory or authorized_keys.",
+   "The client offers a different key than you intended.",
+   "The server disallows key login or the user."
+  ],
+  "cmds": [
+   "ssh -vvv user@host",
+   "ls -ld ~/.ssh ~/.ssh/authorized_keys",
+   "chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys",
+   "ssh -i ~/.ssh/id_ed25519 user@host"
+  ],
+  "fix": [
+   "Run ssh -vvv and see which keys are offered and what the server answers.",
+   "Check the user name and the key with -i.",
+   "Set permissions: 700 on .ssh, 600 on authorized_keys and private keys.",
+   "On the server, read the SSH log for the exact reason."
+  ],
+  "faq": [
+   [
+    "What does Permission denied (publickey) mean?",
+    "The server did not accept any key you offered. Check the user, the key and the authorized_keys file."
+   ],
+   [
+    "Why do file permissions matter?",
+    "SSH ignores keys if the files are readable by others, so too open permissions cause silent rejection."
+   ]
+  ],
+  "lessons": [
+   "linux/07-ssh-and-remote-access",
+   "linux/02-users-groups-permissions"
+  ]
+ },
+ {
+  "id": "no-space-left-on-device",
+  "name": "No space left on device",
+  "tool": "Linux",
+  "meaning": "A write failed because the filesystem has no free blocks or no free inodes. Both give the same message.",
+  "causes": [
+   "The disk is full of logs, images or temporary files.",
+   "The filesystem ran out of inodes because of millions of tiny files.",
+   "A deleted file is still held open by a process, so its space is not freed.",
+   "A container runtime or Docker has filled its storage with unused images and layers."
+  ],
+  "cmds": [
+   "df -h",
+   "df -i",
+   "du -xh / --max-depth=1 2>/dev/null | sort -h | tail",
+   "lsof +L1",
+   "docker system df"
+  ],
+  "fix": [
+   "Run df -h and df -i to see whether blocks or inodes ran out.",
+   "Find the largest directories with du and remove or rotate what you can safely remove.",
+   "If lsof shows deleted files held open, restart the process that holds them.",
+   "Prune unused container images, and set log rotation so it does not happen again."
+  ],
+  "faq": [
+   [
+    "Why does df show free space but writes fail?",
+    "The filesystem may be out of inodes. Check with df -i."
+   ],
+   [
+    "Why did deleting a big file not free space?",
+    "A running process may still hold it open. Restart that process or find it with lsof +L1."
+   ]
+  ],
+  "lessons": [
+   "linux/04-disks-and-filesystems",
+   "linux/26-troubleshooting-playbook-disk-full-inodes-and-io-stalls"
+  ]
+ },
+ {
+  "id": "dial-tcp-i-o-timeout",
+  "name": "dial tcp: i/o timeout and connection refused",
+  "tool": "Networking",
+  "meaning": "The client could not open a TCP connection. Refused means something answered and said no. Timeout means nothing answered, which usually points at a firewall, a route or a wrong address.",
+  "causes": [
+   "Nothing listens on that port (refused).",
+   "A security group, firewall or network policy drops the packets (timeout).",
+   "A wrong IP, port or DNS name.",
+   "A route or NAT is missing between the networks.",
+   "The service listens only on localhost."
+  ],
+  "cmds": [
+   "nc -vz host 443",
+   "curl -v https://host",
+   "ss -tlnp",
+   "dig host",
+   "traceroute host"
+  ],
+  "fix": [
+   "Tell refused from timeout: refused means the host is reachable, timeout means the path is blocked or the host is silent.",
+   "Resolve the name and check you connect to the intended address.",
+   "On the server, confirm with ss that a process listens on the right interface and port.",
+   "Check firewalls, security groups and network policies in both directions."
+  ],
+  "faq": [
+   [
+    "What is the difference between connection refused and timeout?",
+    "Refused means the host answered with a reset because no process listens. A timeout means no answer, often a blocked path."
+   ],
+   [
+    "How do I test a port quickly?",
+    "Use nc -vz host port or curl -v and read where it stops."
+   ]
+  ],
+  "lessons": [
+   "linux/27-troubleshooting-playbook-network-drops-and-slow-connections",
+   "kubernetes/18-network-policies-in-practice"
+  ]
+ },
+ {
+  "id": "docker-permission-denied-socket",
+  "name": "Docker: permission denied on /var/run/docker.sock",
+  "tool": "Docker",
+  "meaning": "Your user cannot talk to the Docker daemon socket, which is owned by root and the docker group.",
+  "causes": [
+   "Your user is not in the docker group.",
+   "You added the group but have not logged in again.",
+   "The daemon is not running or uses a different socket.",
+   "Inside a container, the socket was not mounted or has a different group id."
+  ],
+  "cmds": [
+   "id",
+   "ls -l /var/run/docker.sock",
+   "sudo usermod -aG docker $USER",
+   "systemctl status docker"
+  ],
+  "fix": [
+   "Add your user to the docker group, then log out and in so the new group applies.",
+   "Remember that docker group access is effectively root access on that host, so grant it carefully.",
+   "Check that the daemon runs with systemctl status docker.",
+   "Consider rootless mode for shared machines."
+  ],
+  "faq": [
+   [
+    "Why do I get permission denied for the Docker socket?",
+    "Your user is not allowed to use it. Add the user to the docker group and sign in again."
+   ],
+   [
+    "Is the docker group safe to use?",
+    "It gives root level control of the host, so only trusted users should be in it."
+   ]
+  ],
+  "lessons": [
+   "docker/12-debugging-containers",
+   "docker/07-security-and-troubleshooting"
+  ]
+ }
+]
