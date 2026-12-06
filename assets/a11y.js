@@ -12,6 +12,7 @@ var OPTIONS = [
   { id: 'sp', label: 'Letter and word spacing', values: [['normal', 'Standard'], ['wide', 'Wide']], def: 'normal' },
   { id: 'contrast', label: 'Contrast', values: [['normal', 'Standard'], ['high', 'High contrast']], def: 'normal' },
   { id: 'motion', label: 'Motion', values: [['system', 'Follow my device'], ['reduce', 'Reduce animations']], def: 'system' },
+  { id: 'guide', label: 'Show the guide', values: [['on', 'On'], ['off', 'Off']], def: 'on' },
   { id: 'links', label: 'Links', values: [['normal', 'Standard'], ['underline', 'Always underlined']], def: 'normal' },
   { id: 'focus', label: 'Keyboard focus', values: [['normal', 'Standard'], ['strong', 'Extra strong outline']], def: 'normal' },
   { id: 'print', label: 'Print and Save as PDF style', values: [['light', 'Light, saves ink'], ['dark', 'Dark'], ['large', 'Light, large type']], def: 'light' },

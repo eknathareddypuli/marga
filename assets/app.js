@@ -216,6 +216,11 @@ function nextInPath(p) {
   }
   return null;
 }
+function levelRange(p) {
+  var ord = { Beginner: 0, Intermediate: 1, Advanced: 2 }, lo = 9, hi = -1, names = ['Beginner', 'Intermediate', 'Advanced'];
+  p.modules.forEach(function (id) { var v = ord[MOD[id].level]; if (v === undefined) return; if (v < lo) lo = v; if (v > hi) hi = v; });
+  return hi < 0 ? '' : (lo === hi ? names[lo] : names[lo] + ' to ' + names[hi]);
+}
 function pathProgress(p) {
   var tot = 0, done = 0, min = 0;
   p.modules.forEach(function (id) { var m = MOD[id]; tot += m.lessons.length; done += modCount(m); min += m.minutes; });
@@ -288,18 +293,17 @@ function renderChrome() {
     '<div class="utilbar"><div class="wrap utilbar-in"><span class="util-promise">Free \u00b7 No login \u00b7 No ads \u00b7 No cookies</span>' +
     '</div></div>' +
     '<header class="topbar"><div class="wrap topbar-in">' +
-    '<a class="brand" href="#/"><img src="icon.svg" alt="" width="26" height="26"><span><b>MARGA</b></span></a>' +
+    '<a class="brand" href="#/" aria-label="MARGA home"><img src="icon.svg" alt="" width="26" height="26"><span><b>MARGA</b></span></a>' +
     '<nav class="topnav" id="topnav" aria-label="Main">' +
     '<a href="#/skills" data-nav="skills">Skills</a><a href="#/paths" data-nav="paths" aria-controls="pmega" aria-expanded="false">Skill trees</a>' +
     '<button class="pm-toggle" type="button" data-act="pm-toggle" aria-controls="pmega" aria-expanded="false" aria-label="Show the skills in each path"></button><div class="pmega" id="pmega" hidden></div>' +
     '<a href="#/practice" data-nav="practice">Practice</a><a href="#/linux" data-nav="linux">Real Linux labs</a><a href="#/progress" data-nav="progress">Progress</a><a href="#/interview" data-nav="interview">Interview questions</a><a href="#/about" data-nav="about">About</a>' +
-    '<div class="nav-more"><button class="nav-more-btn" type="button" data-act="more" aria-expanded="false" aria-controls="nav-more-menu">Elsewhere</button>' +
+    '<div class="nav-more"><button class="nav-more-btn" type="button" data-act="more" aria-expanded="false" aria-controls="nav-more-menu">Explore</button>' +
     '<div class="nav-more-menu" id="nav-more-menu" hidden>' +
-    '<a class="nav-ih" href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener" title="InterviewHub (opens in a new tab)"><b>InterviewHub</b><span>Question bank, opens in a new tab</span></a>' +
-    '<a class="nav-certs" href="https://certs.eknathalabs.com" target="_blank" rel="noopener" title="Certifications (opens in a new tab)"><b>Certifications</b><span>Exam prep, opens in a new tab</span></a>' +
-    '<a href="#/studio" data-nav="studio"><b>Studio</b><span>Mastery map, architectures, cluster, replays</span></a>' +
-    '<a href="#/cheatsheets" data-nav="cheatsheets"><b>Cheat sheets</b><span>Printable, with watermark</span></a>' +
-    '<a href="#/cases" data-nav="cases"><b>Case studies</b><span>Real outages explained</span></a></div></div></nav>' +
+    '<div class="nm-col"><h3>Learn</h3><a href="#/map" data-nav="map"><b>Skill map</b><span>See every skill fill in</span></a><a href="#/learning-tracks" data-nav="ltracks"><b>Learning tracks</b><span>Platform, AI serving, security</span></a><a href="#/build-along" data-nav="buildalong"><b>Build-alongs</b><span>Four projects with checkpoints</span></a><a href="#/watch" data-nav="watch"><b>Watch a lesson</b><span>Guided, no video</span></a><a href="#/studio" data-nav="studio"><b>Studio</b><span>Mastery map, architectures, replays</span></a></div>' +
+    '<div class="nm-col"><h3>Challenge</h3><a href="#/puzzle" data-nav="puzzle"><b>Daily puzzle</b><span>Spot the bug</span></a><a href="#/fixit" data-nav="fixit"><b>Fix the config</b><span>Find the line, pick the fix</span></a><a href="#/logs" data-nav="logs"><b>Read the logs</b><span>Find the cause</span></a><a href="#/cmd" data-nav="cmd"><b>Command of the day</b><span>Type it to learn it</span></a><a href="#/speed" data-nav="speed"><b>Speed round</b><span>60 seconds of cards</span></a><a href="#/weekly" data-nav="weekly"><b>What broke this week</b><span>One real incident</span></a><a href="#/series" data-nav="series"><b>30 day series</b><span>One task a day</span></a><a href="#/daily" data-nav="daily"><b>Daily question</b><span>Keep the streak</span></a></div>' +
+    '<div class="nm-col"><h3>Resources</h3><a href="#/runbooks" data-nav="runbooks"><b>Runbooks</b><span>Step by step fixes</span></a><a href="#/versus" data-nav="versus"><b>Tool comparisons</b><span>Which one to pick</span></a><a href="#/cheatsheets" data-nav="cheatsheets"><b>Cheat sheets</b><span>Printable, with watermark</span></a><a href="#/cases" data-nav="cases"><b>Case studies</b><span>Real outages explained</span></a><a href="#/beginner-glossary" data-nav="bglossary"><b>Beginner glossary</b><span>Plain words, with examples</span></a><a href="#/reading-list" data-nav="readinglist"><b>Reading list</b><span>Books and papers, summarised</span></a><a href="errors/"><b>Common errors</b><span>Causes and fixes</span></a></div>' +
+    '<div class="nm-col"><h3>Elsewhere</h3><a class="nav-ih" href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener" title="InterviewHub (opens in a new tab)"><b>InterviewHub</b><span>Question bank, new tab</span></a><a class="nav-certs" href="https://certs.eknathalabs.com" target="_blank" rel="noopener" title="Certifications (opens in a new tab)"><b>Certifications</b><span>Exam prep, new tab</span></a></div></div></div></nav>' +
     '<div class="tools">' +
     '<button class="btn btn-quiet search-btn" type="button" data-act="search" aria-label="Search lessons and cheat sheets">' + ICON.search + '<span>Search</span><kbd>/</kbd></button>' +
     '<a class="streak' + (st.cur ? ' on' : '') + '" href="#/progress" title="Current streak ' + plural(st.cur, 'day') + ', best ' + plural(st.best, 'day') + '" aria-label="Current streak ' + plural(st.cur, 'day') + '">' + ICON.flame + '<b>' + st.cur + '</b></a>' +
@@ -559,41 +563,52 @@ function homeView() {
   var pp = pathProgress(p);
   view.title = 'MARGA: free DevOps, cloud and SRE training with real Linux labs';
   view.nav = '';
-  var roles = LIVE.map(function (x) {
+  var TILE = ['devops', 'sre', 'cloud', 'ai'];
+  var TAG = { devops: 'Ship code to production safely and often', sre: 'Keep services reliable under load and failure', cloud: 'Design and run AWS and Azure infrastructure', ai: 'Build and run apps on large language models' };
+  function roleBtn(x, tile) {
     var pr = pathProgress(x), on = x.id === p.id;
-    return '<button type="button" role="radio" class="role' + (on ? ' on' : '') + '" data-act="pick-path" data-id="' + x.id + '" aria-checked="' + on + '"><i class="dot" aria-hidden="true"></i><strong>' + e(x.title) + '</strong><span>' + plural(pr.total, 'lesson') + ', ' + plural(x.modules.length, 'stage') + '</span></button>';
-  }).join('');
+    return '<button type="button" role="radio" class="role' + (tile ? ' role-tile' : '') + (on ? ' on' : '') + '" data-act="pick-path" data-id="' + x.id + '" aria-checked="' + on + '"><i class="dot" aria-hidden="true"></i><strong>' + e(x.title) + '</strong>' +
+      (tile ? '<em>' + e(TAG[x.id] || (x.summary || '').split(/[:.]/)[0].slice(0, 70)) + '</em>' : '') + '<span>' + plural(pr.total, 'lesson') + ', ' + plural(x.modules.length, 'stage') + '</span></button>';
+  }
+  var tileIds = TILE.filter(function (id) { return PATH[id] && LIVE.indexOf(PATH[id]) >= 0; });
+  if (tileIds.indexOf(p.id) < 0) tileIds.push(p.id);
+  var tiles = tileIds.map(function (id) { return roleBtn(PATH[id], true); }).join('');
+  var moreRoles = LIVE.filter(function (x) { return tileIds.indexOf(x.id) < 0; });
+  var roles = '<div class="rq" role="radiogroup" aria-labelledby="roles-h">' + tiles + '</div>' +
+    '<details class="roles-more"><summary>More roles (' + moreRoles.length + ')</summary><div class="roles">' + moreRoles.map(function (x) { return roleBtn(x, false); }).join('') + '</div></details>';
   var nCases = (D.cases || []).length, nArch = (D.arch || []).length, nDrills = (D.drills || []).length, nIv = (IV || []).length, nEx = (window.MARGA_EXPLAINERS || []).length;
-  var stats = [[t.total, 'lessons with checks'], [nCases, 'real incidents'], [nDrills, 'troubleshooting drills'], [nIv, 'interview answers'], [nEx, 'animated explainers']].map(function (x) { return '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('');
+  var stats = [[MODS.length, 'skills'], [(D.vmlabs || []).length, 'real Linux labs'], [t.total, 'lessons with checks'], [nCases, 'real incidents']].map(function (x) { return '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('');
   var TL = [['09:37', 'An engineer runs a command to remove a few servers.'], ['09:37', 'A mistyped input removes far more than intended.', 1], ['After', 'The index and placement subsystems stop serving requests.'], ['Midday', 'A full restart takes much longer than expected.'], ['About four hours', 'S3 is fully back.']];
   var tools = [['#/subnet', 'Subnet and CIDR', 'Split networks, plan VLSM, merge routes.'], ['#/playground/yaml', 'YAML playground', 'Find errors and risky Kubernetes settings.'], ['#/playground/python', 'Python playground', 'Run Python with built-in tests.'], ['#/playground/go', 'Go playground', '50 Go exercises run on the Go Playground.'], ['#/playground/hcl', 'Terraform playground', '50 HCL exercises checked in the browser.'], ['#/playground/sql', 'SQL for SREs', '50 SQL exercises on a real SQLite engine.'], ['#/explainers', 'Animated explainers', 'DNS, TLS, pods, rolling updates and more.'], ['#/skill-lab', 'Skill-writing lab', 'Write a SKILL.md and check its header, description, size and safety.']];
   view.html =
     '<section class="hero hero2"><div class="wrap hero-grid2">' +
-    '<div class="hero-copy">' + meGreet() + '<div class="hero-mark" lang="te" aria-hidden="true">మార్గ</div><h1>Learn to fix production before production breaks.</h1>' +
+    '<div class="hero-copy">' + (meGet().n ? meGreet() : '') + '<div class="hero-mark" lang="te" aria-hidden="true">మార్గ</div><h1>Learn to fix production before production breaks.</h1>' +
     '<p class="hero-free"><strong>Free. Offline. No sign-up.</strong> No payment, no ads.</p>' +
-    '<p class="hero-proof small"><span class="chip" id="off-chip">Checking offline support</span> Open it once, turn off wifi, and keep learning. Lessons, labs and widgets run from your device.</p>' +
-    '<p class="lede">Practical DevOps, cloud and SRE training from someone who runs production. Real incidents, real commands, no login, no ads.</p>' +
-    '<div class="roles" role="radiogroup" aria-label="Choose your role">' + roles + '</div>' +
-    '<div class="actions">' + cta + '<a class="btn btn-quiet" href="#/find-my-path">Find my path in 2 minutes</a></div>' +
-    '<p class="small">No account needed. Start now. Progress stays in your browser on this device; export it to move it.</p>' +
-    '<dl class="today"><div><dt>Day streak</dt><dd>' + st.cur + '</dd></div><div><dt>Lessons passed</dt><dd>' + t.done + '<small> of ' + t.total + '</small></dd></div>' +
-    '<div><dt>Best streak</dt><dd>' + st.best + '</dd></div></dl></div>' +
+    (started ? '' : '<p class="lede">Practical DevOps, cloud and SRE training from someone who runs production. Real incidents, real commands, real Linux labs in your browser.</p>') +
+    '<div class="actions">' + cta + '<a class="btn btn-quiet" href="#/find-my-path">Find my path in 2 minutes</a><a class="btn btn-quiet" href="#/watch/kubernetes/debugging-kubernetes-workloads">Watch a real run</a></div>' +
+    '<ul class="trust" aria-label="What you get"><li>Free</li><li>No sign-up</li><li>Works offline</li><li>No ads</li><li>No cookies</li></ul>' +
+    '<p class="hero-proof small"><span class="chip" id="off-chip">Checking offline support</span> Open it once, turn off wifi, and keep learning. Progress stays in this browser.</p>' +
+    '</div>' +
     heroDemoHtml() + '</div></section>' +
 
-    continueStrip(p, next, pp, st) +
+    (api.homeKit ? api.homeKit.today(p, next, pp, st, started) : continueStrip(p, next, pp, st)) +
     '<section class="stats" aria-label="What is on MARGA"><div class="wrap">' + stats + '</div></section>' +
+    '<section class="band pick" aria-labelledby="roles-h"><div class="wrap"><div class="band-head"><h2 id="roles-h">What do you want to become?</h2><p>Pick a role and MARGA lights the first step. Change it any time.</p></div>' + roles +
+    '<p class="role-info small">' + e(p.title) + ': ' + plural(pp.total, 'lesson') + ' in ' + plural(p.modules.length, 'stage') + ', about ' + hours(pp.minutes) + '.</p>' +
+    '<p class="actions"><a class="btn btn-quiet" href="#/placement">Or test what you know</a></p></div></section>' +
     vmShowcase() +
-    goalStrip() +
-    (api.doorsHtml ? api.doorsHtml() : '') +
-
     '<section class="band"><div class="wrap"><div class="band-head"><h2>Pick a skill tree. Pass each check to unlock the next skill.</h2><p>Each role is a tree of skills. A skill unlocks when the skills that lead into it are mastered.</p></div>' +
-    '<div class="pipe-panel"><div class="pipe-head"><div role="tablist" aria-label="Role paths" class="tabs">' + tabs + '</div>' +
+    (api.homeKit ? api.homeKit.lantern(p, next) : '') + '<div class="pipe-panel"><div class="pipe-head"><div role="tablist" aria-label="Role paths" class="tabs">' + tabs + '</div>' +
     '<p class="pipe-meta">' + plural(p.modules.length, 'skill') + ', about ' + hours(pp.minutes) + ' of study. ' + pp.done + ' of ' + pp.total + ' lessons passed.</p></div>' +
     treeHtml(p) +
     '<p class="pipe-foot"><a href="#/path/' + p.id + '">See the full ' + e(p.title) + ' path</a></p></div>' +
-    '<div class="rows">' + LIVE.map(pathRow).join('') + '</div>' +
-    '<h3 class="sub-h">In development</h3><ul class="planned">' + PLANNED.map(function (x) { return '<li><strong>' + e(x.title) + '</strong><span>' + e(x.summary) + '</span><em>Planned</em></li>'; }).join('') + '</ul></div></section>' +
+    '<details class="more-paths"><summary>All ' + LIVE.length + ' role paths and what is planned</summary><div class="rows">' + LIVE.map(pathRow).join('') + '</div>' +
+    '<h3 class="sub-h">In development</h3><ul class="planned">' + PLANNED.map(function (x) { return '<li><strong>' + e(x.title) + '</strong><span>' + e(x.summary) + '</span><em>Planned</em></li>'; }).join('') + '</ul></details></div></section>' +
 
+    '<section class="cta-band"><div class="wrap"><div><h2>Ten minutes today beats ten hours someday.</h2><p>Today\'s puzzle: find the broken line.</p></div><a class="btn btn-primary" href="#/puzzle">Play the daily puzzle</a></div></section>' +
+    '<section class="band practice-today" aria-labelledby="pt-h"><div class="wrap"><div class="band-head"><h2 id="pt-h">Ten-minute practice</h2><p>Small, different every day. Pick one.</p></div><ul class="rows3">' +
+    [['#/puzzle', 'Daily puzzle', 'Spot the broken line'], ['#/fixit', 'Fix the config', 'Find the line, pick the fix'], ['#/logs', 'Read the logs', 'Find the cause'], ['#/cmd', 'Command of the day', 'Type it to learn it'], ['#/speed', 'Speed round', '60 seconds of cards'], ['#/weekly', 'What broke this week', 'One real incident']].map(function (x) { return '<li><a href="' + x[0] + '"><strong>' + x[1] + '</strong><span>' + x[2] + '</span></a></li>'; }).join('') + '</ul></div></section>' +
+    '<div class="more-h wrap"><h2>More to explore</h2></div>' + goalStrip() + (api.doorsHtml ? api.doorsHtml() : '') +
     (api.todayStrip ? api.todayStrip() : '') +
 
     '<section class="band"><div class="wrap two"><div><h2>Learn from the incidents that made the news</h2><p>' + nCases + ' short case studies and ' + nArch + ' detailed post-mortems, each with the cause, the fix and the lesson. Start with one that is easy to follow.</p>' +
@@ -649,12 +664,22 @@ function offlineChip() {
 function heroDemoHtml() {
   var tabs = HD.map(function (x, n) { return '<button type="button" role="tab" class="hd-tab' + (n ? '' : ' on') + '" id="hd-t' + n + '" aria-selected="' + (n === 0) + '" aria-controls="hd-stage" data-n="' + n + '">' + e(x.tab) + '</button>'; }).join('');
   var sr = HD.map(function (x) { return x.cap; }).join('. ');
-  return '<div class="term hd" id="term" aria-label="Short demos of MARGA">' +
+  return '<div class="hero-demo"><div class="term hd" id="term" aria-label="Short demos of MARGA">' +
     '<div class="hd-tabs" role="tablist" aria-label="Demos">' + tabs + '</div>' +
     '<div class="tbar"><i></i><i></i><i></i><span id="hd-title">' + e(HD[0].title) + '</span></div>' +
     '<div class="tb hd-stage" id="hd-stage" role="tabpanel" tabindex="0" aria-labelledby="hd-t0">' + hdItems(HD[0], true) + '</div>' +
     '<p class="hd-sr">Five short demos that play in turn: ' + e(sr) + '.</p>' +
-    '<div class="tcap"><span id="hd-cap">' + e(HD[0].cap) + '</span><span class="hd-ctl"><button type="button" class="hd-pause" id="hd-pause" aria-pressed="false">Pause</button><a id="hd-link" href="' + HD[0].href + '">' + e(HD[0].go) + '</a></span></div></div>';
+    '<div class="tcap"><span id="hd-cap">' + e(HD[0].cap) + '</span><span class="hd-ctl"><button type="button" class="hd-pause" id="hd-pause" aria-pressed="false">Pause</button><a id="hd-link" href="' + HD[0].href + '">' + e(HD[0].go) + '</a></span></div></div>' +
+    '<div class="hero-guide"><div class="hg-slot"></div><div class="hg-say"><p class="hg-line" id="hg-line">Read the red line first. What would you check?</p><div class="hg-act"><a class="btn btn-primary" id="hg-go" href="#/linux">Try a real Linux lab</a><a class="btn btn-quiet" href="#/linux">Browse real Linux labs</a></div></div></div></div>';
+}
+function shot(name, alt, w, h, cap) {
+  return '<figure class="shot"><div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>' + e(cap) + '</span></div><img src="shots/' + name + '.webp" width="' + w + '" height="' + h + '" alt="' + e(alt) + '" loading="lazy" decoding="async"></figure>';
+}
+function featTiles(nCases) {
+  return '<section class="band feat3" aria-label="What you can do here"><div class="wrap"><ul class="feat3-list">' +
+    '<li>' + shot('diagram', 'A diagram of an AI agent with the Tool call component failed in red and the three components downstream marked in orange', 900, 799, 'Break a part, watch the damage spread') + '<h3>Break it, predict it, fix it</h3><p>Fail a part of any diagram and watch the damage spread. Predict where a packet goes next.</p><a href="#/explainers">Try an explainer</a></li>' +
+    '<li>' + shot('path', 'The DevOps path as a row of lanterns: six skills lit gold, the guide standing at the next one', 900, 224, 'Your path lights up as you learn') + '<h3>A path that lights up</h3><p>One lantern per skill. The guide stands at your next step, and every skill shows its honest study time.</p><a href="#/paths">See the role paths</a></li>' +
+    '<li>' + shot('today', 'The Today card: a lesson, a daily question and the total minutes for one sitting', 900, 223, 'Today: what fits in one sitting') + '<h3>Small daily steps</h3><p>A lesson, a review and a daily question with minutes you can trust. A ' + nCases + '-case library of real incidents when you want depth.</p><a href="#/practice">Start practising</a></li></ul></div></section>';
 }
 function hdItems(sc, shown) {
   return sc.items.map(function (it) {
@@ -719,7 +744,7 @@ function pathRow(p) {
     }).join('') + '</div>' +
     '<button class="rp-more" type="button" data-act="rp-toggle" data-label="' + lab + '" aria-expanded="false">' + lab + '</button>' +
     '<ul class="row-mods" hidden>' + p.modules.map(function (id) { return '<li class="m-' + modStatus(MOD[id]) + '">' + e(MOD[id].title) + '</li>'; }).join('') + '</ul></div>' +
-    '<div class="row-stat"><b>' + hours(pp.minutes) + '</b><span>' + plural(pp.total, 'lesson') + '</span>' +
+    '<div class="row-stat"><b>' + hours(pp.minutes) + '</b><span>' + plural(pp.total, 'lesson') + ' in ' + plural(p.modules.length, 'skill') + '</span><span class="row-lv">' + e(levelRange(p)) + '</span>' +
     '<div class="bar" role="img" aria-label="' + pct + ' percent complete"><i style="width:' + pct + '%"></i></div></div></article>';
 }
 
@@ -745,7 +770,7 @@ function pathView(id) {
   view.title = p.title + ' path | MARGA by EknathaLabs'; view.nav = 'paths';
   view.html = '<section class="page-head wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/paths">Paths</a></nav><h1>' + e(p.title) + '</h1>' +
     '<p class="lede">' + e(p.summary) + '</p>' +
-    '<dl class="facts"><div><dt>Who it is for</dt><dd>' + e(p.audience) + '</dd></div><div><dt>Study time</dt><dd>About ' + hours(pp.minutes) + '</dd></div><div><dt>Progress</dt><dd>' + pp.done + ' of ' + pp.total + ' lessons</dd></div></dl>' +
+    '<dl class="facts"><div><dt>Who it is for</dt><dd>' + e(p.audience) + '</dd></div><div><dt>Study time</dt><dd>About ' + hours(pp.minutes) + '</dd></div><div><dt>Level</dt><dd>' + e(levelRange(p)) + '</dd></div><div><dt>Skills</dt><dd>' + p.modules.length + '</dd></div><div><dt>Progress</dt><dd>' + pp.done + ' of ' + pp.total + ' lessons</dd></div></dl>' +
     '<div class="actions">' + (next ? '<a class="btn btn-primary" href="' + hrefLesson(next) + '">' + (pp.done ? 'Continue: ' : 'Start: ') + e(LES[next].title) + '</a>' : '<span class="chip pass">Path complete</span>') +
     '<button class="btn btn-quiet" type="button" data-act="pick-path" data-id="' + p.id + '" data-go="home">Make this my home path</button>' + printBar() + '</div>' + voiceSlot() + '</section>' +
     '<div class="wrap"><div class="pipe-panel">' + treeHtml(p) + '</div>' +
@@ -825,7 +850,7 @@ function jobHtml(lid, i) {
   return '<li class="job j-' + st + '"><a href="' + hrefLesson(lid) + '" ' + (st === 'locked' ? 'data-locked="' + e(lockReason(lid)) + '" ' : '') + 'aria-label="Lesson ' + (i + 1) + ': ' + e(l.title) + ', ' + state + '">' +
     '<span class="rail"><span class="dot">' + dot + '</span><span class="line"></span></span>' +
     '<span class="job-body"><span class="job-title">' + e(l.title) + '</span><span class="job-sum">' + e(l.summary) + '</span>' +
-    '<span class="job-meta"><span>' + l.minutes + ' min</span><span>' + plural(l.quiz.length, 'question') + '</span><span class="job-state">' + state + best + '</span></span></span></a></li>';
+    '<span class="job-meta"><span>About ' + l.minutes + ' min</span><span>' + plural(l.quiz.length, 'question') + '</span><span class="job-state">' + state + best + '</span></span></span></a></li>';
 }
 
 function notFound() {
@@ -873,7 +898,7 @@ function lessonView(mid, slug) {
   var toc = l.toc.length ? '<aside class="toc" aria-label="On this page"><p>On this page</p><ul>' + l.toc.map(function (t) { return '<li><a href="#" data-jump="' + t.id + '">' + e(t.text) + '</a></li>'; }).join('') + '<li><a href="#" data-jump="check">Lesson check</a></li><li><a href="#" data-jump="cards">Flashcards</a></li></ul></aside>' : '';
   view.html = '<article class="lesson wrap">' +
     '<nav class="crumbs" aria-label="Breadcrumb"><a href="#/paths">Paths</a><a href="#/module/' + m.id + '">' + e(m.title) + '</a></nav>' +
-    '<header class="lesson-head"><h1>' + e(l.title) + '</h1><p class="meta"><span>Lesson ' + (i + 1) + ' of ' + m.lessons.length + '</span><span>' + l.minutes + ' min</span>' +
+    '<header class="lesson-head"><h1>' + e(l.title) + '</h1><p class="meta"><span>Lesson ' + (i + 1) + ' of ' + m.lessons.length + '</span><span class="timer" title="Reading at 200 words a minute, 45 seconds per code block, 30 seconds per quiz question">About ' + l.minutes + ' min' + (l.tm ? ' (' + l.tm[0] + ' reading' + (l.tm[1] ? ', ' + l.tm[1] + ' commands' : '') + ', ' + l.tm[2] + ' quiz)' : '') + '</span>' +
     (st === 'done' ? '<span class="chip pass">Passed</span>' : '') + '</p>' + planChip(id) + trustLine(l) + '</header>' +
     lessonRail(l) +
     '<div class="actions lesson-tools">' + printBar() + '<button type="button" class="btn btn-quiet" data-act="read-toggle" aria-pressed="false">Reading mode</button></div>' + voiceSlot() +
@@ -1207,6 +1232,44 @@ function labsView() {
 }
 
 /* ----- progress ----- */
+function importText(text) {
+        try {
+          var o = JSON.parse(text);
+          if (!o || o.v !== 1 || !o.lessons || typeof o.lessons !== 'object' || Array.isArray(o.lessons) || !Array.isArray(o.days)) throw new Error('bad');
+          var added = 0, k;
+          /* merge, never lose local progress: a lesson stays done if either side has it done */
+          for (k in o.lessons) {
+            var a = S.lessons[k], b = o.lessons[k];
+            if (!b || typeof b !== 'object') continue;
+            if (!a) { S.lessons[k] = b; if (b.done) added++; continue; }
+            S.lessons[k] = { done: !!(a.done || b.done), best: Math.max(a.best || 0, b.best || 0), at: Math.min(a.at || Infinity, b.at || Infinity) === Infinity ? undefined : Math.min(a.at || Infinity, b.at || Infinity), attempts: Math.max(a.attempts || 0, b.attempts || 0) };
+            if (!a.done && b.done) added++;
+          }
+          if (o.cards && typeof o.cards === 'object' && !Array.isArray(o.cards)) {
+            for (k in o.cards) { var ca = S.cards[k], cb = o.cards[k]; if (cb && typeof cb === 'object' && (!ca || (cb.box || 0) > (ca.box || 0))) S.cards[k] = cb; }
+          }
+          o.days.forEach(function (d) { if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && S.days.indexOf(d) < 0) S.days.push(d); });
+          S.days.sort();
+          /* fill gaps: keep what is already here, add what is missing, and let a real value replace an empty one */
+          var fill = function (dst, src) {
+            for (var fk in src) {
+              if (fk === '__proto__' || fk === 'constructor' || fk === 'prototype') continue;
+              var dv = dst[fk], sv = src[fk];
+              if (dv === undefined || dv === null || dv === '') dst[fk] = sv;
+              else if (dv && sv && typeof dv === 'object' && typeof sv === 'object' && !Array.isArray(dv) && !Array.isArray(sv)) fill(dv, sv);
+            }
+          };
+          if (o.iv && typeof o.iv === 'object' && !Array.isArray(o.iv)) fill(S.iv, o.iv);
+          ['cs', 'dr', 'fc', 'dc', 'py', 'lab', 'wk', 'cap', 'gm', 'bd', 'tl', 'wgt', 'pl', 'pz', 'sr', 'fx', 'lg', 'cm', 'wi', 'sp', 'pos', 'bp', 'rl', 'wu', 'last', 'vis'].forEach(function (key) {
+            if (o[key] && typeof o[key] === 'object' && !Array.isArray(o[key])) { S[key] = S[key] || {}; fill(S[key], o[key]); }
+          });
+          if (Array.isArray(o.mock)) S.mock = (S.mock || []).concat(o.mock).slice(-20);
+          if (o.me && typeof o.me === 'object' && meClean(o.me.n) && !meGet().n) meSet(o.me);
+          save(); renderChrome(); toast('Progress imported and merged: ' + added + (added === 1 ? ' lesson' : ' lessons') + ' added.'); route();
+        } catch (x) { toast('That is not a MARGA progress export or transfer code.'); }
+      }
+window.__margaImport = importText;
+window.__margaData = function () { var m = meGet(); return Object.assign({ app: 'marga', exported: new Date().toISOString().slice(0, 10) }, S, m.n ? { me: m } : {}); };
 function progressView() {
   view.title = 'Your progress | MARGA by EknathaLabs'; view.nav = 'progress';
   var st = streaks(), t = totals();
@@ -1237,40 +1300,7 @@ function progressView() {
       if (f.size > 2 * 1024 * 1024) { toast('That file is too large to be a MARGA progress export.'); ev.target.value = ''; return; }
       var r = new FileReader();
       r.onload = function () {
-        try {
-          var o = JSON.parse(r.result);
-          if (!o || o.v !== 1 || !o.lessons || typeof o.lessons !== 'object' || Array.isArray(o.lessons) || !Array.isArray(o.days)) throw new Error('bad');
-          var added = 0, k;
-          /* merge, never lose local progress: a lesson stays done if either side has it done */
-          for (k in o.lessons) {
-            var a = S.lessons[k], b = o.lessons[k];
-            if (!b || typeof b !== 'object') continue;
-            if (!a) { S.lessons[k] = b; if (b.done) added++; continue; }
-            S.lessons[k] = { done: !!(a.done || b.done), best: Math.max(a.best || 0, b.best || 0), at: Math.min(a.at || Infinity, b.at || Infinity) === Infinity ? undefined : Math.min(a.at || Infinity, b.at || Infinity), attempts: Math.max(a.attempts || 0, b.attempts || 0) };
-            if (!a.done && b.done) added++;
-          }
-          if (o.cards && typeof o.cards === 'object' && !Array.isArray(o.cards)) {
-            for (k in o.cards) { var ca = S.cards[k], cb = o.cards[k]; if (cb && typeof cb === 'object' && (!ca || (cb.box || 0) > (ca.box || 0))) S.cards[k] = cb; }
-          }
-          o.days.forEach(function (d) { if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && S.days.indexOf(d) < 0) S.days.push(d); });
-          S.days.sort();
-          /* fill gaps: keep what is already here, add what is missing, and let a real value replace an empty one */
-          var fill = function (dst, src) {
-            for (var fk in src) {
-              if (fk === '__proto__' || fk === 'constructor' || fk === 'prototype') continue;
-              var dv = dst[fk], sv = src[fk];
-              if (dv === undefined || dv === null || dv === '') dst[fk] = sv;
-              else if (dv && sv && typeof dv === 'object' && typeof sv === 'object' && !Array.isArray(dv) && !Array.isArray(sv)) fill(dv, sv);
-            }
-          };
-          if (o.iv && typeof o.iv === 'object' && !Array.isArray(o.iv)) fill(S.iv, o.iv);
-          ['cs', 'dr', 'fc', 'dc', 'py', 'lab', 'wk', 'cap', 'gm', 'bd', 'tl', 'wgt', 'pl'].forEach(function (key) {
-            if (o[key] && typeof o[key] === 'object' && !Array.isArray(o[key])) { S[key] = S[key] || {}; fill(S[key], o[key]); }
-          });
-          if (Array.isArray(o.mock)) S.mock = (S.mock || []).concat(o.mock).slice(-20);
-          if (o.me && typeof o.me === 'object' && meClean(o.me.n) && !meGet().n) meSet(o.me);
-          save(); renderChrome(); toast('Progress imported and merged: ' + added + (added === 1 ? ' lesson' : ' lessons') + ' added.'); route();
-        } catch (x) { toast('That file is not a MARGA progress export.'); }
+        importText(r.result);
         ev.target.value = '';
       };
       r.readAsText(f);
@@ -1317,12 +1347,12 @@ function vmShowcase() {
   var kinds = [['fix', 'Fix it', n(function (x) { return x.kind !== 'diagnose'; })], ['diagnose', 'Diagnose only', n(function (x) { return x.kind === 'diagnose'; })], ['multi', 'Several faults', n(function (x) { return !!x.faults; })], ['network', 'Network', n(function (x) { return x.tag === 'network'; })], ['systemd', 'systemd-style', n(function (x) { return x.tag === 'systemd'; })], ['packages', 'Packages', n(function (x) { return x.tag === 'packages'; })], ['tls', 'TLS and certificates', n(function (x) { return x.tag === 'tls'; })]];
   var lv = ['Beginner', 'Intermediate', 'Advanced'].map(function (l) { return l + ' ' + n(function (x) { return x.level === l; }); }).join(', ');
   return '<section class="band vmx" aria-labelledby="vmx-h"><div class="wrap two"><div>' +
-    '<h2 id="vmx-h">A real Linux machine in your browser. Break it, fix it, check it.</h2>' +
+    '<h2 id="vmx-h">Break it. Fix it. Check it.</h2>' +
     '<p>' + V.length + ' production-style scenarios (' + e(lv) + ') on a real Linux kernel, with a real shell. Something is wrong: a full disk, a service that will not start, a network that drops a hop. Find the cause, fix it, press Check. You can also save your machine and carry on later.</p>' +
     '<ul class="vmx-kinds">' + kinds.map(function (k) { return '<li><a href="#/linux?level=All&amp;topic=' + k[0] + '"><strong>' + k[2] + '</strong> ' + e(k[1]) + '</a></li>'; }).join('') + '</ul>' +
     '<p class="actions"><a class="btn btn-primary" href="#/linux">Open the Real Linux labs</a><a class="btn btn-quiet" href="#/linux/sandbox">Open an empty machine</a></p>' +
-    '<p class="small">Free, offline once loaded, no sign-up. The first start downloads about 8 MB.</p></div>' +
-    '<div class="vmx-term" aria-hidden="true"><div class="vmx-bar"><i></i><i></i><i></i><span>marga-lab</span></div><pre>root@marga-lab:~# df -h /var/log/app\nFilesystem   Size  Used  Avail  Use%\n/dev/loop0    20M   20M      0  100%\nroot@marga-lab:~# ls -lS /var/log/app | head -2\n-rw-r--r--  19M  debug.log.1\nroot@marga-lab:~# : &gt; /var/log/app/debug.log.1\nroot@marga-lab:~# check\n<span class="ok">PASS</span> volume has free space\n<span class="ok">PASS</span> app-writer is still running</pre></div></div></section>';
+    '<p class="small">The first start downloads about 8 MB, then it works offline.</p></div>' +
+    shot('lab', 'The Real Linux lab: a real terminal showing a nearly full log volume and the files filling it', 900, 353, 'A real Linux machine, running in your browser') + '</div></section>';
 }
 
 /* ---------- search (ranking in search.js) ---------- */
@@ -1349,6 +1379,7 @@ function buildIndex() {
     D.labs[lang].forEach(function (x) { addIdx('Exercise', 'Practice', x.title, nm + ' playground exercise', '#/playground/' + lang, x.task, lang + ' exercise playground practice'); });
   });
   (D.predicts || []).forEach(function (p) { addIdx('Predict', 'Practice', p.q, 'Predict then reveal', p.lesson ? hrefLesson(p.lesson) : '#/daily', p.out + ' ' + (p.why || ''), 'predict output guess', p.lesson, p.lesson ? p.lesson.split('/')[0] : ''); });
+  (api.extraIndex || []).forEach(function (x) { addIdx('Go to', 'More', x[0], x[1], x[2], x[1], x[3]); });
   [['Subnet and CIDR playground', 'Split networks, check addresses, plan VLSM, summarise routes', '#/subnet', 'ip cidr subnet mask vlsm netmask'],
    ['YAML playground', 'Check YAML and Kubernetes manifests in the browser', '#/playground/yaml', 'yaml validate kubernetes manifest json lint'],
    ['Python playground', 'Run Python in the browser', '#/playground/python', 'python run code exercises'],
@@ -1539,14 +1570,14 @@ actions['mod-filter'] = function (el) { modFilter = el.getAttribute('data-f'); a
 actions['mod-compact'] = function (el) { try { localStorage.setItem('ea.modcompact', el.checked ? '1' : '0'); } catch (x) { /* ignore */ } applyModView(); };
 var afterHooks = [];
 var api = {
-  D: D, MODS: MODS, MOD: MOD, LES: LES, LIVE: LIVE, PATH: PATH, LEVELS: LEVELS, IV: IV,
+  extraIndex: [], D: D, MODS: MODS, MOD: MOD, LES: LES, LIVE: LIVE, PATH: PATH, LEVELS: LEVELS, IV: IV,
   $: $, $$: $$, e: e, plural: plural, shuffle: shuffle, hours: hours, whyLine: whyLine,
-  state: function () { return S; }, save: save, markActive: markActive, renderChrome: renderChrome, setNav: setNav,
+  state: function () { return S; }, nextInPath: nextInPath, pathProgress: pathProgress, modDone: modDone, modCount: modCount, modUnlocked: modUnlocked, dayKey: dayKey, save: save, markActive: markActive, renderChrome: renderChrome, setNav: setNav,
   view: view, toast: toast, printBar: printBar, printStyleSelect: printStyleSelect, voiceSlot: voiceSlot, wireSay: wireSay, refsHtml: refsHtml,
   searchAll: function (q, group, stage, limit) { return loadAll().then(function () { INDEX = null; buildIndex(); return { groups: GROUPS, counts: MargaSearch.counts(q, stage || ''), hits: MargaSearch.query(q, { kind: group || '', module: stage || '', limit: limit || 60 }) }; }); },
   hrefLesson: hrefLesson, isDone: isDone, route: route, loadAll: loadAll, loadModule: loadModule,
   addRoute: function (re, fn) { routes.push([re, fn]); },
-  afterRoute: function (fn) { afterHooks.push(fn); }, ivListHtml: ivListHtml,
+  afterRoute: function (fn) { afterHooks.push(fn); }, streaks: streaks, ivListHtml: ivListHtml,
   lessonState: lessonState, lockReason: lockReason, isLoaded: function (m) { return !!LOADED[m]; }, ICON: ICON, S: function () { return S; },
   onAct: function (name, fn) { actions[name] = fn; }
 };
@@ -1586,7 +1617,16 @@ if (typeof window.MargaLearn === "function") window.MargaLearn(api);
 if (typeof window.MargaCloudCompare === "function") window.MargaCloudCompare(api);
 if (typeof window.MargaStudio === "function") window.MargaStudio(api);
 if (typeof window.MargaMotion === "function") window.MargaMotion(api);
+if (typeof window.MargaPolish === "function") window.MargaPolish(api);
+if (typeof window.MargaR60 === "function") window.MargaR60(api);
+if (typeof window.MargaR61 === "function") window.MargaR61(api);
+if (typeof window.MargaR62 === "function") window.MargaR62(api);
+if (typeof window.MargaR63 === "function") window.MargaR63(api);
+if (typeof window.MargaR64 === "function") window.MargaR64(api);
 if (typeof window.MargaTour === "function") window.MargaTour(api);
+if (typeof window.MargaGuru === "function") window.MargaGuru(api);
+if (typeof window.MargaJourney === "function") window.MargaJourney(api);
+if (typeof window.MargaHome === "function") window.MargaHome(api);
 
 /* ---------- accessibility panel ---------- */
 (function () {
