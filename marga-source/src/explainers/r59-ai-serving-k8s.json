@@ -1,0 +1,668 @@
+[
+ {
+  "id": "x-ai-serving-k8s-1a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/the-shape-of-inference-on-kubernetes",
+  "title": "The shape of inference on Kubernetes",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Gateway",
+   "Request queue",
+   "Model on GPU",
+   "Token stream",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "A heavy, uneven workload",
+    "n": "Weights must sit in GPU memory before the first request. A large model can take minutes to download and load."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Memory is the limit",
+    "n": "GPU memory holds the weights and the **KV cache**, which stores attention data for each active request. When the cache is full the server queues or rejects work."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "What to measure",
+    "n": "Track **time to first token**, **tokens per second**, queue length, GPU memory and error rate. Average latency hides the long tail that users notice in long answers."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Start up and readiness",
+    "n": "A pod is not ready until the model is loaded and a test request succeeds. Cache weights on a fast volume or an image layer close to the node so scale up does not download them every time."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-1f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/the-shape-of-inference-on-kubernetes",
+  "title": "Failure and recovery: Scaling while the model was still loading",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Gateway",
+   "Request queue",
+   "Model on GPU",
+   "Token stream",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A team deployed a language model like a normal web app with a CPU autoscaler."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get pods -l app=llm"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A team deployed a language model like a normal web app with a CPU autoscaler. Pods started slowly, the scaler added more of them while weights were still loading, and requests timed out for ten minutes."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Load the model before the pod reports ready, scale on queue depth, and plan for slow starts with warm capacity and cached weights."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Marking the pod ready before the model is loaded."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-2a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle",
+  "title": "KServe: InferenceService and the model lifecycle",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "InferenceService",
+   "KServe controller",
+   "Revisions",
+   "Traffic split",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "One resource per model",
+    "n": "The controller picks a **ServingRuntime** that supports the model format, starts pods, creates a service and a route, and reports a status you can read with kubectl get inferenceservice."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Deployment modes",
+    "n": "In **serverless mode** KServe uses Knative, which can scale to zero and handles request based scaling. In **raw deployment mode** it creates ordinary Deployments and Services and you scale with HPA or KEDA."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Canary",
+    "n": "A new revision takes ten percent of traffic while the previous revision keeps the rest. Compare error rate, latency and quality, then raise the share or roll back."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Versioning",
+    "n": "Use a new immutable path for each model version. Reusing a path with new files breaks caches, makes rollback unclear and hides which weights served a request."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-2f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle",
+  "title": "Failure and recovery: Half the traffic got the old model",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "InferenceService",
+   "KServe controller",
+   "Revisions",
+   "Traffic split",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A team changed the storage location of a model and the new revision served an older file because a cache was keyed on the path, so for a day half the traffic got the wrong model."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get inferenceservice sentiment -n ml"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A team changed the storage location of a model and the new revision served an older file because a cache was keyed on the path, so for a day half the traffic got the wrong model."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Version model artifacts by immutable path, send a small canary share first and compare quality and latency before you shift all traffic."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Updating model files in place at the same path."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-3a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/llm-d-and-distributed-llm-inference",
+  "title": "llm-d and distributed LLM inference",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Client",
+   "Inference gateway",
+   "Model server pool",
+   "Prefix caches",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Prefill and decode",
+    "n": "Serving has two phases. **Prefill** reads the whole prompt and is limited by compute."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Routing matters",
+    "n": "A plain round robin balancer ignores cache state. If many requests share a long system prompt, sending them to the replica that already holds that **prefix cache** saves compute and lowers time to first token."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "The inference gateway",
+    "n": "The Gateway API Inference Extension lets a Kubernetes gateway pick a model server pod using these signals. You declare pools of model servers and models, and the gateway routes inside the pool, with priorities so important traffic is served first."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Measure the change",
+    "n": "Record cache hit rate, time to first token, tokens per second per GPU and tail latency before and after. A routing change that raises hit rate but overloads one replica is not an improvement."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-3f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/llm-d-and-distributed-llm-inference",
+  "title": "Failure and recovery: Rebuilding the same prompt on every replica",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Client",
+   "Inference gateway",
+   "Model server pool",
+   "Prefix caches",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A round robin load balancer spread similar prompts across many replicas, so each replica rebuilt the same prompt cache and the cluster used far more GPU time than needed."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get inferencepool -n llm"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A round robin load balancer spread similar prompts across many replicas, so each replica rebuilt the same prompt cache and the cluster used far more GPU time than needed."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Route by prefix cache and queue state through an inference aware gateway, and measure cache hit rate and time to first token after the change."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Splitting prefill and decode before measuring whether it helps."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-4a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/gpu-scheduling-with-dynamic-resource-allocation",
+  "title": "GPU scheduling with Dynamic Resource Allocation",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Device driver",
+   "ResourceSlice",
+   "ResourceClaim",
+   "Pod",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Why counts fall short",
+    "n": "With a device plugin a node advertises a number of GPUs. A pod asks for a number."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The objects",
+    "n": "A **DeviceClass** defines a kind of device and a selector. A driver publishes **ResourceSlices** that list the devices on each node with their attributes, such as memory."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Using a claim",
+    "n": "A pod lists the claim in spec.resourceClaims and refers to it from a container. A **claim template** creates a claim for each pod, which suits replicas."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Sharing and splitting",
+    "n": "Drivers can offer partitions of a device and allow sharing, so small models do not each take a whole GPU. Check driver support and isolation guarantees before you share devices between teams."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-4f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/gpu-scheduling-with-dynamic-resource-allocation",
+  "title": "Failure and recovery: Small GPU for a big job",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Device driver",
+   "ResourceSlice",
+   "ResourceClaim",
+   "Pod",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A job asked for one GPU and was scheduled on a node with a small GPU, so it ran out of memory, while a larger GPU sat free on another node."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get resourceclaim -n ml"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A job asked for one GPU and was scheduled on a node with a small GPU, so it ran out of memory, while a larger GPU sat free on another node."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Describe the device you need by its properties in a claim, rather than relying on a bare count that treats all GPUs the same."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Requesting a bare count when the model needs a minimum memory size."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-5a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/autoscaling-inference-with-keda-and-queue-depth",
+  "title": "Autoscaling inference with KEDA and queue depth",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Queue metric",
+   "KEDA",
+   "Deployment",
+   "GPU nodes",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Pick the signal",
+    "n": "CPU does not track GPU load. Better signals are the number of **waiting requests** per replica, the number of running requests compared with a target concurrency, or tokens per second against capacity."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "KEDA",
+    "n": "KEDA turns an external metric into scaling for a Deployment through a ScaledObject."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Cold starts",
+    "n": "A new replica needs a node with a free GPU, the image, the weights and a warm up. That can take many minutes."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Scale to zero",
+    "n": "Scaling to zero saves money for models that are idle for hours. It is wrong for interactive services where the first user would wait minutes."
+   },
+   {
+    "f": 3,
+    "t": 0,
+    "l": "Avoid flapping",
+    "n": "Set a long cooldown for scale down. Removing a replica that took ten minutes to start, because of a short dip, wastes the work."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-5f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/autoscaling-inference-with-keda-and-queue-depth",
+  "title": "Failure and recovery: First users waited four minutes",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Queue metric",
+   "KEDA",
+   "Deployment",
+   "GPU nodes",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "An assistant scaled to zero overnight and the first morning users waited four minutes for a reply while a large model loaded onto a new GPU node."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get scaledobject llm -n ml"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "An assistant scaled to zero overnight and the first morning users waited four minutes for a reply while a large model loaded onto a new GPU node."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Keep at least one warm replica for interactive models, pre-pull images and weights, and use scale to zero for batch or rarely used models only."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Scaling on CPU for a GPU model server."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-6a",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/rolling-out-models-safely-and-measuring-cost-per-token",
+  "title": "Rolling out models safely and measuring cost per token",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Shadow traffic",
+   "Golden set",
+   "Canary share",
+   "Full rollout",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Release in stages",
+    "n": "**Shadow traffic** sends a copy of real requests to the new model and discards its answers, so you can compare quality and latency without user impact. A **canary** then sends a small share of live traffic."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Quality gates",
+    "n": "Keep a **golden set** of prompts with expected properties, such as correct facts, valid format or safe refusals, and score both models on it. Add live signals such as thumbs down rate and escalations."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Set budgets",
+    "n": "Define targets for time to first token, tail latency and error rate for the service. A release that breaks the budget on the canary rolls back automatically."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Cost per token",
+    "n": "Divide the hourly cost of the GPUs by the tokens served in that hour, then report cost per thousand tokens. Compare models and hardware on that number at the same quality."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-ai-serving-k8s-6f",
+  "module": "ai-serving-k8s",
+  "lesson": "ai-serving-k8s/rolling-out-models-safely-and-measuring-cost-per-token",
+  "title": "Failure and recovery: A cheaper model that answered worse",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Shadow traffic",
+   "Golden set",
+   "Canary share",
+   "Full rollout",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A cheaper model was rolled out to everyone after a speed test, and support tickets rose for a week because answer quality on long documents had dropped."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl get inferenceservice assistant -n ml"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A cheaper model was rolled out to everyone after a speed test, and support tickets rose for a week because answer quality on long documents had dropped."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Gate rollouts on a quality set as well as latency, begin with shadow traffic, and keep the previous model ready to take traffic back."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Shipping a model on a speed test alone."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ }
+]

@@ -1,0 +1,668 @@
+[
+ {
+  "id": "x-cilium-ebpf-1a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/cilium-architecture-and-the-ebpf-datapath",
+  "title": "Cilium architecture and the eBPF datapath",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Kubernetes API",
+   "Cilium agent",
+   "eBPF maps",
+   "Pod traffic",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "What eBPF gives the network",
+    "n": "eBPF lets a verified program run at hooks in the kernel, such as when a packet leaves a pod or reaches a network device. The kernel checks the program for safety before it loads, so it cannot crash the host."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "What runs in the cluster",
+    "n": "The **Cilium agent** runs on every node as a DaemonSet. It watches the Kubernetes API, compiles and loads eBPF programs, and keeps maps (fast kernel tables) up to date."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Identity instead of addresses",
+    "n": "Pods come and go and their IP addresses change. Cilium gives each set of pods with the same labels a numeric **identity** and writes policy against it."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Replacing kube-proxy",
+    "n": "Service load balancing is normally done by kube-proxy with iptables or IPVS. With **kube-proxy replacement** Cilium does it in eBPF, using hash maps for lookups."
+   },
+   {
+    "f": 3,
+    "t": 0,
+    "l": "Requirements",
+    "n": "Cilium needs a recent enough Linux kernel for the features you enable, and a supported mode for your cloud: overlay with VXLAN or Geneve, or native routing. Check the compatibility table in the documentation before choosing, and test on one node pool first."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-1f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/cilium-architecture-and-the-ebpf-datapath",
+  "title": "Failure and recovery: Slow service updates during rollouts",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Kubernetes API",
+   "Cilium agent",
+   "eBPF maps",
+   "Pod traffic",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "After a cluster grew past two thousand services, kube-proxy rule updates took long enough that new endpoints received traffic late and some requests failed during every large rollout."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl -n kube-system exec ds/cilium -- cilium status --brief"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "After a cluster grew past two thousand services, kube-proxy rule updates took long enough that new endpoints received traffic late and some requests failed during every large rollout."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Moving service load balancing into eBPF removed the long rule lists. Check the kernel version and the datapath mode first, then migrate one node pool at a time."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Enabling features that need a newer kernel than the nodes run."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-2a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/network-policy-from-l3-to-l7-with-cilium",
+  "title": "Network policy from layer 3 to layer 7 with Cilium",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Source identity",
+   "Port check",
+   "HTTP check",
+   "Destination pod",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Start from default deny",
+    "n": "A policy that selects pods and lists no allowed traffic denies everything else for those pods. Apply this per namespace, then add rules for what must work: traffic from the front end, health checks, and DNS."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Names for egress",
+    "n": "Remote services change IP addresses, so rules by address break. **toFQDNs** lets you allow a name such as api.payments.example."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Layer 7 rules",
+    "n": "For HTTP you can allow a method and path. Cilium sends that traffic through an Envoy proxy that checks each request."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Roll out safely",
+    "n": "Switch a namespace to **audit mode** or watch drops in Hubble before you enforce. Write the allow rules from real flows, enforce one namespace, and keep a rollback ready."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-2f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/network-policy-from-l3-to-l7-with-cilium",
+  "title": "Failure and recovery: Default deny without DNS",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Source identity",
+   "Port check",
+   "HTTP check",
+   "Destination pod",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A team applied a default deny policy on a Friday and the app could no longer resolve DNS, because nobody had allowed traffic to the cluster DNS service."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: hubble observe --namespace shop --verdict DROPPED --last 3"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A team applied a default deny policy on a Friday and the app could no longer resolve DNS, because nobody had allowed traffic to the cluster DNS service."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Roll out deny in audit or with Hubble first, allow DNS and health checks explicitly, then enforce namespace by namespace."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Enforcing default deny before allowing DNS."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-3a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/hubble-flows-and-network-observability",
+  "title": "Hubble: flows and network observability",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Packet",
+   "eBPF datapath",
+   "Flow buffer",
+   "CLI and UI",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "What a flow is",
+    "n": "A flow records one connection event: source and destination identity, ports, protocol, and a **verdict** such as forwarded, dropped or denied by policy. Because flows carry labels and namespaces, you read them in Kubernetes terms, not as bare addresses."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Asking questions with the CLI",
+    "n": "Filter by namespace, pod, port, protocol or verdict. For incidents, start with drops, then widen to the traffic around them."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "The service map and metrics",
+    "n": "**Hubble UI** draws a service map from live flows. **Hubble metrics** export counts for flows, drops, DNS queries and HTTP requests to Prometheus, so you can alert on a rising drop rate or on DNS failures."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Limits",
+    "n": "Flows show that a connection was attempted and what the datapath decided. They do not show application errors inside an encrypted payload, and the buffer on each node holds only recent flows."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-3f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/hubble-flows-and-network-observability",
+  "title": "Failure and recovery: Timeouts for one namespace",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Packet",
+   "eBPF datapath",
+   "Flow buffer",
+   "CLI and UI",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A service returned timeouts only for one namespace, and the team spent hours on application logs before Hubble showed a policy drop on a single port."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: hubble observe --namespace orders --verdict DROPPED --last 2"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A service returned timeouts only for one namespace, and the team spent hours on application logs before Hubble showed a policy drop on a single port."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Start network incidents with flows and verdicts. Filter by namespace, pod and verdict before you read application logs."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Reading application logs first for a network symptom."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-4a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/tetragon-runtime-security-and-enforcement",
+  "title": "Tetragon: runtime security and enforcement",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Kernel hook",
+   "TracingPolicy",
+   "Event stream",
+   "Alert or block",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "What it sees",
+    "n": "Tetragon hooks kernel functions and system calls, so it sees every process execution with its arguments, parent process, container and pod. It can also watch file reads and writes, and network connections."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "TracingPolicy",
+    "n": "A **TracingPolicy** describes which kernel function to watch, which arguments to match and what action to take. The action can be to log, to send a signal that stops the process, or to override the return value so the call fails."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Observe first",
+    "n": "A blocking rule on the wrong binary can kill a legitimate process, such as a health check script. Run the policy with only a logging action, read a week of events, add exceptions, then switch to enforcement for a narrow set of clear cases."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Events and cost",
+    "n": "Export events as JSON to your log pipeline and alert on rare ones: a shell in a production pod, a write to a sensitive path, or a connection to an unexpected address. Watch the volume, because process events from busy nodes are large, and filter in the policy rather than after collection."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-4f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/tetragon-runtime-security-and-enforcement",
+  "title": "Failure and recovery: A shell nobody saw",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Kernel hook",
+   "TracingPolicy",
+   "Event stream",
+   "Alert or block",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A container image was compromised and started a reverse shell, but network policy allowed the outbound call and nobody saw the new process until a bill spike."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl exec -n kube-system ds/tetragon -c tetragon -- tetra getevents -o compact --pods web-6f"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A container image was compromised and started a reverse shell, but network policy allowed the outbound call and nobody saw the new process until a bill spike."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Add process and file visibility, alert on shells and package tools in production containers, and block the clearest cases once alerts are quiet."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Enabling blocking actions before running in observe mode."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-5a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/sidecar-less-service-mesh-and-mtls",
+  "title": "Sidecar-less service mesh and mutual TLS",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Application pod",
+   "Node datapath",
+   "Encrypted link",
+   "Peer node",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "The sidecar cost",
+    "n": "A sidecar runs a full proxy in every pod. With thousands of pods that is thousands of proxies to run, update and debug."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Per node designs",
+    "n": "In a per node design one proxy or datapath serves all pods on a node. Cilium does layer 3 and 4 work in eBPF and uses a per node Envoy for layer 7 features."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Encryption in transit",
+    "n": "Cilium can encrypt pod to pod traffic between nodes with **WireGuard** or IPsec. This needs no change to applications and gives encryption for all traffic, but it does not tell the receiver which workload sent it."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Identity",
+    "n": "**Mutual authentication** checks the identity of both sides using workload identities issued by a system such as SPIFFE, then allows the connection. Combine it with policy so that \"api may call db\" is enforced on verified identity."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-5f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/sidecar-less-service-mesh-and-mtls",
+  "title": "Failure and recovery: Sidecars heavier than the apps",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Application pod",
+   "Node datapath",
+   "Encrypted link",
+   "Peer node",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "A mesh with a sidecar in every pod used more memory than the applications it protected, and slowed every rollout because sidecars had to restart too."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: kubectl -n kube-system exec ds/cilium -- cilium status | grep Encryption"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "A mesh with a sidecar in every pod used more memory than the applications it protected, and slowed every rollout because sidecars had to restart too."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Count the proxy cost per pod, move encryption to the node where you can, and keep proxies only where layer 7 features are used."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Adding a sidecar mesh only to get encryption."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-6a",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/operating-and-debugging-cilium",
+  "title": "Operating and debugging Cilium",
+  "summary": "How the parts of this lesson fit together.",
+  "actors": [
+   "Status",
+   "Connectivity test",
+   "Hubble drops",
+   "Maps and endpoints",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check health first",
+    "n": "cilium status shows the agent, operator, Hubble and the datapath mode. Look for errors, a mismatched version, or nodes where the agent is not ready."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "Test the whole path",
+    "n": "This deploys test workloads and checks pod to pod, pod to service, policy and DNS paths. Run it after installs and upgrades, in a test namespace."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Dig into one node",
+    "n": "The endpoint list shows each pod with its identity and policy state. The monitor shows drops with reasons."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Upgrades",
+    "n": "Upgrade one minor version at a time, run the pre-flight check from the guide, and upgrade a canary pool first. Keep the old Helm values and chart version so you can roll back."
+   },
+   {
+    "f": 1,
+    "t": 2,
+    "l": "Apply it",
+    "n": "Apply the idea on a scratch environment first and compare the result with what you expected."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Check the result",
+    "n": "Confirm the outcome with a metric, a query or a test, and write down what changed so the next person can repeat it."
+   }
+  ]
+ },
+ {
+  "id": "x-cilium-ebpf-6f",
+  "module": "cilium-ebpf",
+  "lesson": "cilium-ebpf/operating-and-debugging-cilium",
+  "title": "Failure and recovery: Nodes without connectivity after an upgrade",
+  "summary": "A realistic failure and the way back.",
+  "kind": "failure",
+  "actors": [
+   "Status",
+   "Connectivity test",
+   "Hubble drops",
+   "Maps and endpoints",
+   "Operator"
+  ],
+  "steps": [
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Normal operation",
+    "n": "The system works and the team relies on it, so nobody is watching this particular risk closely."
+   },
+   {
+    "f": 0,
+    "t": 1,
+    "l": "The trigger",
+    "n": "After a minor version upgrade a subset of nodes lost pod connectivity because the agent could not load programs on an older kernel."
+   },
+   {
+    "f": 1,
+    "t": 4,
+    "l": "The first symptom",
+    "n": "An operator runs a command such as: cilium status"
+   },
+   {
+    "f": 4,
+    "t": 2,
+    "l": "Diagnose",
+    "n": "After a minor version upgrade a subset of nodes lost pod connectivity because the agent could not load programs on an older kernel."
+   },
+   {
+    "f": 2,
+    "t": 3,
+    "l": "Recover",
+    "n": "Read the upgrade notes for kernel and configuration changes, run the pre-flight check, upgrade a canary node pool first and keep the previous version ready."
+   },
+   {
+    "f": 4,
+    "t": 3,
+    "l": "Prevent a repeat",
+    "n": "The team closes the gap: avoid this mistake: Upgrading every node pool in one change."
+   },
+   {
+    "f": 4,
+    "t": 0,
+    "l": "Review without blame",
+    "n": "The incident is reviewed for system and process causes and the runbook is updated so the next responder finds the answer faster."
+   }
+  ]
+ }
+]
