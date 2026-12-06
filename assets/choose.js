@@ -60,7 +60,7 @@ function saved() { var s = S(); return s.plan && Array.isArray(s.plan.mods) ? s.
 
 /* ---- home page doors ---- */
 function doorsHtml() {
-  var skills = MODS.map(function (m) { return '<li><a href="#/module/' + m.id + '">' + e(m.title) + '</a></li>'; }).join('');
+  var skills = MODS.map(function (m) { return '<li><a href="#/module/' + m.id + '">' + e(m.title) + '</a></li>'; });
   var paths = LIVE.map(function (p) {
     var st = pathStats(p);
     return '<li><a href="#/path/' + p.id + '"><strong>' + e(p.title) + '</strong><span>' + plural(p.modules.length, 'skill') + ', about ' + hours(st.minutes) + '</span>' +
@@ -73,7 +73,8 @@ function doorsHtml() {
     '<div class="doors-grid">' +
     '<article class="door" aria-labelledby="door-skill"><h3 id="door-skill">Learn by skill</h3>' +
     '<p>Pick any skill and study it by itself, in any order. Each one lists what it works best after. Know a skill already? Test out of it with ten questions.</p>' +
-    '<ul class="chips" aria-label="All skills">' + skills + '</ul>' +
+    '<ul class="chips" aria-label="Skills to start with">' + skills.slice(0, 12).join('') + '</ul>' +
+    '<details class="more-chips"><summary>Show the other ' + (skills.length - 12) + ' skills</summary><ul class="chips" aria-label="More skills">' + skills.slice(12).join('') + '</ul></details>' +
     '<p class="actions"><a class="btn btn-primary" href="#/skills">Browse all ' + MODS.length + ' skills</a></p></article>' +
     '<article class="door" aria-labelledby="door-path"><h3 id="door-path">Learn by path</h3>' +
     '<p>Follow an ordered path for a role. Skills open in order, and the path ends with a completion badge.</p>' +

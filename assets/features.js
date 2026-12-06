@@ -342,7 +342,7 @@ window.MargaFeatures = function (A) {
     view.title = 'Open content license | MARGA by EknathaLabs'; view.nav = 'about';
     view.html = '<section class="page-head wrap"><h1>Open content license</h1><p class="lede">MARGA by EknathaLabs is free to learn from, and free to reuse with credit.</p></section>' +
       '<div class="wrap narrow prose about">' +
-      '<h2>Copyright</h2><p>Copyright &copy; 2026 EknathaLabs. MARGA by EknathaLabs, at marga.eknathalabs.com.</p>' +
+      '<h2>Copyright</h2><p>Copyright &copy; ' + new Date().getFullYear() + ' EknathaLabs. MARGA by EknathaLabs, at marga.eknathalabs.com.</p>' +
       '<h2>The learning content</h2><p>All lessons, quiz questions, flashcards, drills, case study summaries, explainers, incident games, capstone projects, reading lists, cheat sheets and glossary entries on MARGA by EknathaLabs are licensed under the <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0 International license (CC BY 4.0)</a>.</p>' +
       '<p>You may copy, share, translate, adapt and use the content for any purpose, including teaching and commercial training, as long as you give credit and say if you made changes.</p>' +
       '<h2>How to give credit</h2><p>Use this line, or something close to it, next to the material you reuse:</p><pre class="evidence"><code>Source: MARGA by EknathaLabs (https://marga.eknathalabs.com), licensed under CC BY 4.0.</code></pre>' +
