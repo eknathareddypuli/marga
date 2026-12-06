@@ -29,7 +29,7 @@ Managed does not mean hands-off. Versions go out of support, and an unsupported 
 ## Creating and connecting
 
 ```console
-$ eksctl create cluster --name shop-prod --region eu-west-1 --version 1.31 --nodegroup-name general --node-type m6i.large --nodes 3 --nodes-min 3 --nodes-max 8 --managed
+$ eksctl create cluster --name shop-prod --region eu-west-1 --version 1.35 --nodegroup-name general --node-type m6i.large --nodes 3 --nodes-min 3 --nodes-max 8 --managed
 $ aws eks update-kubeconfig --name shop-prod --region eu-west-1
 $ kubectl get nodes -o wide
 $ az aks create --resource-group rg-shop --name shop-prod --node-count 3 --enable-managed-identity --enable-oidc-issuer --enable-workload-identity --network-plugin azure
@@ -79,10 +79,10 @@ The IAM role's trust policy allows only that exact service account in that exact
 
 ## Exposure and networking
 
-A Service of type `LoadBalancer` makes the cloud create a load balancer. An Ingress controller (the AWS Load Balancer Controller, or the Application Gateway or NGINX ingress on Azure) shares one load balancer across many hosts.
+A Service of type `LoadBalancer` makes the cloud create a load balancer. An Ingress controller (the AWS Load Balancer Controller, or Application Gateway for Containers on Azure; ingress-nginx was retired in March 2026, so avoid it for new clusters) shares one load balancer across many hosts.
 
 ```console
-$ kubectl get svc -n ingress-nginx
+$ kubectl get svc -n ingress
 $ kubectl get ingress -A
 $ kubectl describe svc shop-api -n shop | grep -iE "loadbalancer|events" -A3
 ```
@@ -94,10 +94,10 @@ With cloud-native CNIs (AWS VPC CNI, Azure CNI) every Pod uses a real address fr
 Use **managed node groups** (EKS) or **node pools** (AKS) with several instance types and zones. Keep system and user workloads in separate pools, use spot or low-priority capacity only for interruption-tolerant work, and attach a cluster autoscaler or Karpenter.
 
 ```console
-$ eksctl upgrade cluster --name shop-prod --version 1.31 --approve
-$ eksctl upgrade nodegroup --name general --cluster shop-prod --kubernetes-version 1.31
+$ eksctl upgrade cluster --name shop-prod --version 1.35 --approve
+$ eksctl upgrade nodegroup --name general --cluster shop-prod --kubernetes-version 1.35
 $ az aks get-upgrades --resource-group rg-shop --name shop-prod -o table
-$ az aks upgrade --resource-group rg-shop --name shop-prod --kubernetes-version 1.31.2
+$ az aks upgrade --resource-group rg-shop --name shop-prod --kubernetes-version 1.35.2
 ```
 
 Upgrade one minor version at a time, staging first. Check deprecated API usage before upgrading.

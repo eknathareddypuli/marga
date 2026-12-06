@@ -29,7 +29,7 @@ Flags are fine for a lab. For anything repeatable, use a configuration file with
 ```yaml
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: ClusterConfiguration
-kubernetesVersion: v1.31.2
+kubernetesVersion: v1.35.2
 controlPlaneEndpoint: k8s-api.example.internal:6443
 networking:
   podSubnet: 10.244.0.0/16

@@ -20,7 +20,7 @@ The API server is the reference. The controller manager and scheduler may be at 
 
 ## One minor at a time
 
-A cluster must move through each minor version in turn. Upgrading from 1.29 to 1.31 means 1.29 to 1.30, then 1.30 to 1.31. Patch versions can be skipped within a minor. The reason is that API conversion and storage migrations are tested only between adjacent versions.
+A cluster must move through each minor version in turn. Upgrading from 1.33 to 1.35 means 1.33 to 1.34, then 1.34 to 1.35. Patch versions can be skipped within a minor. The reason is that API conversion and storage migrations are tested only between adjacent versions.
 
 ## The order
 
@@ -28,7 +28,7 @@ Upgrade the control plane first, one node at a time, then the workers. On the fi
 
 ```bash
 sudo kubeadm upgrade plan
-sudo kubeadm upgrade apply v1.31.2
+sudo kubeadm upgrade apply v1.35.2
 kubectl drain cp2 --ignore-daemonsets --delete-emptydir-data
 sudo systemctl daemon-reload && sudo systemctl restart kubelet
 kubectl uncordon cp2
@@ -85,8 +85,8 @@ Q: Which component upgrades first?
 - The CNI plugin :: Check compatibility, but control plane is first.
 > The API server is the reference version.
 
-Q: Can you upgrade from 1.29 directly to 1.31?
-+ No, go through 1.30
+Q: Can you upgrade from 1.33 directly to 1.35?
++ No, go through 1.34
 - Yes always :: Skipping minors is unsupported.
 - Yes with a flag :: There is no such flag.
 - Only on cloud :: The rule applies everywhere.

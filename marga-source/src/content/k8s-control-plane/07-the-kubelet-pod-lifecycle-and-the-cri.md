@@ -61,7 +61,7 @@ edge: kl | csi
 ```console
 $ kubectl get nodes
 NAME       STATUS     ROLES    AGE   VERSION
-worker-2   NotReady   <none>   90d   v1.31.2
+worker-2   NotReady   <none>   90d   v1.35.2
 $ systemctl is-active containerd kubelet
 active
 inactive

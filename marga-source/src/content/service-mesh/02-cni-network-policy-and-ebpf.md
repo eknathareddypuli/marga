@@ -51,7 +51,7 @@ spec:
   - from:
     - namespaceSelector:
         matchLabels:
-          name: ingress-nginx
+          name: ingress
     ports:
     - port: 8080
 ```

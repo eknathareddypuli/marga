@@ -16,7 +16,7 @@ A Service gets traffic to pods. Ingress and the Gateway API take HTTP and HTTPS 
 
 ## Ingress
 
-An Ingress declares host and path rules that map to Services, plus TLS settings. An ingress controller, such as ingress-nginx, Traefik or a cloud controller, watches Ingress objects and configures a proxy or load balancer. Which controller handles an object is chosen with `ingressClassName`. Without a controller, the Ingress is just data. Controller specific behaviour is added through annotations, which makes manifests less portable.
+An Ingress declares host and path rules that map to Services, plus TLS settings. An ingress controller, such as Traefik, HAProxy, Envoy-based controllers or a cloud controller, watches Ingress objects and configures a proxy or load balancer. The community **ingress-nginx** controller was retired in March 2026: existing installs keep running, but there are no more releases or security fixes, and the Kubernetes project points users to the Gateway API. Which controller handles an object is chosen with `ingressClassName`. Without a controller, the Ingress is just data. Controller specific behaviour is added through annotations, which makes manifests less portable.
 
 ## TLS
 
@@ -85,8 +85,8 @@ $ kubectl get ingress web
 NAME   CLASS    HOSTS              ADDRESS   PORTS
 web    <none>   shop.example.com             80
 $ kubectl get ingressclass
-NAME    CONTROLLER                     PARAMETERS
-nginx   k8s.io/ingress-nginx           <none>
+NAME      CONTROLLER                      PARAMETERS
+traefik   traefik.io/ingress-controller   <none>
 (this is a simulated illustration, not a real incident)
 ```
 
