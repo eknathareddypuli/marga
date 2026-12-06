@@ -1,0 +1,322 @@
+[
+ {
+  "id": "w00",
+  "case": "zalando-cluster-dns-outage",
+  "title": "One retry storm took DNS down",
+  "hook": "A non-critical service timed out. Clients retried, traffic jumped, and CoreDNS pods with a 100Mi memory limit were killed again and again. Product pages failed for over an hour.",
+  "qs": [
+   {
+    "q": "What first made CoreDNS fall over?",
+    "opts": [
+     "A bad config push",
+     "Query volume from retries beyond its memory limit",
+     "A certificate expiry"
+    ],
+    "a": 1,
+    "why": "Retries multiplied lookups, and the 100Mi limit could not hold the load, so the pods were OOM killed."
+   },
+   {
+    "q": "Why did one external lookup become about ten queries?",
+    "opts": [
+     "ndots 5 tries each search domain first",
+     "The cache was too large",
+     "IPv6 was off"
+    ],
+    "a": 0,
+    "why": "With ndots set to 5, a name with fewer than five dots is tried against every search domain before the real name."
+   },
+   {
+    "q": "What would have made monitoring more useful?",
+    "opts": [
+     "Running it inside the same cluster",
+     "Running it where it survives a cluster DNS failure",
+     "Sampling less often"
+    ],
+    "a": 1,
+    "why": "Monitoring that depends on the thing that failed goes blind exactly when you need it."
+   }
+  ],
+  "take": "A retry is also load. Limit retries, cache lookups and size shared services like DNS for the worst day.",
+  "act": "Check your CoreDNS memory limit and look at its restart count: kubectl -n kube-system get pods -l k8s-app=kube-dns"
+ },
+ {
+  "id": "w01",
+  "case": "unisuper-cloud-subscription-deletion",
+  "title": "Two copies, one subscription",
+  "hook": "A misconfiguration at the provider deleted UniSuper's Private Cloud subscription. Both geographies were part of the same subscription, so restoring took days. Backups with another provider helped.",
+  "qs": [
+   {
+    "q": "Why did having two geographies not protect them?",
+    "opts": [
+     "They were in one subscription with one control plane",
+     "The data was not encrypted",
+     "Latency was too high"
+    ],
+    "a": 0,
+    "why": "Duplicating inside one account is not independent. One deletion removed both copies."
+   },
+   {
+    "q": "What helped recovery most?",
+    "opts": [
+     "Backups held with another provider",
+     "A larger support plan",
+     "Faster hardware"
+    ],
+    "a": 0,
+    "why": "An independent copy outside the failed boundary was still there."
+   },
+   {
+    "q": "What is the lesson for your own backups?",
+    "opts": [
+     "Test restores only after an incident",
+     "Keep at least one copy outside the account and control plane",
+     "Back up less often to save money"
+    ],
+    "a": 1,
+    "why": "Place at least one copy where the same mistake or credential cannot reach it, and practise restoring."
+   }
+  ],
+  "take": "Redundancy inside one failure boundary is not redundancy. Keep one copy outside it.",
+  "act": "List where your backups live. Is at least one outside the account that holds production?"
+ },
+ {
+  "id": "w02",
+  "case": "xz-backdoor",
+  "title": "A slow login found a backdoor",
+  "hook": "Andres Freund noticed slow SSH logins and odd valgrind errors on a test machine. He traced them to a backdoor in the xz library's release tarballs 5.6.0 and 5.6.1, CVE-2024-3094.",
+  "qs": [
+   {
+    "q": "What was the first clue?",
+    "opts": [
+     "A failing unit test",
+     "Slow SSH logins using more CPU than expected",
+     "A security scanner alert"
+    ],
+    "a": 1,
+    "why": "Unexpected CPU use and slower logins made one engineer look closer."
+   },
+   {
+    "q": "Where was the malicious script hidden?",
+    "opts": [
+     "In the release tarballs, not in the normal repository source",
+     "In a public pull request",
+     "In the operating system kernel"
+    ],
+    "a": 0,
+    "why": "The tarballs held an obfuscated build script that was not visible in the repository."
+   },
+   {
+    "q": "Which habit reduces this kind of risk?",
+    "opts": [
+     "Comparing release artifacts with the source and pinning known good versions",
+     "Updating to the newest release every day",
+     "Disabling sshd"
+    ],
+    "a": 0,
+    "why": "Verify what you build and pin versions, so a surprise update does not reach production unreviewed."
+   }
+  ],
+  "take": "Odd behaviour deserves a look. Trust, but verify artifacts and pin what you ship.",
+  "act": "Check which version of xz your systems run: xz --version, and check your distribution's advisory."
+ },
+ {
+  "id": "w03",
+  "case": "terraform-state-mix-up-deletes-production",
+  "title": "An old state file and a destroy",
+  "hook": "In February 2026 an AI agent running Terraform destroyed production for a course platform, including the database and its snapshots. The state file was on an old laptop and an older one was swapped in. Secondary reports tell this story.",
+  "qs": [
+   {
+    "q": "What went wrong first?",
+    "opts": [
+     "State was missing, then an old state was used",
+     "The cloud provider had an outage",
+     "A provider upgrade failed"
+    ],
+    "a": 0,
+    "why": "Terraform plans against its state. The wrong state led to a plan that destroyed real resources."
+   },
+   {
+    "q": "Why were the snapshots lost too?",
+    "opts": [
+     "They were tied to the database and deleted with it",
+     "They expired",
+     "They were in another region"
+    ],
+    "a": 0,
+    "why": "Backups that live and die with the thing they protect are not backups."
+   },
+   {
+    "q": "Which control would have helped most?",
+    "opts": [
+     "Remote state with locking, deletion protection, and a human reviewing the plan",
+     "Running apply more often",
+     "Larger instances"
+    ],
+    "a": 0,
+    "why": "Remote state removes the single laptop. Deletion protection and plan review stop a destroy from running unseen."
+   }
+  ],
+  "take": "Never let anything destroy production without reviewing the plan. Keep state remote and backups separate.",
+  "act": "Check that your Terraform state is remote with locking, and that production databases have deletion protection."
+ },
+ {
+  "id": "w04",
+  "case": "toyota-factory-shutdown-from-a-full-disk",
+  "title": "A full disk stopped 14 plants",
+  "hook": "In August 2023 maintenance on a parts-ordering system hit a disk space error. The backup system failed too, so there was no automatic switchover. All 28 lines at 14 Japanese plants stopped.",
+  "qs": [
+   {
+    "q": "What triggered the failure?",
+    "opts": [
+     "A cleanup and reorganisation ran out of disk space",
+     "A ransomware attack",
+     "A network cable was cut"
+    ],
+    "a": 0,
+    "why": "The work needed more space than was available and stopped with an error."
+   },
+   {
+    "q": "Why did the backup system not take over?",
+    "opts": [
+     "It had the same problem and failed too",
+     "It was switched off",
+     "Nobody noticed"
+    ],
+    "a": 0,
+    "why": "The standby shared the weakness, so there was nothing to switch to."
+   },
+   {
+    "q": "What is a good preventive habit?",
+    "opts": [
+     "Alert on free space and test failover regularly",
+     "Delete logs at random",
+     "Avoid maintenance"
+    ],
+    "a": 0,
+    "why": "Track headroom and practise the switchover before you need it."
+   }
+  ],
+  "take": "Disk space is a production dependency. Watch headroom and test the standby.",
+  "act": "Check your free disk percentage on the busiest databases and set an alert at 80 percent."
+ },
+ {
+  "id": "w05",
+  "case": "verizon-route-leak",
+  "title": "A small ISP leaked routes to the world",
+  "hook": "In June 2019 a BGP optimizer at a small ISP split prefixes into more-specific routes. Verizon accepted and passed them on, pulling traffic for Cloudflare, Amazon and others through a network that could not carry it.",
+  "qs": [
+   {
+    "q": "Why did the leaked routes win?",
+    "opts": [
+     "They were more specific",
+     "They were shorter hops",
+     "They were signed"
+    ],
+    "a": 0,
+    "why": "Routers prefer the most specific prefix, so the leaked routes overrode the normal ones."
+   },
+   {
+    "q": "Which filter should have stopped them?",
+    "opts": [
+     "Customer prefix filtering at the transit provider",
+     "A larger MTU",
+     "DNSSEC"
+    ],
+    "a": 0,
+    "why": "Providers should only accept the routes their customers are allowed to announce."
+   },
+   {
+    "q": "What does RPKI do here?",
+    "opts": [
+     "Marks routes from the wrong origin as invalid so they can be dropped",
+     "Encrypts BGP sessions",
+     "Speeds up convergence"
+    ],
+    "a": 0,
+    "why": "RPKI lets networks validate that an origin is allowed to announce a prefix."
+   }
+  ],
+  "take": "The internet trusts routes by default. Filter customers and validate origins.",
+  "act": "If you run a network, check that your announcements have valid ROAs."
+ },
+ {
+  "id": "w06",
+  "case": "slack-outage-after-the-new-year",
+  "title": "A normal Monday broke the network",
+  "hook": "On 4 January 2021 a post-holiday traffic surge overloaded a Transit Gateway. Packet loss followed, web servers waited on the network, autoscaling and monitoring struggled at once and Slack was down for hours.",
+  "qs": [
+   {
+    "q": "Why did CPU look low during the outage?",
+    "opts": [
+     "Threads were waiting on a slow network, not working",
+     "The servers were idle",
+     "Metrics were turned off"
+    ],
+    "a": 0,
+    "why": "Blocked threads lower CPU, which made autoscaling downscale just before it needed to scale up."
+   },
+   {
+    "q": "What made diagnosis harder?",
+    "opts": [
+     "Dashboards and alerting depended on the failing network",
+     "Too many engineers",
+     "A missing runbook"
+    ],
+    "a": 0,
+    "why": "Monitoring that shares the failing path goes blind exactly when needed."
+   },
+   {
+    "q": "What should scaling decisions look at?",
+    "opts": [
+     "CPU only",
+     "Signals like thread use and queue depth as well",
+     "The time of day"
+    ],
+    "a": 1,
+    "why": "CPU alone can mislead when work is blocked. Include saturation signals."
+   }
+  ],
+  "take": "Scale on the signals that show real load, and keep monitoring off the path it watches.",
+  "act": "Look at your autoscaling rule. Does it use anything besides CPU?"
+ },
+ {
+  "id": "w07",
+  "case": "stack-overflow-regex-outage",
+  "title": "One post and a regex took the site down",
+  "hook": "In July 2016 a post with about 20,000 consecutive spaces triggered catastrophic backtracking in a regular expression. Web CPU soared, health checks failed and servers left the pool, so the site was down for 34 minutes.",
+  "qs": [
+   {
+    "q": "What caused the CPU spike?",
+    "opts": [
+     "A regex that backtracked heavily on a long run of whitespace",
+     "A DDoS",
+     "A failed deploy"
+    ],
+    "a": 0,
+    "why": "Some regular expressions take exponential time on crafted input."
+   },
+   {
+    "q": "Why did removing servers make things worse?",
+    "opts": [
+     "The load balancer's health check was the home page, which failed under load",
+     "Servers were too small",
+     "DNS expired"
+    ],
+    "a": 0,
+    "why": "Servers that failed the check left the pool and the remaining ones got more of the same load."
+   },
+   {
+    "q": "What is a safer fix?",
+    "opts": [
+     "Use a bounded operation such as a simple trim, and set regex timeouts",
+     "Add more servers",
+     "Ignore the input"
+    ],
+    "a": 0,
+    "why": "Prefer simple string operations on untrusted input and limit worst-case time."
+   }
+  ],
+  "take": "Untrusted input needs bounded work. Health checks should be cheap and independent.",
+  "act": "Search your code for regular expressions applied to user input and add a time limit."
+ }
+]

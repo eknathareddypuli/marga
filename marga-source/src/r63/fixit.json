@@ -1,0 +1,680 @@
+[
+ {
+  "id": "f00",
+  "title": "Dockerfile command that never starts",
+  "lang": "dockerfile",
+  "lines": [
+   "FROM node:22-slim",
+   "WORKDIR /app",
+   "COPY package*.json ./",
+   "RUN npm ci --omit=dev",
+   "COPY . .",
+   "EXPOSE 8080",
+   "CMD [\"node\" \"server.js\"]"
+  ],
+  "bug": 6,
+  "opts": [
+   "CMD [\"node\", \"server.js\"]",
+   "CMD [node, server.js]",
+   "CMD [\"node server.js\",]"
+  ],
+  "ans": 0,
+  "why": "The exec form of CMD is a JSON array, so each item needs quotes and a comma between items. Without the comma the line is not valid JSON and Docker falls back to running it through a shell."
+ },
+ {
+  "id": "f01",
+  "title": "Container runs as root",
+  "lang": "dockerfile",
+  "lines": [
+   "FROM python:3.13-slim",
+   "WORKDIR /srv",
+   "COPY requirements.txt .",
+   "RUN pip install --no-cache-dir -r requirements.txt",
+   "COPY . .",
+   "USER root",
+   "CMD [\"python\", \"app.py\"]"
+  ],
+  "bug": 5,
+  "opts": [
+   "USER nobody:root",
+   "USER 10001",
+   "USER 0:0"
+  ],
+  "ans": 1,
+  "why": "A compromised app running as root has root inside the container and a much easier path to the host. Switch to a numeric non-root user before CMD."
+ },
+ {
+  "id": "f02",
+  "title": "Compose depends_on as a plain string",
+  "lang": "yaml",
+  "lines": [
+   "services:",
+   "  web:",
+   "    image: myapp:1.4",
+   "    ports:",
+   "      - \"8080:80\"",
+   "    depends_on: db",
+   "  db:",
+   "    image: postgres:17"
+  ],
+  "bug": 5,
+  "opts": [
+   "    depends_on: [db,]",
+   "    depends_on = db",
+   "    depends_on:\n      - db"
+  ],
+  "ans": 2,
+  "why": "depends_on takes a list of service names or a map with conditions, not a bare string. A bare string is rejected by the Compose schema."
+ },
+ {
+  "id": "f03",
+  "title": "Port written as a string",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: v1",
+   "kind: Pod",
+   "metadata:",
+   "  name: web",
+   "spec:",
+   "  containers:",
+   "  - name: web",
+   "    image: nginx:1.27",
+   "    ports:",
+   "    - containerPort: \"80\""
+  ],
+  "bug": 9,
+  "opts": [
+   "    - containerPort: 80",
+   "    - containerPort: 80/tcp",
+   "    - containerPort: [80]"
+  ],
+  "ans": 0,
+  "why": "containerPort is an integer field. A quoted number is a string and the API server refuses the object with a type error."
+ },
+ {
+  "id": "f04",
+  "title": "CPU limit of 500 cores",
+  "lang": "yaml",
+  "lines": [
+   "    resources:",
+   "      requests:",
+   "        cpu: 250m",
+   "        memory: 128Mi",
+   "      limits:",
+   "        cpu: 500",
+   "        memory: 256Mi"
+  ],
+  "bug": 5,
+  "opts": [
+   "        cpu: 0.5m",
+   "        cpu: 500m",
+   "        cpu: 5e2"
+  ],
+  "ans": 1,
+  "why": "A bare 500 means 500 whole CPUs. Use 500m for half a core. The scheduler accepts it, which makes the mistake easy to miss until nodes look strangely free."
+ },
+ {
+  "id": "f05",
+  "title": "Replica count in quotes",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: apps/v1",
+   "kind: Deployment",
+   "metadata:",
+   "  name: api",
+   "spec:",
+   "  replicas: \"3\"",
+   "  selector:",
+   "    matchLabels:",
+   "      app: api"
+  ],
+  "bug": 5,
+  "opts": [
+   "  replicas: 03.0",
+   "  replicas: [3]",
+   "  replicas: 3"
+  ],
+  "ans": 2,
+  "why": "replicas must be an integer. A quoted value is a string, so validation fails before anything is created."
+ },
+ {
+  "id": "f06",
+  "title": "Job that restarts forever",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: batch/v1",
+   "kind: Job",
+   "metadata:",
+   "  name: migrate",
+   "spec:",
+   "  template:",
+   "    spec:",
+   "      restartPolicy: Always",
+   "      containers:",
+   "      - name: migrate"
+  ],
+  "bug": 7,
+  "opts": [
+   "      restartPolicy: OnFailure",
+   "      restartPolicy: Forever",
+   "      restartPolicy: Retry"
+  ],
+  "ans": 0,
+  "why": "A Job's pod template only allows Never or OnFailure. Always is for long-running workloads and the API server rejects it for a Job."
+ },
+ {
+  "id": "f07",
+  "title": "Ingress rule without pathType",
+  "lang": "yaml",
+  "lines": [
+   "spec:",
+   "  rules:",
+   "  - host: shop.example.com",
+   "    http:",
+   "      paths:",
+   "      - path: /",
+   "        backend:",
+   "          service:",
+   "            name: shop"
+  ],
+  "bug": 5,
+  "opts": [
+   "      - path: /*",
+   "        pathType: Prefix\n      - path: /",
+   "      - path: /\n        type: Prefix"
+  ],
+  "ans": 1,
+  "why": "In networking.k8s.io/v1 every path needs a pathType (Prefix, Exact or ImplementationSpecific). Old manifests copied from v1beta1 often miss it."
+ },
+ {
+  "id": "f08",
+  "title": "CronJob schedule with four fields",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: batch/v1",
+   "kind: CronJob",
+   "metadata:",
+   "  name: nightly",
+   "spec:",
+   "  schedule: \"*/5 * * *\"",
+   "  jobTemplate:",
+   "    spec:",
+   "      template:"
+  ],
+  "bug": 5,
+  "opts": [
+   "  schedule: \"*/5 * * * * *\"",
+   "  schedule: \"every 5 minutes\"",
+   "  schedule: \"*/5 * * * *\""
+  ],
+  "ans": 2,
+  "why": "A cron expression has five fields: minute, hour, day of month, month, day of week. Four fields is invalid. Kubernetes does not accept seconds or words."
+ },
+ {
+  "id": "f09",
+  "title": "HPA target written as a fraction",
+  "lang": "yaml",
+  "lines": [
+   "  metrics:",
+   "  - type: Resource",
+   "    resource:",
+   "      name: cpu",
+   "      target:",
+   "        type: Utilization",
+   "        averageUtilization: 0.7"
+  ],
+  "bug": 6,
+  "opts": [
+   "        averageUtilization: 70",
+   "        averageUtilization: 7",
+   "        averageUtilization: 700"
+  ],
+  "ans": 0,
+  "why": "averageUtilization is a whole-number percentage of the CPU request. 0.7 is not an integer, so the HPA is rejected."
+ },
+ {
+  "id": "f10",
+  "title": "PVC access mode that does not exist",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: v1",
+   "kind: PersistentVolumeClaim",
+   "metadata:",
+   "  name: data",
+   "spec:",
+   "  accessModes:",
+   "    - ReadWriteAll",
+   "  resources:",
+   "    requests:",
+   "      storage: 10Gi"
+  ],
+  "bug": 6,
+  "opts": [
+   "    - ReadWriteEveryone",
+   "    - ReadWriteOnce",
+   "    - Shared"
+  ],
+  "ans": 1,
+  "why": "The valid access modes are ReadWriteOnce, ReadOnlyMany, ReadWriteMany and ReadWriteOncePod. ReadWriteAll is not one of them."
+ },
+ {
+  "id": "f11",
+  "title": "Secret with a plain password under data",
+  "lang": "yaml",
+  "lines": [
+   "apiVersion: v1",
+   "kind: Secret",
+   "metadata:",
+   "  name: db",
+   "type: Opaque",
+   "data:",
+   "  password: hunter2"
+  ],
+  "bug": 5,
+  "opts": [
+   "data64:",
+   "encoded:",
+   "stringData:"
+  ],
+  "ans": 2,
+  "why": "Values under data must be base64 text. Plain text goes under stringData and the API server encodes it for you. Neither is encryption."
+ },
+ {
+  "id": "f12",
+  "title": "Role for Deployments in the wrong API group",
+  "lang": "yaml",
+  "lines": [
+   "rules:",
+   "- apiGroups: [\"\"]",
+   "  resources: [\"deployments\"]",
+   "  verbs: [\"get\", \"list\", \"watch\"]"
+  ],
+  "bug": 1,
+  "opts": [
+   "- apiGroups: [\"apps\"]",
+   "- apiGroups: [\"*\", \"\"]",
+   "- apiGroups: [\"deployments\"]"
+  ],
+  "ans": 0,
+  "why": "Deployments live in the apps API group. The empty string is the core group (pods, services, configmaps), so this rule grants nothing useful."
+ },
+ {
+  "id": "f13",
+  "title": "Helm image tag read as a number",
+  "lang": "yaml",
+  "lines": [
+   "image:",
+   "  repository: myorg/api",
+   "  tag: 1.10",
+   "replicaCount: 2"
+  ],
+  "bug": 2,
+  "opts": [
+   "  tag: 1.10.0",
+   "  tag: \"1.10\"",
+   "  tag: 1.1"
+  ],
+  "ans": 1,
+  "why": "YAML reads 1.10 as the number 1.1, so Helm deploys tag 1.1. Quote version strings that look like numbers."
+ },
+ {
+  "id": "f14",
+  "title": "Terraform bucket name with capitals",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_s3_bucket\" \"logs\" {",
+   "  bucket = \"Acme_Logs_2026\"",
+   "}"
+  ],
+  "bug": 1,
+  "opts": [
+   "  bucket = \"acme.logs.2026.\"",
+   "  bucket = \"ACME-LOGS\"",
+   "  bucket = \"acme-logs-2026\""
+  ],
+  "ans": 2,
+  "why": "S3 bucket names are lower case letters, numbers and hyphens (dots are allowed but cause certificate trouble). Capitals and underscores fail at apply time."
+ },
+ {
+  "id": "f15",
+  "title": "Terraform count given a boolean",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_instance\" \"bastion\" {",
+   "  count         = var.enable_bastion",
+   "  ami           = var.ami",
+   "  instance_type = \"t3.micro\"",
+   "}"
+  ],
+  "bug": 1,
+  "opts": [
+   "  count         = var.enable_bastion ? 1 : 0",
+   "  count         = bool(var.enable_bastion)",
+   "  count         = [var.enable_bastion]"
+  ],
+  "ans": 0,
+  "why": "count must be a whole number. Convert a boolean with a conditional expression so it is 1 or 0."
+ },
+ {
+  "id": "f16",
+  "title": "depends_on given a bare reference",
+  "lang": "hcl",
+  "lines": [
+   "resource \"aws_instance\" \"app\" {",
+   "  ami           = var.ami",
+   "  instance_type = \"t3.micro\"",
+   "  depends_on    = aws_vpc.main",
+   "}"
+  ],
+  "bug": 4,
+  "opts": [
+   "  depends_on    = aws_vpc.main.id",
+   "  depends_on    = [aws_vpc.main]",
+   "  depends_on    = (aws_vpc.main)"
+  ],
+  "ans": 1,
+  "why": "depends_on is a list of references, so it needs square brackets even for one item."
+ },
+ {
+  "id": "f17",
+  "title": "Unquoted region",
+  "lang": "hcl",
+  "lines": [
+   "provider \"aws\" {",
+   "  region = us-east-1",
+   "}"
+  ],
+  "bug": 1,
+  "opts": [
+   "  region = 'us-east-1'",
+   "  region = [us-east-1]",
+   "  region = \"us-east-1\""
+  ],
+  "ans": 2,
+  "why": "HCL strings use double quotes. Without them us-east-1 is read as a subtraction of unknown names."
+ },
+ {
+  "id": "f18",
+  "title": "nginx server block missing a semicolon",
+  "lang": "nginx",
+  "lines": [
+   "server {",
+   "    listen 80",
+   "    server_name app.example.com;",
+   "    location / {",
+   "        proxy_pass http://app:8080;",
+   "    }",
+   "}"
+  ],
+  "bug": 1,
+  "opts": [
+   "    listen 80;",
+   "    listen 80,",
+   "    listen: 80"
+  ],
+  "ans": 0,
+  "why": "Every simple directive in nginx ends with a semicolon. nginx -t reports an unexpected token on the next line, which hides the real culprit."
+ },
+ {
+  "id": "f19",
+  "title": "HTTPS redirect that points to HTTP",
+  "lang": "nginx",
+  "lines": [
+   "server {",
+   "    listen 80;",
+   "    server_name shop.example.com;",
+   "    return 301 http://$host$request_uri;",
+   "}"
+  ],
+  "bug": 3,
+  "opts": [
+   "    return 302 https:$host;",
+   "    return 301 https://$host$request_uri;",
+   "    rewrite ^ https://$host last;"
+  ],
+  "ans": 1,
+  "why": "The redirect sends people back to the same plain HTTP address, so the browser loops until it gives up. The target scheme must be https."
+ },
+ {
+  "id": "f20",
+  "title": "Old TLS versions enabled",
+  "lang": "nginx",
+  "lines": [
+   "server {",
+   "    listen 443 ssl;",
+   "    server_name shop.example.com;",
+   "    ssl_protocols TLSv1 TLSv1.1;",
+   "    ssl_certificate /etc/ssl/shop.pem;"
+  ],
+  "bug": 3,
+  "opts": [
+   "    ssl_protocols SSLv3 TLSv1;",
+   "    ssl_protocols all;",
+   "    ssl_protocols TLSv1.2 TLSv1.3;"
+  ],
+  "ans": 2,
+  "why": "TLS 1.0 and 1.1 are deprecated and modern clients refuse them. Allow only TLS 1.2 and 1.3."
+ },
+ {
+  "id": "f21",
+  "title": "systemd unit with a relative command",
+  "lang": "ini",
+  "lines": [
+   "[Unit]",
+   "Description=Orders API",
+   "[Service]",
+   "ExecStart=node server.js",
+   "Restart=on-failure",
+   "[Install]",
+   "WantedBy=multi-user.target"
+  ],
+  "bug": 3,
+  "opts": [
+   "ExecStart=/usr/bin/node /srv/orders/server.js",
+   "ExecStart=~/node server.js",
+   "ExecStart=/bin/sh -c node server.js &"
+  ],
+  "ans": 0,
+  "why": "systemd does not search PATH for ExecStart and does not use a working directory you did not set. Use absolute paths to the binary and the script."
+ },
+ {
+  "id": "f22",
+  "title": "Service enabled for the wrong target",
+  "lang": "ini",
+  "lines": [
+   "[Unit]",
+   "Description=Metrics agent",
+   "[Service]",
+   "ExecStart=/usr/local/bin/agent",
+   "[Install]",
+   "WantedBy=default.target"
+  ],
+  "bug": 5,
+  "opts": [
+   "WantedBy=graphical.target",
+   "WantedBy=multi-user.target",
+   "WantedBy=network.service"
+  ],
+  "ans": 1,
+  "why": "System services belong to multi-user.target. default.target is usually an alias that varies by machine, so the unit may never start at boot."
+ },
+ {
+  "id": "f23",
+  "title": "Daemon declared as oneshot",
+  "lang": "ini",
+  "lines": [
+   "[Service]",
+   "Type=oneshot",
+   "ExecStart=/usr/local/bin/worker --serve",
+   "Restart=always"
+  ],
+  "bug": 1,
+  "opts": [
+   "Type=forking",
+   "Type=daemon",
+   "Type=simple"
+  ],
+  "ans": 2,
+  "why": "Type=oneshot expects the command to exit and treats the unit as finished. A process that runs forever should be Type=simple so systemd tracks it."
+ },
+ {
+  "id": "f24",
+  "title": "Workflow action without a version",
+  "lang": "yaml",
+  "lines": [
+   "jobs:",
+   "  build:",
+   "    runs-on: ubuntu-latest",
+   "    steps:",
+   "      - uses: actions/checkout",
+   "      - run: make test"
+  ],
+  "bug": 4,
+  "opts": [
+   "      - uses: actions/checkout@v4",
+   "      - uses: actions/checkout:latest",
+   "      - uses: checkout"
+  ],
+  "ans": 0,
+  "why": "Actions must be pinned to a tag, branch or commit with @. Better still, pin to a full commit SHA so a moved tag cannot change what runs."
+ },
+ {
+  "id": "f25",
+  "title": "Comparison with a single equals sign",
+  "lang": "yaml",
+  "lines": [
+   "jobs:",
+   "  deploy:",
+   "    runs-on: ubuntu-latest",
+   "    if: github.ref = 'refs/heads/main'",
+   "    steps:",
+   "      - run: ./deploy.sh"
+  ],
+  "bug": 3,
+  "opts": [
+   "    if: github.ref === 'main'",
+   "    if: github.ref == 'refs/heads/main'",
+   "    if: github.ref := 'refs/heads/main'"
+  ],
+  "ans": 1,
+  "why": "Expressions use == for comparison. A single = is a syntax error, so the workflow fails to load."
+ },
+ {
+  "id": "f26",
+  "title": "Alert that fires when everything is fine",
+  "lang": "yaml",
+  "lines": [
+   "groups:",
+   "- name: availability",
+   "  rules:",
+   "  - alert: InstanceDown",
+   "    expr: up == 1",
+   "    for: 5m"
+  ],
+  "bug": 4,
+  "opts": [
+   "    expr: up != 1 or 0",
+   "    expr: absent(up) == 1",
+   "    expr: up == 0"
+  ],
+  "ans": 2,
+  "why": "The up metric is 1 when a scrape works and 0 when it fails. An alert named InstanceDown must match 0, otherwise it fires for every healthy instance."
+ },
+ {
+  "id": "f27",
+  "title": "Prometheus duration without a unit",
+  "lang": "yaml",
+  "lines": [
+   "  - alert: HighErrorRate",
+   "    expr: rate(http_errors_total[5m]) > 5",
+   "    for: 10",
+   "    labels:",
+   "      severity: page"
+  ],
+  "bug": 2,
+  "opts": [
+   "    for: 10m",
+   "    for: 10 min",
+   "    for: 10x"
+  ],
+  "ans": 0,
+  "why": "Durations need a unit such as s, m or h. A bare number is rejected when Prometheus loads the rule file."
+ },
+ {
+  "id": "f28",
+  "title": "Ansible condition with one equals sign",
+  "lang": "yaml",
+  "lines": [
+   "- name: Install nginx",
+   "  ansible.builtin.apt:",
+   "    name: nginx",
+   "    state: present",
+   "  when: ansible_os_family = \"Debian\""
+  ],
+  "bug": 4,
+  "opts": [
+   "  when: ansible_os_family := \"Debian\"",
+   "  when: ansible_os_family == \"Debian\"",
+   "  when: ansible_os_family is \"Debian\""
+  ],
+  "ans": 1,
+  "why": "when takes a Jinja2 expression, so equality is ==. A single = is a syntax error."
+ },
+ {
+  "id": "f29",
+  "title": "Root login allowed over SSH",
+  "lang": "ini",
+  "lines": [
+   "Port 22",
+   "PasswordAuthentication no",
+   "PermitRootLogin yes",
+   "PubkeyAuthentication yes"
+  ],
+  "bug": 2,
+  "opts": [
+   "PermitRootLogin maybe",
+   "PermitRootLogin always",
+   "PermitRootLogin no"
+  ],
+  "ans": 2,
+  "why": "Direct root login makes every password guess and stolen key a root compromise. Allow named users and use sudo, or set prohibit-password at the very least."
+ },
+ {
+  "id": "f30",
+  "title": "Shell loop that splits file names",
+  "lang": "bash",
+  "lines": [
+   "#!/bin/bash",
+   "set -euo pipefail",
+   "for f in $(ls *.log); do",
+   "  gzip \"$f\"",
+   "done"
+  ],
+  "bug": 2,
+  "opts": [
+   "for f in *.log; do",
+   "for f in `ls -1 *.log`; do",
+   "for f in ls *.log; do"
+  ],
+  "ans": 0,
+  "why": "Parsing the output of ls breaks on spaces and newlines in file names. Let the shell expand the glob directly."
+ },
+ {
+  "id": "f31",
+  "title": "rm with an unset variable",
+  "lang": "bash",
+  "lines": [
+   "#!/bin/bash",
+   "BACKUP_DIR=$1",
+   "rm -rf \"$BACKUP_DIR\"/*"
+  ],
+  "bug": 2,
+  "opts": [
+   "rm -rf $BACKUP_DIR/*",
+   "rm -rf \"${BACKUP_DIR:?}\"/*",
+   "rm -rf \"$BACKUP_DIR\"/ *"
+  ],
+  "ans": 1,
+  "why": "If the variable is empty the path becomes /*, which is every file on the machine. The :? form stops the script with an error when the value is unset or empty."
+ }
+]

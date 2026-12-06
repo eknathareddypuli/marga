@@ -1,0 +1,341 @@
+[
+ {
+  "id": "l00",
+  "title": "Pods restart every few minutes",
+  "src": "kubectl describe pod",
+  "lines": [
+   "Name: api-7d9c6",
+   "State: Running",
+   "Last State: Terminated",
+   "  Reason: OOMKilled",
+   "  Exit Code: 137",
+   "Restart Count: 14",
+   "Limits:",
+   "  memory: 256Mi"
+  ],
+  "sus": 3,
+  "opts": [
+   "The memory limit is too low or the app leaks",
+   "The image tag was not found",
+   "The node ran out of disk"
+  ],
+  "ans": 0,
+  "why": "Reason OOMKilled with exit code 137 means the kernel killed the container for passing its memory limit. The restart count shows it keeps happening.",
+  "fix": "Raise the memory limit if usage is normal, or profile the app for a leak."
+ },
+ {
+  "id": "l01",
+  "title": "New pods never leave Pending",
+  "src": "kubectl describe pod",
+  "lines": [
+   "Status: Pending",
+   "Events:",
+   "  Warning  FailedScheduling  0/5 nodes are available:",
+   "  3 Insufficient cpu,",
+   "  2 node(s) had untolerated taint {dedicated: gpu}"
+  ],
+  "sus": 3,
+  "opts": [
+   "The container image is missing",
+   "No node has enough free CPU for the request",
+   "A liveness probe is failing"
+  ],
+  "ans": 1,
+  "why": "FailedScheduling with Insufficient cpu says the scheduler cannot fit the CPU request on any untainted node. The other two nodes are tainted for another use.",
+  "fix": "Lower the request, add nodes, or let the autoscaler add capacity."
+ },
+ {
+  "id": "l02",
+  "title": "Image will not download",
+  "src": "kubectl get pods",
+  "lines": [
+   "NAME      READY   STATUS             RESTARTS   AGE",
+   "web-5f7   0/1     ImagePullBackOff   0          3m",
+   "Events:",
+   "  Failed to pull image \"registry.local/web:v2.1\": unauthorized: authentication required"
+  ],
+  "sus": 3,
+  "opts": [
+   "The container exits with code 1",
+   "The node clock is wrong",
+   "The pod has no valid registry credentials"
+  ],
+  "ans": 2,
+  "why": "unauthorized: authentication required is the registry refusing the pull. A missing or expired imagePullSecret is the usual cause.",
+  "fix": "Create or refresh the imagePullSecret and reference it in the pod or service account."
+ },
+ {
+  "id": "l03",
+  "title": "Site returns 502 after a deploy",
+  "src": "nginx error.log",
+  "lines": [
+   "2026/12/05 10:02:11 [error] connect() failed (111: Connection refused)",
+   "  while connecting to upstream, upstream: \"http://10.0.3.14:8080/\"",
+   "2026/12/05 10:02:11 [error] connect() failed (111: Connection refused)",
+   "  while connecting to upstream, upstream: \"http://10.0.3.14:8080/\""
+  ],
+  "sus": 0,
+  "opts": [
+   "The app is not listening on 8080",
+   "The TLS certificate expired",
+   "The disk is full"
+  ],
+  "ans": 0,
+  "why": "Connection refused (111) means nothing was listening on that port when nginx connected. The app crashed or listens on another port.",
+  "fix": "Check the process and its port, then fix the crash or the upstream address."
+ },
+ {
+  "id": "l04",
+  "title": "Writes fail but the disk looks fine",
+  "src": "df output",
+  "lines": [
+   "Filesystem      Size  Used Avail Use% Mounted on",
+   "/dev/sda1        50G   21G   27G  43% /",
+   "$ touch /var/log/x",
+   "touch: cannot create '/var/log/x': No space left on device",
+   "$ df -i /var/log",
+   "Filesystem      Inodes   IUsed IFree IUse%",
+   "/dev/sda1      3276800 3276800     0  100%"
+  ],
+  "sus": 6,
+  "opts": [
+   "The disk is mounted read-only",
+   "The filesystem ran out of inodes",
+   "The user has no permission"
+  ],
+  "ans": 1,
+  "why": "Space is free but IUse% is 100 percent. Millions of tiny files used every inode, so no new file can be created.",
+  "fix": "Find the directory with huge file counts, delete or archive them, and add cleanup."
+ },
+ {
+  "id": "l05",
+  "title": "SSH asks for a password again",
+  "src": "sshd log",
+  "lines": [
+   "sshd[912]: Authentication refused: bad ownership or modes for directory /home/deploy/.ssh",
+   "sshd[912]: Authentication refused: bad ownership or modes for file /home/deploy/.ssh/authorized_keys",
+   "sshd[912]: Failed publickey for deploy from 10.0.0.9"
+  ],
+  "sus": 0,
+  "opts": [
+   "The server host key changed",
+   "The firewall blocks port 22",
+   "Wrong permissions on the .ssh directory and keys"
+  ],
+  "ans": 2,
+  "why": "sshd ignores keys when the directory or file is writable by others. The log says it plainly: bad ownership or modes.",
+  "fix": "chmod 700 ~/.ssh and chmod 600 ~/.ssh/authorized_keys, owned by the user."
+ },
+ {
+  "id": "l06",
+  "title": "Database connections keep failing",
+  "src": "app log",
+  "lines": [
+   "12:00:01 INFO  request GET /orders",
+   "12:00:03 ERROR FATAL: remaining connection slots are reserved for non-replication superuser connections",
+   "12:00:03 ERROR could not acquire connection",
+   "12:00:04 ERROR FATAL: sorry, too many clients already"
+  ],
+  "sus": 3,
+  "opts": [
+   "The database hit max_connections",
+   "The query is missing an index",
+   "The replica lags behind"
+  ],
+  "ans": 0,
+  "why": "too many clients already means every allowed connection is in use. A leak, a missing pooler or a traffic spike exhausts the limit.",
+  "fix": "Add a pooler such as PgBouncer, fix leaks, and size pools to the limit."
+ },
+ {
+  "id": "l07",
+  "title": "Cert error on a healthy site",
+  "src": "curl -v",
+  "lines": [
+   "* SSL connection using TLSv1.3",
+   "* Server certificate:",
+   "*  subject: CN=shop.example.com",
+   "*  start date: Mar  2 00:00:00 2026 GMT",
+   "*  expire date: Jun  1 00:00:00 2026 GMT",
+   "* SSL certificate problem: certificate has expired"
+  ],
+  "sus": 5,
+  "opts": [
+   "The hostname does not match",
+   "The certificate expired and was not renewed",
+   "The CA is not trusted"
+  ],
+  "ans": 1,
+  "why": "The expire date is in the past and curl reports certificate has expired. Renewal automation did not run or failed.",
+  "fix": "Renew the certificate, reload the proxy, and alert on certificates 21 days before expiry."
+ },
+ {
+  "id": "l08",
+  "title": "A DNS lookup works on the laptop but not in the pod",
+  "src": "kubectl exec",
+  "lines": [
+   "$ nslookup api.internal",
+   ";; connection timed out; no servers could be reached",
+   "$ cat /etc/resolv.conf",
+   "nameserver 10.96.0.10",
+   "$ kubectl -n kube-system get pods -l k8s-app=kube-dns",
+   "coredns-6d4b   0/1   CrashLoopBackOff"
+  ],
+  "sus": 5,
+  "opts": [
+   "The Service has no endpoints",
+   "The pod uses the wrong namespace",
+   "CoreDNS is crashing so pods cannot resolve names"
+  ],
+  "ans": 2,
+  "why": "The pod points at the cluster DNS address, but the CoreDNS pod is in CrashLoopBackOff. Nothing answers the queries.",
+  "fix": "Read the CoreDNS logs and fix its config or resources."
+ },
+ {
+  "id": "l09",
+  "title": "Deploy rolled back on its own",
+  "src": "kubectl rollout status",
+  "lines": [
+   "Waiting for deployment \"api\" rollout to finish: 1 out of 3 new replicas have been updated...",
+   "error: deployment \"api\" exceeded its progress deadline",
+   "$ kubectl describe pod api-new",
+   "Readiness probe failed: HTTP probe failed with statuscode: 503"
+  ],
+  "sus": 3,
+  "opts": [
+   "The new pods never became ready",
+   "The old image was deleted",
+   "Quota was exceeded"
+  ],
+  "ans": 0,
+  "why": "The new pods fail the readiness probe with 503, so the rollout stalls and hits its progress deadline. Traffic never shifted.",
+  "fix": "Fix the app startup or the probe path, then roll out again."
+ },
+ {
+  "id": "l10",
+  "title": "Disk fills up every week",
+  "src": "du output",
+  "lines": [
+   "$ du -sh /var/log/* | sort -h | tail -3",
+   "210M  /var/log/syslog",
+   "1.2G  /var/log/journal",
+   "38G   /var/log/app/debug.log",
+   "$ ls /etc/logrotate.d | grep app",
+   "(no output)"
+  ],
+  "sus": 3,
+  "opts": [
+   "The journal is too large",
+   "One log file grows without rotation",
+   "Backups are too big"
+  ],
+  "ans": 1,
+  "why": "One file is 38 GB and there is no logrotate rule for the app. Debug logging with no rotation fills the disk.",
+  "fix": "Add a logrotate rule, turn debug logging off, and alert on disk use."
+ },
+ {
+  "id": "l11",
+  "title": "Terraform wants to destroy the database",
+  "src": "terraform plan",
+  "lines": [
+   "  # aws_db_instance.main must be replaced",
+   "-/+ resource \"aws_db_instance\" \"main\" {",
+   "      ~ identifier = \"orders-prod\" -> \"orders-production\" # forces replacement",
+   "    }",
+   "Plan: 1 to add, 0 to change, 1 to destroy."
+  ],
+  "sus": 2,
+  "opts": [
+   "The provider version changed",
+   "The state file is locked",
+   "Renaming the identifier forces a replacement"
+  ],
+  "ans": 2,
+  "why": "The marker forces replacement shows that changing the identifier destroys and recreates the database. A rename should be planned, not applied blindly.",
+  "fix": "Revert the name or use a rename path and take a snapshot first."
+ },
+ {
+  "id": "l12",
+  "title": "CI job fails only on pull requests",
+  "src": "CI log",
+  "lines": [
+   "Run npm test",
+   "  FAIL src/pay.test.js",
+   "  Error: STRIPE_KEY is not defined",
+   "secrets.STRIPE_KEY is empty for workflows triggered by pull requests from forks"
+  ],
+  "sus": 3,
+  "opts": [
+   "Secrets are not passed to workflows from forks",
+   "The test is flaky",
+   "Node is too old"
+  ],
+  "ans": 0,
+  "why": "The note says the secret is empty for fork pull requests. GitHub withholds secrets from forks on purpose, so the test cannot read them.",
+  "fix": "Mock the call in tests or run secret-dependent tests only after merge."
+ },
+ {
+  "id": "l13",
+  "title": "Latency spikes every hour",
+  "src": "app metrics",
+  "lines": [
+   "10:00:00 p99=2300ms gc_pause=2100ms",
+   "10:01:00 p99=180ms gc_pause=12ms",
+   "10:59:58 p99=170ms gc_pause=11ms",
+   "11:00:00 p99=2400ms gc_pause=2200ms"
+  ],
+  "sus": 0,
+  "opts": [
+   "A cron job takes a database lock",
+   "A long garbage collection pause on the hour",
+   "The network drops packets"
+  ],
+  "ans": 1,
+  "why": "The p99 and the gc_pause rise together at exactly the same minute and fall again. The pause explains the whole spike.",
+  "fix": "Tune the heap and GC settings, or spread the work that triggers it."
+ },
+ {
+  "id": "l14",
+  "title": "Node goes NotReady",
+  "src": "kubectl describe node",
+  "lines": [
+   "Conditions:",
+   "  MemoryPressure   False",
+   "  DiskPressure     True   KubeletHasDiskPressure",
+   "  Ready            False  KubeletNotReady",
+   "Events: eviction manager: attempting to reclaim ephemeral-storage"
+  ],
+  "sus": 2,
+  "opts": [
+   "The CNI plugin is missing",
+   "The kubelet certificate expired",
+   "Disk pressure made the kubelet evict pods"
+  ],
+  "ans": 2,
+  "why": "DiskPressure is True and the eviction manager is reclaiming ephemeral storage. The node reports NotReady until space is freed.",
+  "fix": "Clean images and logs on the node and set ephemeral-storage limits."
+ },
+ {
+  "id": "l15",
+  "title": "Service has no traffic",
+  "src": "kubectl get endpoints",
+  "lines": [
+   "$ kubectl get svc web",
+   "NAME  TYPE       CLUSTER-IP     PORT(S)",
+   "web   ClusterIP  10.96.14.20    80/TCP",
+   "$ kubectl get endpoints web",
+   "NAME  ENDPOINTS   AGE",
+   "web   <none>      9m",
+   "$ kubectl get pods --show-labels",
+   "web-5f7  1/1  Running  app=website"
+  ],
+  "sus": 5,
+  "opts": [
+   "The Service selector does not match the pod labels",
+   "The pod is not running",
+   "The port is closed"
+  ],
+  "ans": 0,
+  "why": "Endpoints are empty even though the pod runs. The pod is labelled app=website, so a Service selecting a different label matches nothing.",
+  "fix": "Make the selector and the pod labels match."
+ }
+]

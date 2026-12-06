@@ -1,0 +1,349 @@
+[
+ {
+  "id": "ci-pipeline",
+  "title": "Test and ship a small app with GitHub Actions",
+  "time": "45 minutes",
+  "level": "Beginner",
+  "needs": "A free GitHub account, git, Python 3 and the gh command line tool",
+  "outcome": "A repository where every push runs your tests, a failing test turns the run red, and two Python versions are checked.",
+  "module": "cicd",
+  "steps": [
+   {
+    "t": "Create a tiny app and a test",
+    "do": "Make a folder with one function and one test, then run the test on your machine first. A pipeline can only repeat what already works locally.",
+    "cmd": [
+     "mkdir ci-demo && cd ci-demo && git init",
+     "printf 'def add(a, b):\\n    return a + b\\n' > app.py",
+     "printf 'from app import add\\n\\ndef test_add():\\n    assert add(2, 3) == 5\\n' > test_app.py",
+     "pip install pytest",
+     "pytest -q"
+    ],
+    "expect": "1 passed in 0.02s",
+    "rx": "1 passed",
+    "hint": "If pytest is not found, run python3 -m pytest -q."
+   },
+   {
+    "t": "Add the workflow",
+    "do": "Create .github/workflows/ci.yml. It runs on every push and pull request, checks out the code, installs Python and runs the test.",
+    "cmd": [
+     "mkdir -p .github/workflows",
+     "(open .github/workflows/ci.yml and paste the file shown below)"
+    ],
+    "expect": "A new file .github/workflows/ci.yml with 5 steps.",
+    "rx": null,
+    "hint": "YAML is picky about spaces. Use two spaces, never tabs."
+   },
+   {
+    "t": "Push and watch it go green",
+    "do": "Create the repository, push, then ask GitHub for the latest run.",
+    "cmd": [
+     "git add . && git commit -m 'Add app and CI'",
+     "gh repo create ci-demo --public --source=. --push",
+     "gh run watch",
+     "gh run list --limit 1"
+    ],
+    "expect": "completed  success  Add app and CI  CI  main  push",
+    "rx": "success",
+    "hint": "If the run is queued, wait a few seconds and run gh run list again."
+   },
+   {
+    "t": "Break it on purpose",
+    "do": "Change the expected value in the test to 6, push, and see the run fail. A pipeline you have never seen fail is a pipeline you cannot trust.",
+    "cmd": [
+     "sed -i 's/== 5/== 6/' test_app.py",
+     "git commit -am 'Break the test' && git push",
+     "gh run watch",
+     "gh run list --limit 1"
+    ],
+    "expect": "completed  failure  Break the test  CI  main  push",
+    "rx": "failure",
+    "hint": "On macOS use sed -i '' instead of sed -i."
+   },
+   {
+    "t": "Fix it and test two Python versions",
+    "do": "Restore the test. Then change the job to use a matrix so the same tests run on 3.11 and 3.12.",
+    "cmd": [
+     "sed -i 's/== 6/== 5/' test_app.py",
+     "(edit ci.yml to add the strategy matrix shown below)",
+     "git commit -am 'Fix test, add matrix' && git push",
+     "gh run watch",
+     "gh run view --json jobs --jq '.jobs | length'"
+    ],
+    "expect": "2",
+    "rx": "^\\s*2\\s*$",
+    "hint": "Two jobs mean the matrix expanded to two versions."
+   },
+   {
+    "t": "Protect the main branch",
+    "do": "In the repository settings add a rule that requires the CI check to pass before merging. This is the step that makes the pipeline matter.",
+    "cmd": [
+     "(Settings, Branches, Add rule, require status checks)"
+    ],
+    "expect": "Pull requests show a Required badge on the CI check.",
+    "rx": null,
+    "hint": ""
+   }
+  ],
+  "files": [
+   {
+    "name": ".github/workflows/ci.yml",
+    "body": "name: CI\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: \"3.12\"\n      - run: pip install pytest\n      - run: pytest -q\n"
+   },
+   {
+    "name": "Matrix change for step 5",
+    "body": "jobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        python: [\"3.11\", \"3.12\"]\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: ${{ matrix.python }}\n      - run: pip install pytest\n      - run: pytest -q\n"
+   }
+  ],
+  "cleanup": "gh repo delete ci-demo --yes (this removes the practice repository)"
+ },
+ {
+  "id": "k8s-rollout",
+  "title": "Roll out, break and roll back an app on Kubernetes",
+  "time": "40 minutes",
+  "level": "Beginner",
+  "needs": "Docker, kubectl and kind (a local cluster tool)",
+  "outcome": "A two-replica web app on a local cluster, a bad change that the readiness probe holds back, a fix, and a rollback.",
+  "module": "kubernetes",
+  "steps": [
+   {
+    "t": "Create a local cluster",
+    "do": "kind runs Kubernetes inside Docker. It takes about a minute.",
+    "cmd": [
+     "kind create cluster --name lab",
+     "kubectl cluster-info --context kind-lab"
+    ],
+    "expect": "Set kubectl context to \"kind-lab\"",
+    "rx": "kind-lab",
+    "hint": "If Docker is not running, start it and try again."
+   },
+   {
+    "t": "Deploy two replicas",
+    "do": "Create a Deployment and wait for it to finish rolling out.",
+    "cmd": [
+     "kubectl create deployment web --image=nginx:1.27 --replicas=2",
+     "kubectl rollout status deploy/web",
+     "kubectl get pods"
+    ],
+    "expect": "deployment \"web\" successfully rolled out",
+    "rx": "successfully rolled out",
+    "hint": "If a pod stays Pending, run kubectl describe pod and read Events."
+   },
+   {
+    "t": "Ship a bad readiness probe",
+    "do": "Patch in a probe that points at a path that does not exist. The new pod will start but never become ready, so Kubernetes keeps the old ones serving.",
+    "cmd": [
+     "kubectl patch deployment web --type=json -p '[{\"op\":\"add\",\"path\":\"/spec/template/spec/containers/0/readinessProbe\",\"value\":{\"httpGet\":{\"path\":\"/missing\",\"port\":80},\"periodSeconds\":5}}]'",
+     "kubectl get pods"
+    ],
+    "expect": "web-6c8d  0/1  Running  0  12s   (the old pods still show 1/1)",
+    "rx": "0/1",
+    "hint": "Wait ten seconds, then run kubectl get pods again."
+   },
+   {
+    "t": "Find out why",
+    "do": "Describe the stuck pod and read the Events at the bottom.",
+    "cmd": [
+     "kubectl describe pod -l app=web | grep -A3 'Readiness probe failed'"
+    ],
+    "expect": "Readiness probe failed: HTTP probe failed with statuscode: 404",
+    "rx": "404",
+    "hint": "The grep may show several lines, one per failed probe."
+   },
+   {
+    "t": "Fix the probe",
+    "do": "Point the probe at / instead and watch the rollout finish.",
+    "cmd": [
+     "kubectl patch deployment web --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/readinessProbe/httpGet/path\",\"value\":\"/\"}]'",
+     "kubectl rollout status deploy/web"
+    ],
+    "expect": "deployment \"web\" successfully rolled out",
+    "rx": "successfully rolled out",
+    "hint": ""
+   },
+   {
+    "t": "Roll back",
+    "do": "Go back one revision, then look at the history.",
+    "cmd": [
+     "kubectl rollout undo deploy/web",
+     "kubectl rollout history deploy/web"
+    ],
+    "expect": "deployment.apps/web rolled back",
+    "rx": "rolled back",
+    "hint": "Each change is a revision. Undo returns to the one before the current."
+   },
+   {
+    "t": "Clean up",
+    "do": "Delete the cluster so it stops using memory.",
+    "cmd": [
+     "kind delete cluster --name lab"
+    ],
+    "expect": "Deleted cluster: lab",
+    "rx": "Deleted cluster",
+    "hint": ""
+   }
+  ],
+  "files": [],
+  "cleanup": "kind delete cluster --name lab"
+ },
+ {
+  "id": "monitoring",
+  "title": "Monitor a service and fire an alert with Prometheus",
+  "time": "40 minutes",
+  "level": "Intermediate",
+  "needs": "Docker with Compose, curl and jq",
+  "outcome": "Prometheus scraping a host exporter, a query you wrote, and an alert that fires when you stop the exporter.",
+  "module": "observability",
+  "steps": [
+   {
+    "t": "Create the files",
+    "do": "Make a folder with the three files shown below: docker-compose.yml, prometheus.yml and alerts.yml.",
+    "cmd": [
+     "mkdir mon-demo && cd mon-demo",
+     "(create the three files shown below)"
+    ],
+    "expect": "Three files in the folder.",
+    "rx": null,
+    "hint": "The rules file is mounted next to the config, so use the same folder."
+   },
+   {
+    "t": "Start the stack",
+    "do": "Run Prometheus and the node exporter.",
+    "cmd": [
+     "docker compose up -d",
+     "docker compose ps"
+    ],
+    "expect": "prometheus  running   node-exporter  running",
+    "rx": "running",
+    "hint": "If port 9090 is taken, change the left side of the port mapping."
+   },
+   {
+    "t": "Check the target is up",
+    "do": "Ask Prometheus for its scrape targets.",
+    "cmd": [
+     "curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[].health'"
+    ],
+    "expect": "up",
+    "rx": "^up$",
+    "hint": "If it says down, wait 15 seconds for the first scrape."
+   },
+   {
+    "t": "Run a query",
+    "do": "The up metric is 1 when a scrape works. Ask for it.",
+    "cmd": [
+     "curl -s 'localhost:9090/api/v1/query?query=up' | jq -r '.data.result[].value[1]'"
+    ],
+    "expect": "1",
+    "rx": "^1$",
+    "hint": ""
+   },
+   {
+    "t": "Break it and see the alert",
+    "do": "Stop the exporter. After a scrape or two the alert becomes pending, then firing.",
+    "cmd": [
+     "docker compose stop node-exporter",
+     "sleep 45",
+     "curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[].state'"
+    ],
+    "expect": "firing",
+    "rx": "firing|pending",
+    "hint": "If it prints nothing yet, wait 30 more seconds."
+   },
+   {
+    "t": "Recover and tidy up",
+    "do": "Start the exporter, confirm it recovers, and stop the stack.",
+    "cmd": [
+     "docker compose start node-exporter",
+     "sleep 20",
+     "curl -s 'localhost:9090/api/v1/query?query=up' | jq -r '.data.result[].value[1]'",
+     "docker compose down"
+    ],
+    "expect": "1",
+    "rx": "^1$",
+    "hint": ""
+   }
+  ],
+  "files": [
+   {
+    "name": "docker-compose.yml",
+    "body": "services:\n  prometheus:\n    image: prom/prometheus\n    ports:\n      - \"9090:9090\"\n    volumes:\n      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro\n      - ./alerts.yml:/etc/prometheus/alerts.yml:ro\n  node-exporter:\n    image: prom/node-exporter\n"
+   },
+   {
+    "name": "prometheus.yml",
+    "body": "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\nrule_files:\n  - /etc/prometheus/alerts.yml\nscrape_configs:\n  - job_name: node\n    static_configs:\n      - targets: [\"node-exporter:9100\"]\n"
+   },
+   {
+    "name": "alerts.yml",
+    "body": "groups:\n  - name: demo\n    rules:\n      - alert: InstanceDown\n        expr: up == 0\n        for: 15s\n        labels:\n          severity: page\n        annotations:\n          summary: \"{{ $labels.instance }} is down\"\n"
+   }
+  ],
+  "cleanup": "docker compose down"
+ },
+ {
+  "id": "lock-down",
+  "title": "Lock down a small container app",
+  "time": "35 minutes",
+  "level": "Beginner",
+  "needs": "Docker",
+  "outcome": "An image that runs as a non-root user, with a read-only filesystem, no extra Linux capabilities, and a clear list of what to rotate if a secret leaks.",
+  "module": "security",
+  "steps": [
+   {
+    "t": "Build the risky version",
+    "do": "This image runs as root, which is the default. See it for yourself.",
+    "cmd": [
+     "mkdir lock-demo && cd lock-demo",
+     "printf 'FROM python:3.12-slim\\nCMD [\"python\", \"-c\", \"print(1)\"]\\n' > Dockerfile",
+     "docker build -t demo:root .",
+     "docker run --rm demo:root id"
+    ],
+    "expect": "uid=0(root) gid=0(root) groups=0(root)",
+    "rx": "uid=0",
+    "hint": "If the build is slow the first time, that is the base image downloading."
+   },
+   {
+    "t": "Scan it",
+    "do": "Scan the image for known flaws. Write down the number of HIGH and CRITICAL findings, then compare after changes.",
+    "cmd": [
+     "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity HIGH,CRITICAL demo:root"
+    ],
+    "expect": "A table of findings, or no findings.",
+    "rx": null,
+    "hint": "Counts change daily as new flaws are published."
+   },
+   {
+    "t": "Run as a non-root user",
+    "do": "Add a user and switch to it before the command.",
+    "cmd": [
+     "printf 'FROM python:3.12-slim\\nRUN useradd -u 10001 -m app\\nUSER 10001\\nCMD [\"python\", \"-c\", \"print(1)\"]\\n' > Dockerfile",
+     "docker build -t demo:safe .",
+     "docker run --rm demo:safe id"
+    ],
+    "expect": "uid=10001(app) gid=10001(app) groups=10001(app)",
+    "rx": "uid=10001",
+    "hint": ""
+   },
+   {
+    "t": "Make the filesystem read-only and drop powers",
+    "do": "Run with a read-only root, no Linux capabilities and no new privileges. A file write should now fail.",
+    "cmd": [
+     "docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges demo:safe sh -c 'touch /x'"
+    ],
+    "expect": "touch: cannot touch '/x': Read-only file system",
+    "rx": "Read-only file system",
+    "hint": "If you see Permission denied instead, the user could not write there either. Both are a pass."
+   },
+   {
+    "t": "Plan for a leaked secret",
+    "do": "Pretend an API key was committed. Write the five steps in order: revoke it, rotate it, find where it was used, search history and logs for misuse, and add a scanner to stop a repeat.",
+    "cmd": [
+     "(write your five steps down, then compare with the Secrets lesson)"
+    ],
+    "expect": "A list you could hand to a teammate at 2am.",
+    "rx": null,
+    "hint": ""
+   }
+  ],
+  "files": [],
+  "cleanup": "docker rmi demo:root demo:safe"
+ }
+]

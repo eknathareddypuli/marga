@@ -1,0 +1,1112 @@
+[
+ {
+  "id": "disk-is-full",
+  "area": "Linux",
+  "title": "Disk is full",
+  "symptom": "Writes fail with No space left on device and services stop.",
+  "checks": [
+   {
+    "c": "df -h",
+    "n": "Which filesystem is full"
+   },
+   {
+    "c": "du -xh --max-depth=1 / | sort -h | tail",
+    "n": "Which top folder is big"
+   },
+   {
+    "c": "lsof +L1",
+    "n": "Deleted files still held open by a process"
+   }
+  ],
+  "fix": [
+   "Delete or compress the largest safe files, such as old logs.",
+   "If lsof shows a deleted file held open, restart that process to release the space.",
+   "Confirm with df -h and watch for it to fall."
+  ],
+  "prevent": [
+   "Add logrotate rules and size limits for every log.",
+   "Alert at 80 percent disk use."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "inodes-are-exhausted",
+  "area": "Linux",
+  "title": "Inodes are exhausted",
+  "symptom": "Space is free but creating a file fails.",
+  "checks": [
+   {
+    "c": "df -i",
+    "n": "IUse% at 100"
+   },
+   {
+    "c": "find /var -xdev -type f | cut -d/ -f1-4 | sort | uniq -c | sort -rn | head",
+    "n": "Folder with the most files"
+   },
+   {
+    "c": "ls -f /var/spool/x | wc -l",
+    "n": "Count files without sorting"
+   }
+  ],
+  "fix": [
+   "Remove or archive the tiny files that fill the folder.",
+   "Find what creates them and stop it.",
+   "Re-check with df -i."
+  ],
+  "prevent": [
+   "Alert on inode use, not only space.",
+   "Use a filesystem sized for many small files."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "high-load-average",
+  "area": "Linux",
+  "title": "High load average",
+  "symptom": "Load is far above the CPU count and the machine feels slow.",
+  "checks": [
+   {
+    "c": "uptime",
+    "n": "1, 5 and 15 minute load"
+   },
+   {
+    "c": "top -b -n 1 | head -15",
+    "n": "Busy processes and wait time"
+   },
+   {
+    "c": "iostat -x 1 3",
+    "n": "Is the disk the bottleneck"
+   }
+  ],
+  "fix": [
+   "Decide if the cause is CPU, memory pressure or disk wait.",
+   "Stop or limit the busy process, or move work elsewhere.",
+   "Watch load fall over a few minutes."
+  ],
+  "prevent": [
+   "Set resource limits for batch jobs.",
+   "Alert on sustained load per core."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "process-killed-by-the-oom-killer",
+  "area": "Linux",
+  "title": "Process killed by the OOM killer",
+  "symptom": "A service vanishes and the kernel log mentions Out of memory.",
+  "checks": [
+   {
+    "c": "dmesg -T | grep -i 'killed process'",
+    "n": "Which process and when"
+   },
+   {
+    "c": "free -h",
+    "n": "Current memory and swap"
+   },
+   {
+    "c": "ps aux --sort=-rss | head",
+    "n": "Largest processes"
+   }
+  ],
+  "fix": [
+   "Restart the service.",
+   "Fix the leak or raise the limit; add memory if usage is normal.",
+   "Set oom_score_adjust for critical services."
+  ],
+  "prevent": [
+   "Set memory limits and alerts.",
+   "Load test before release."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "service-will-not-start",
+  "area": "Linux",
+  "title": "Service will not start",
+  "symptom": "systemctl start fails or the unit flaps.",
+  "checks": [
+   {
+    "c": "systemctl status app -l",
+    "n": "State and last lines"
+   },
+   {
+    "c": "journalctl -u app -n 50 --no-pager",
+    "n": "Why it exited"
+   },
+   {
+    "c": "systemd-analyze verify /etc/systemd/system/app.service",
+    "n": "Syntax of the unit file"
+   }
+  ],
+  "fix": [
+   "Read the first error in the journal, not the last.",
+   "Fix the path, permission or setting it names.",
+   "systemctl daemon-reload, then start again."
+  ],
+  "prevent": [
+   "Test units in staging.",
+   "Use absolute paths and set Restart with a delay."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "ssh-login-refused",
+  "area": "Linux",
+  "title": "SSH login refused",
+  "symptom": "ssh fails with Permission denied or Connection refused.",
+  "checks": [
+   {
+    "c": "ssh -vvv user@host",
+    "n": "Where the handshake fails"
+   },
+   {
+    "c": "sudo journalctl -u ssh -n 30",
+    "n": "Server side reason"
+   },
+   {
+    "c": "ls -ld ~/.ssh ~/.ssh/authorized_keys",
+    "n": "Permissions"
+   }
+  ],
+  "fix": [
+   "For Connection refused, check the service and the firewall.",
+   "For Permission denied, fix modes: .ssh 700 and authorized_keys 600.",
+   "Confirm the key matches the one listed."
+  ],
+  "prevent": [
+   "Keep a break-glass access method.",
+   "Manage keys with configuration tooling."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "clock-drift-breaks-logins-and-certificates",
+  "area": "Linux",
+  "title": "Clock drift breaks logins and certificates",
+  "symptom": "Tokens are rejected, TLS fails and logs show odd times.",
+  "checks": [
+   {
+    "c": "timedatectl",
+    "n": "Sync status"
+   },
+   {
+    "c": "chronyc tracking",
+    "n": "Offset from the time source"
+   },
+   {
+    "c": "date -u",
+    "n": "Compare with a trusted clock"
+   }
+  ],
+  "fix": [
+   "Make sure chrony or systemd-timesyncd is running.",
+   "Step the clock once if it is far off.",
+   "Restart services that cached bad times."
+  ],
+  "prevent": [
+   "Monitor clock offset.",
+   "Use at least two time sources."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "file-descriptor-limit-reached",
+  "area": "Linux",
+  "title": "File descriptor limit reached",
+  "symptom": "Errors say Too many open files.",
+  "checks": [
+   {
+    "c": "ulimit -n",
+    "n": "Shell limit"
+   },
+   {
+    "c": "cat /proc/$(pidof app)/limits | grep files",
+    "n": "The process limit"
+   },
+   {
+    "c": "ls /proc/$(pidof app)/fd | wc -l",
+    "n": "How many it holds"
+   }
+  ],
+  "fix": [
+   "Raise LimitNOFILE in the unit file or limits.conf.",
+   "Restart the service.",
+   "Fix the leak if the count keeps growing."
+  ],
+  "prevent": [
+   "Alert on descriptor use.",
+   "Close connections and files in code."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "swap-storm",
+  "area": "Linux",
+  "title": "Swap storm",
+  "symptom": "The machine crawls and the disk light is constant.",
+  "checks": [
+   {
+    "c": "vmstat 1 5",
+    "n": "si and so columns above zero"
+   },
+   {
+    "c": "free -h",
+    "n": "Swap use"
+   },
+   {
+    "c": "ps aux --sort=-rss | head",
+    "n": "Memory hogs"
+   }
+  ],
+  "fix": [
+   "Stop the largest memory user or restart it.",
+   "Add memory or reduce its limits.",
+   "Lower vm.swappiness only if it fits the workload."
+  ],
+  "prevent": [
+   "Memory alerts before swap grows.",
+   "Right-size instances."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "zombie-processes-pile-up",
+  "area": "Linux",
+  "title": "Zombie processes pile up",
+  "symptom": "ps shows many defunct processes.",
+  "checks": [
+   {
+    "c": "ps -eo pid,ppid,stat,cmd | grep ' Z'",
+    "n": "Zombies and their parents"
+   },
+   {
+    "c": "kill -0 PPID",
+    "n": "Is the parent alive"
+   },
+   {
+    "c": "pstree -p PPID",
+    "n": "What the parent is doing"
+   }
+  ],
+  "fix": [
+   "Restart the parent so it reaps its children.",
+   "Fix the code to call wait.",
+   "If in a container, run an init such as tini."
+  ],
+  "prevent": [
+   "Use an init process in containers.",
+   "Review child handling in services."
+  ],
+  "lab": "#/linux?level=All&topic=fix"
+ },
+ {
+  "id": "pod-stuck-in-pending",
+  "area": "Kubernetes",
+  "title": "Pod stuck in Pending",
+  "symptom": "The pod never gets a node.",
+  "checks": [
+   {
+    "c": "kubectl describe pod NAME",
+    "n": "Look at Events"
+   },
+   {
+    "c": "kubectl get nodes",
+    "n": "Which nodes are Ready"
+   },
+   {
+    "c": "kubectl describe node NODE",
+    "n": "Capacity and taints"
+   }
+  ],
+  "fix": [
+   "If Insufficient cpu or memory, lower requests or add nodes.",
+   "If untolerated taint, add a toleration or use the right pool.",
+   "If PVC unbound, fix the claim or storage class."
+  ],
+  "prevent": [
+   "Set sensible requests.",
+   "Enable a cluster autoscaler."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "crashloopbackoff",
+  "area": "Kubernetes",
+  "title": "CrashLoopBackOff",
+  "symptom": "The container starts, dies and restarts with growing delay.",
+  "checks": [
+   {
+    "c": "kubectl logs POD --previous",
+    "n": "Why the last run died"
+   },
+   {
+    "c": "kubectl describe pod POD",
+    "n": "Exit code and reason"
+   },
+   {
+    "c": "kubectl get events --sort-by=.lastTimestamp",
+    "n": "Recent cluster events"
+   }
+  ],
+  "fix": [
+   "Exit 137 with OOMKilled means raise memory or fix the leak.",
+   "Exit 1 or 2 usually means app error: read the logs.",
+   "Check config, secrets and the startup command."
+  ],
+  "prevent": [
+   "Test images locally.",
+   "Add startup probes for slow apps."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "imagepullbackoff",
+  "area": "Kubernetes",
+  "title": "ImagePullBackOff",
+  "symptom": "The pod cannot download its image.",
+  "checks": [
+   {
+    "c": "kubectl describe pod POD",
+    "n": "The pull error message"
+   },
+   {
+    "c": "kubectl get secret -n NS",
+    "n": "Is a pull secret present"
+   },
+   {
+    "c": "docker pull IMAGE",
+    "n": "Try the pull yourself"
+   }
+  ],
+  "fix": [
+   "Fix the image name or tag typo.",
+   "Create or refresh the imagePullSecret.",
+   "Check registry reachability and rate limits."
+  ],
+  "prevent": [
+   "Pin tags or digests.",
+   "Mirror critical images."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "service-has-no-endpoints",
+  "area": "Kubernetes",
+  "title": "Service has no endpoints",
+  "symptom": "Calls to the Service time out.",
+  "checks": [
+   {
+    "c": "kubectl get endpoints SVC",
+    "n": "Empty means no match"
+   },
+   {
+    "c": "kubectl get pods --show-labels",
+    "n": "Pod labels"
+   },
+   {
+    "c": "kubectl describe svc SVC",
+    "n": "Selector and ports"
+   }
+  ],
+  "fix": [
+   "Make the Service selector match the pod labels.",
+   "Make sure pods are Ready.",
+   "Check targetPort matches the container port."
+  ],
+  "prevent": [
+   "Template labels once in Helm.",
+   "Test with a smoke call after deploy."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "node-notready",
+  "area": "Kubernetes",
+  "title": "Node NotReady",
+  "symptom": "A node drops out and pods are rescheduled.",
+  "checks": [
+   {
+    "c": "kubectl describe node NODE",
+    "n": "Conditions and events"
+   },
+   {
+    "c": "ssh NODE 'systemctl status kubelet'",
+    "n": "Kubelet state"
+   },
+   {
+    "c": "ssh NODE 'df -h; free -h'",
+    "n": "Disk and memory pressure"
+   }
+  ],
+  "fix": [
+   "Free disk or memory if pressure is the cause.",
+   "Restart kubelet and the container runtime.",
+   "Cordon and drain, then replace the node if it keeps failing."
+  ],
+  "prevent": [
+   "Alert on node conditions.",
+   "Use automatic node repair."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "dns-failures-inside-the-cluster",
+  "area": "Kubernetes",
+  "title": "DNS failures inside the cluster",
+  "symptom": "Pods cannot resolve service names.",
+  "checks": [
+   {
+    "c": "kubectl -n kube-system get pods -l k8s-app=kube-dns",
+    "n": "CoreDNS health"
+   },
+   {
+    "c": "kubectl exec POD -- nslookup kubernetes.default",
+    "n": "Test from a pod"
+   },
+   {
+    "c": "kubectl -n kube-system logs deploy/coredns",
+    "n": "Errors and loops"
+   }
+  ],
+  "fix": [
+   "Fix CoreDNS crashes or config.",
+   "Scale CoreDNS for the load.",
+   "Check network policy allows UDP and TCP 53."
+  ],
+  "prevent": [
+   "Run NodeLocal DNS for large clusters.",
+   "Alert on DNS error rate."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "rollout-stuck",
+  "area": "Kubernetes",
+  "title": "Rollout stuck",
+  "symptom": "A Deployment will not finish updating.",
+  "checks": [
+   {
+    "c": "kubectl rollout status deploy/NAME",
+    "n": "Where it waits"
+   },
+   {
+    "c": "kubectl get rs",
+    "n": "New and old ReplicaSets"
+   },
+   {
+    "c": "kubectl describe pod NEW",
+    "n": "Probe or scheduling errors"
+   }
+  ],
+  "fix": [
+   "Fix the probe or app error that blocks readiness.",
+   "kubectl rollout undo deploy/NAME to restore service.",
+   "Retry once the fix is in."
+  ],
+  "prevent": [
+   "Use readiness probes and maxUnavailable.",
+   "Canary important releases."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "evicted-pods",
+  "area": "Kubernetes",
+  "title": "Evicted pods",
+  "symptom": "Pods show Evicted and the node reports pressure.",
+  "checks": [
+   {
+    "c": "kubectl get pods -A | grep Evicted",
+    "n": "Which pods"
+   },
+   {
+    "c": "kubectl describe node NODE | grep -A5 Conditions",
+    "n": "Which pressure"
+   },
+   {
+    "c": "kubectl top pods -A --sort-by=memory",
+    "n": "Biggest users"
+   }
+  ],
+  "fix": [
+   "Free disk or memory on the node.",
+   "Delete old Evicted pods to clean the list.",
+   "Set requests and limits so scheduling matches reality."
+  ],
+  "prevent": [
+   "Set ephemeral-storage limits.",
+   "Right-size nodes."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "etcd-database-space-exceeded",
+  "area": "Kubernetes",
+  "title": "etcd database space exceeded",
+  "symptom": "API writes fail with etcdserver: mvcc: database space exceeded.",
+  "checks": [
+   {
+    "c": "etcdctl endpoint status -w table",
+    "n": "DB size and leader"
+   },
+   {
+    "c": "etcdctl alarm list",
+    "n": "Is NOSPACE raised"
+   },
+   {
+    "c": "etcdctl get / --prefix --keys-only | cut -d/ -f3 | sort | uniq -c | sort -rn | head",
+    "n": "Which kinds dominate"
+   }
+  ],
+  "fix": [
+   "Compact old revisions and defragment each member.",
+   "Clear the alarm with etcdctl alarm disarm.",
+   "Delete the objects that created the bloat."
+  ],
+  "prevent": [
+   "Enable auto compaction.",
+   "Alert on etcd DB size."
+  ],
+  "lab": "#/drills/k8s-ops"
+ },
+ {
+  "id": "name-does-not-resolve",
+  "area": "Network",
+  "title": "Name does not resolve",
+  "symptom": "Hostname lookups fail or are slow.",
+  "checks": [
+   {
+    "c": "dig +short NAME",
+    "n": "Does DNS answer"
+   },
+   {
+    "c": "dig @RESOLVER NAME",
+    "n": "Ask a specific server"
+   },
+   {
+    "c": "cat /etc/resolv.conf",
+    "n": "Which resolver is used"
+   }
+  ],
+  "fix": [
+   "Fix the record or the resolver setting.",
+   "Flush caches such as resolvectl flush-caches.",
+   "Check search domains and the ndots setting."
+  ],
+  "prevent": [
+   "Use more than one resolver.",
+   "Monitor DNS latency."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "port-is-not-reachable",
+  "area": "Network",
+  "title": "Port is not reachable",
+  "symptom": "A client cannot connect to a service.",
+  "checks": [
+   {
+    "c": "ss -tlnp",
+    "n": "Is anything listening"
+   },
+   {
+    "c": "nc -vz HOST PORT",
+    "n": "Can the client connect"
+   },
+   {
+    "c": "iptables -S; nft list ruleset",
+    "n": "Firewall rules"
+   }
+  ],
+  "fix": [
+   "Start the service or bind it to the right address.",
+   "Open the port in firewall and security group.",
+   "Check routes and the other side's rules."
+  ],
+  "prevent": [
+   "Test connectivity after changes.",
+   "Keep rules in code."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "tls-certificate-expired",
+  "area": "Network",
+  "title": "TLS certificate expired",
+  "symptom": "Browsers and clients reject the site.",
+  "checks": [
+   {
+    "c": "openssl s_client -connect HOST:443 -servername HOST </dev/null | openssl x509 -noout -dates",
+    "n": "Expiry dates"
+   },
+   {
+    "c": "systemctl status certbot.timer",
+    "n": "Is renewal scheduled"
+   },
+   {
+    "c": "journalctl -u certbot -n 30",
+    "n": "Renewal errors"
+   }
+  ],
+  "fix": [
+   "Renew or reissue the certificate.",
+   "Reload the proxy to pick it up.",
+   "Fix the renewal job so it does not repeat."
+  ],
+  "prevent": [
+   "Alert 21 days before expiry.",
+   "Automate renewal and test it."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "intermittent-packet-loss",
+  "area": "Network",
+  "title": "Intermittent packet loss",
+  "symptom": "Connections stall and retry with no clear pattern.",
+  "checks": [
+   {
+    "c": "mtr -rwc 50 HOST",
+    "n": "Where loss starts"
+   },
+   {
+    "c": "ip -s link show eth0",
+    "n": "Errors and drops"
+   },
+   {
+    "c": "ethtool -S eth0 | grep -i drop",
+    "n": "Driver counters"
+   }
+  ],
+  "fix": [
+   "Find the first hop where loss begins.",
+   "Check MTU, duplex and overloaded links.",
+   "Engage the provider with the mtr report."
+  ],
+  "prevent": [
+   "Monitor loss and latency.",
+   "Keep MTU consistent end to end."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "asymmetric-routing-or-wrong-default-route",
+  "area": "Network",
+  "title": "Asymmetric routing or wrong default route",
+  "symptom": "Replies take a different path and never arrive.",
+  "checks": [
+   {
+    "c": "ip route",
+    "n": "Routes and metrics"
+   },
+   {
+    "c": "ip rule",
+    "n": "Policy routing"
+   },
+   {
+    "c": "tcpdump -ni any host PEER",
+    "n": "See requests and replies"
+   }
+  ],
+  "fix": [
+   "Fix the route or add the policy rule.",
+   "Disable strict reverse path filtering only if justified.",
+   "Test both directions."
+  ],
+  "prevent": [
+   "Document routing intent.",
+   "Test failover paths."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "load-balancer-returns-502-or-504",
+  "area": "Network",
+  "title": "Load balancer returns 502 or 504",
+  "symptom": "The edge works but users see gateway errors.",
+  "checks": [
+   {
+    "c": "curl -I https://SITE",
+    "n": "Status from outside"
+   },
+   {
+    "c": "tail -f /var/log/nginx/error.log",
+    "n": "Upstream errors"
+   },
+   {
+    "c": "kubectl get endpoints",
+    "n": "Healthy backends"
+   }
+  ],
+  "fix": [
+   "502 means a bad answer: check the app and its port.",
+   "504 means too slow: check timeouts and slow queries.",
+   "Remove unhealthy targets while you fix them."
+  ],
+  "prevent": [
+   "Health checks that match the app.",
+   "Timeout budgets per layer."
+  ],
+  "lab": "#/drills/networking"
+ },
+ {
+  "id": "instance-cannot-reach-the-internet",
+  "area": "Cloud",
+  "title": "Instance cannot reach the internet",
+  "symptom": "A VM or pod in a private subnet has no outbound access.",
+  "checks": [
+   {
+    "c": "curl -sS -m 5 https://example.com",
+    "n": "Does it connect"
+   },
+   {
+    "c": "ip route",
+    "n": "Default route"
+   },
+   {
+    "c": "aws ec2 describe-route-tables",
+    "n": "Route to a NAT gateway"
+   }
+  ],
+  "fix": [
+   "Add the route to NAT or an internet gateway.",
+   "Check security group and network ACL egress.",
+   "Confirm the NAT gateway is healthy."
+  ],
+  "prevent": [
+   "Manage network in code.",
+   "Monitor NAT errors."
+  ],
+  "lab": "#/drills/cloud"
+ },
+ {
+  "id": "access-denied-from-a-role",
+  "area": "Cloud",
+  "title": "Access denied from a role",
+  "symptom": "A job gets AccessDenied for an action that worked yesterday.",
+  "checks": [
+   {
+    "c": "aws sts get-caller-identity",
+    "n": "Which identity is used"
+   },
+   {
+    "c": "aws iam simulate-principal-policy ...",
+    "n": "Is the action allowed"
+   },
+   {
+    "c": "CloudTrail event lookup",
+    "n": "The exact denied call"
+   }
+  ],
+  "fix": [
+   "Add the missing permission, scoped narrowly.",
+   "Check boundaries and organization policies.",
+   "Fix the trust policy if assuming a role fails."
+  ],
+  "prevent": [
+   "Test policies in staging.",
+   "Alert on AccessDenied spikes."
+  ],
+  "lab": "#/drills/cloud"
+ },
+ {
+  "id": "unexpected-cloud-bill",
+  "area": "Cloud",
+  "title": "Unexpected cloud bill",
+  "symptom": "Cost jumps with no known release.",
+  "checks": [
+   {
+    "c": "Cost explorer grouped by service and tag",
+    "n": "What grew"
+   },
+   {
+    "c": "List unattached disks and idle load balancers",
+    "n": "Waste"
+   },
+   {
+    "c": "Check data transfer and NAT charges",
+    "n": "Hidden costs"
+   }
+  ],
+  "fix": [
+   "Stop or delete the resources that are not needed.",
+   "Tag everything and set budgets.",
+   "Fix the cause, such as a loop or a debug setting."
+  ],
+  "prevent": [
+   "Budgets with alerts.",
+   "Weekly cost review."
+  ],
+  "lab": "#/drills/cloud"
+ },
+ {
+  "id": "leaked-access-key",
+  "area": "Cloud",
+  "title": "Leaked access key",
+  "symptom": "A key was committed or exposed.",
+  "checks": [
+   {
+    "c": "git log -S AKIA --all",
+    "n": "Where the key appears"
+   },
+   {
+    "c": "Cloud audit logs for the key",
+    "n": "What it did"
+   },
+   {
+    "c": "List keys for the user",
+    "n": "Active keys"
+   }
+  ],
+  "fix": [
+   "Disable and rotate the key immediately.",
+   "Review audit logs for use and revoke sessions.",
+   "Remove it from history and scan for others."
+  ],
+  "prevent": [
+   "Use short-lived credentials.",
+   "Run secret scanning in CI."
+  ],
+  "lab": "#/drills/cloud"
+ },
+ {
+  "id": "pipeline-fails-only-in-ci",
+  "area": "Delivery",
+  "title": "Pipeline fails only in CI",
+  "symptom": "Tests pass locally and fail in the pipeline.",
+  "checks": [
+   {
+    "c": "Compare tool versions in both",
+    "n": "Version drift"
+   },
+   {
+    "c": "Re-run with debug logging",
+    "n": "More detail"
+   },
+   {
+    "c": "Check env vars and secrets",
+    "n": "Missing values"
+   }
+  ],
+  "fix": [
+   "Pin tool versions in the pipeline.",
+   "Reproduce locally in the same container.",
+   "Fix test order or timing assumptions."
+  ],
+  "prevent": [
+   "Run CI in a container you can run locally.",
+   "Quarantine flaky tests."
+  ],
+  "lab": "#/drills/cicd"
+ },
+ {
+  "id": "bad-release-needs-rollback",
+  "area": "Delivery",
+  "title": "Bad release needs rollback",
+  "symptom": "Errors rise right after a deploy.",
+  "checks": [
+   {
+    "c": "kubectl rollout history deploy/NAME",
+    "n": "Previous revisions"
+   },
+   {
+    "c": "Dashboards by version",
+    "n": "Is it the new version"
+   },
+   {
+    "c": "Feature flag state",
+    "n": "Can you switch it off"
+   }
+  ],
+  "fix": [
+   "Turn the feature off or roll back to the last good version.",
+   "Confirm error rate recovers.",
+   "Write down what changed for the review."
+  ],
+  "prevent": [
+   "Canary and automated rollback.",
+   "Small, frequent releases."
+  ],
+  "lab": "#/drills/cicd"
+ },
+ {
+  "id": "terraform-state-is-locked",
+  "area": "Delivery",
+  "title": "Terraform state is locked",
+  "symptom": "terraform plan waits for a lock.",
+  "checks": [
+   {
+    "c": "terraform force-unlock ID",
+    "n": "Only after confirming nobody is running"
+   },
+   {
+    "c": "Check the backend lock table or object",
+    "n": "Who holds it"
+   },
+   {
+    "c": "Check running pipelines",
+    "n": "A live run"
+   }
+  ],
+  "fix": [
+   "Wait for a running apply to finish.",
+   "If it is a dead run, unlock with the ID.",
+   "Run plan again to check state is sane."
+  ],
+  "prevent": [
+   "One pipeline per state.",
+   "Lock timeouts and alerts."
+  ],
+  "lab": "#/drills/cicd"
+ },
+ {
+  "id": "terraform-drift-detected",
+  "area": "Delivery",
+  "title": "Terraform drift detected",
+  "symptom": "Plan shows changes nobody made.",
+  "checks": [
+   {
+    "c": "terraform plan -refresh-only",
+    "n": "What differs"
+   },
+   {
+    "c": "Cloud audit logs",
+    "n": "Who changed it"
+   },
+   {
+    "c": "terraform state show RES",
+    "n": "Recorded values"
+   }
+  ],
+  "fix": [
+   "Decide whether code or the real world is right.",
+   "Import or update code to match, or apply to restore.",
+   "Block manual changes."
+  ],
+  "prevent": [
+   "Scheduled drift detection.",
+   "Remove console write access."
+  ],
+  "lab": "#/drills/cicd"
+ },
+ {
+  "id": "database-has-too-many-connections",
+  "area": "Data",
+  "title": "Database has too many connections",
+  "symptom": "Apps fail with too many clients.",
+  "checks": [
+   {
+    "c": "SHOW max_connections;",
+    "n": "The limit"
+   },
+   {
+    "c": "SELECT count(*) FROM pg_stat_activity;",
+    "n": "Current use"
+   },
+   {
+    "c": "SELECT state,count(*) FROM pg_stat_activity GROUP BY 1;",
+    "n": "Idle versus active"
+   }
+  ],
+  "fix": [
+   "Kill idle sessions that are stuck.",
+   "Put a pooler in front of the database.",
+   "Size app pools to stay under the limit."
+  ],
+  "prevent": [
+   "Use a connection pooler.",
+   "Alert on connection use."
+  ],
+  "lab": "#/drills/databases"
+ },
+ {
+  "id": "replication-lag",
+  "area": "Data",
+  "title": "Replication lag",
+  "symptom": "Replicas are seconds or minutes behind.",
+  "checks": [
+   {
+    "c": "SELECT now()-pg_last_xact_replay_timestamp();",
+    "n": "Lag on a replica"
+   },
+   {
+    "c": "SELECT * FROM pg_stat_replication;",
+    "n": "Sender and replay positions"
+   },
+   {
+    "c": "iostat -x 1",
+    "n": "Replica disk"
+   }
+  ],
+  "fix": [
+   "Find the long write or heavy query on the primary.",
+   "Give the replica faster disk or more CPU.",
+   "Route reads that need freshness to the primary."
+  ],
+  "prevent": [
+   "Alert on lag.",
+   "Batch large writes."
+  ],
+  "lab": "#/drills/databases"
+ },
+ {
+  "id": "slow-query",
+  "area": "Data",
+  "title": "Slow query",
+  "symptom": "One query ruins response times.",
+  "checks": [
+   {
+    "c": "EXPLAIN (ANALYZE, BUFFERS) QUERY;",
+    "n": "Plan and time"
+   },
+   {
+    "c": "SELECT * FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 5;",
+    "n": "Worst queries"
+   },
+   {
+    "c": "\\d table",
+    "n": "Existing indexes"
+   }
+  ],
+  "fix": [
+   "Add a missing index or rewrite the query.",
+   "Update table statistics with ANALYZE.",
+   "Check for lock waits and bloat."
+  ],
+  "prevent": [
+   "Review slow query logs weekly.",
+   "Load test queries with real data."
+  ],
+  "lab": "#/drills/databases"
+ },
+ {
+  "id": "backup-restore-fails",
+  "area": "Data",
+  "title": "Backup restore fails",
+  "symptom": "A restore drill errors or gives incomplete data.",
+  "checks": [
+   {
+    "c": "Check backup logs and last success time",
+    "n": "Did it run"
+   },
+   {
+    "c": "Test restore into a scratch server",
+    "n": "Does it work"
+   },
+   {
+    "c": "Compare row counts",
+    "n": "Is it complete"
+   }
+  ],
+  "fix": [
+   "Fix the failing step, such as permissions or missing WAL files.",
+   "Take a new full backup and test it.",
+   "Document the restore steps."
+  ],
+  "prevent": [
+   "Practise restores on a schedule.",
+   "Alert when a backup is late."
+  ],
+  "lab": "#/drills/databases"
+ }
+]
