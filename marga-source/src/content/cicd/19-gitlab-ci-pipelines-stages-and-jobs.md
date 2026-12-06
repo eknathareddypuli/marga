@@ -19,7 +19,7 @@ GitLab CI is part of the GitLab product and is configured by one YAML file at th
 stages: [build, test, deploy]
 
 default:
-  image: node:20-alpine
+  image: node:22-alpine
 
 variables:
   NODE_ENV: test

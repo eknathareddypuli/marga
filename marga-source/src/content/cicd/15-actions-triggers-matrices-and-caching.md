@@ -44,8 +44,8 @@ jobs:
             node: 18
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
@@ -64,7 +64,7 @@ concurrency:
 This cancels an older run when a newer commit lands on the same branch. Do not use it for deployments to production, where you want runs to queue instead.
 
 ```yaml
-- uses: actions/cache@v4
+- uses: actions/cache@v5
   with:
     path: ~/.npm
     key: npm-${{ hashFiles('**/package-lock.json') }}

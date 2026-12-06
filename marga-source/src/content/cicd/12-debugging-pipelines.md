@@ -20,7 +20,7 @@ The last lines of a job often say only "exit code 1". The cause is higher up. Se
 ## Reproduce it locally
 
 ```bash
-docker run --rm -it -v "$PWD":/work -w /work node:20.11 bash   # same image as the job
+docker run --rm -it -v "$PWD":/work -w /work node:22.11 bash   # same image as the job
 npm ci && npm test                                                # same commands
 env | sort | grep -v -i -E 'token|secret|key|pass'                # compare environment, safely
 ```

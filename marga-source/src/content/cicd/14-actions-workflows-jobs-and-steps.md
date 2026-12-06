@@ -29,7 +29,7 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: ver
         run: echo "version=1.4.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
       - run: make build
@@ -37,7 +37,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: echo "testing ${{ needs.build.outputs.version }}"
       - run: make test
 ```
