@@ -2381,3 +2381,73 @@ def: A real task with a program checkable definition of success, used to compare
 module: agent-platforms
 plain: A check on how an agent got its result.
 def: A test that looks at the actions taken, such as forbidden tool calls, and not only at the final answer.
+
+## eBPF programs
+module: cilium-ebpf
+plain: Small safe programs that run inside the Linux kernel.
+def: A kernel technology that lets verified programs run at hooks such as packet handling, used by Cilium and Tetragon for networking, observability and security.
+
+## Cilium identity
+module: cilium-ebpf
+plain: A number for pods that share the same labels.
+def: A numeric identity Cilium assigns to a set of endpoints with identical labels, used to write and enforce network policy independent of IP addresses.
+
+## Hubble flow
+module: cilium-ebpf
+plain: One recorded connection with a verdict.
+def: An event recording a connection between workloads with identities, ports, protocol and the datapath verdict, such as forwarded or dropped.
+
+## Tetragon TracingPolicy
+module: cilium-ebpf
+plain: A rule that watches kernel events and acts on them.
+def: A Tetragon resource that selects kernel hooks and arguments to observe and defines an action such as logging, sending a signal or overriding a return value.
+
+## KV cache in model serving
+module: ai-serving-k8s
+plain: GPU memory that stores attention data for active requests.
+def: The per request attention state a model server keeps in GPU memory, which avoids recomputation and limits how many requests can run at once.
+
+## InferenceService
+module: ai-serving-k8s
+plain: A KServe resource that serves a model.
+def: A KServe custom resource describing a model, its runtime, storage location and scaling, from which the controller builds the pods, service and route.
+
+## Dynamic Resource Allocation
+module: ai-serving-k8s
+plain: Asking for a device by its properties through a claim.
+def: A Kubernetes feature where pods request devices such as GPUs through ResourceClaims matched against driver published ResourceSlices, allowing richer selection and sharing than a plain count.
+
+## Time to first token (TTFT)
+module: ai-serving-k8s
+plain: How long you wait before an answer starts.
+def: The delay between a request arriving at a model server and the first generated token, a key latency measure for interactive model serving.
+
+## Flux Kustomization
+module: delivery-tooling
+plain: A Flux object that applies a path to the cluster.
+def: A Flux resource that applies manifests from a source on an interval, with options for pruning, dependencies and health checks.
+
+## Argo Workflows DAG
+module: delivery-tooling
+plain: A job made of steps with dependencies.
+def: A workflow template that lists tasks and their dependencies so independent tasks run in parallel pods and later tasks wait for the ones they need.
+
+## Renovate
+module: delivery-tooling
+plain: A bot that opens pull requests for new dependency versions.
+def: An open source tool that scans package files, images and charts and opens update pull requests according to rules for schedules, grouping and automerge.
+
+## Harbor proxy cache
+module: delivery-tooling
+plain: A private cache in front of a public registry.
+def: A Harbor project type that pulls images from an upstream registry on demand and stores the layers so clusters avoid public rate limits and outages.
+
+## Cost per request
+module: finops
+plain: What one request to an AI feature costs.
+def: Total spend on a model or service divided by the number of requests served, used to see which change moved cost and to compare models.
+
+## GPU utilisation
+module: finops
+plain: How busy the accelerator is.
+def: The share of time and memory a GPU is actually used by workloads, the main driver of cost efficiency because idle GPUs cost the same as busy ones.
