@@ -31,14 +31,16 @@ The curriculum is published by the CNCF and weights change from time to time. Us
 | Workloads and scheduling | 15 percent |
 | Storage | 10 percent |
 
-| CKS domain | Typical weight |
+| CKS domain | Weight |
 |---|---|
+| Cluster setup | 15 percent |
+| Cluster hardening | 15 percent |
+| System hardening | 10 percent |
 | Minimize microservice vulnerabilities | 20 percent |
 | Supply chain security | 20 percent |
 | Monitoring, logging and runtime security | 20 percent |
-| Cluster hardening | 15 percent |
-| System hardening | 15 percent |
-| Cluster setup | 10 percent |
+
+The CKS weights above are those of the curriculum updated in October 2024. For the CKA, the Linux Foundation kept the five domains and changed the competencies in February 2025, adding Helm, Kustomize, custom resources and operators, extension interfaces such as CNI, CSI and CRI, and the Gateway API. The exam environment follows a recent Kubernetes minor version, usually four to eight weeks after its release, and the CKA page names v1.35 at the time of writing. Candidate documents for the CKS have shown both v1.34 and v1.35, so read the handbook before you book.
 
 The practical lesson of the weights: troubleshooting alone is nearly a third of the CKA, so spend a corresponding share of your practice time on it.
 
@@ -120,7 +122,7 @@ $ kubectl config current-context
 k8s-c1
 $ kubectl get nodes
 NAME       STATUS   ROLES           AGE   VERSION
-c1-cp1     Ready    control-plane   40d   v1.31.0
+c1-cp1     Ready    control-plane   40d   v1.35.0
 (this is a simulated illustration, not a real incident)
 ```
 

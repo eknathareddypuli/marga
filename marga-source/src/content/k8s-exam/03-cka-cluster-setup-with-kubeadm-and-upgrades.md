@@ -27,7 +27,7 @@ systemctl status containerd
 ## Bootstrap the control plane
 
 ```bash
-kubeadm init --pod-network-cidr=10.244.0.0/16 --kubernetes-version=v1.31.0
+kubeadm init --pod-network-cidr=10.244.0.0/16 --kubernetes-version=v1.35.0
 mkdir -p $HOME/.kube
 cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
 kubectl get nodes
@@ -53,11 +53,11 @@ Kubernetes supports upgrading one minor version at a time. Never skip a minor ve
 apt-get update
 apt-cache madison kubeadm | head
 apt-mark unhold kubeadm
-apt-get install -y kubeadm='1.31.1-*'
+apt-get install -y kubeadm='1.35.1-*'
 apt-mark hold kubeadm
 kubeadm version
 kubeadm upgrade plan
-kubeadm upgrade apply v1.31.1
+kubeadm upgrade apply v1.35.1
 ```
 
 Then upgrade the kubelet and kubectl on that node, after draining it:
@@ -65,7 +65,7 @@ Then upgrade the kubelet and kubectl on that node, after draining it:
 ```bash
 kubectl drain cp1 --ignore-daemonsets
 apt-mark unhold kubelet kubectl
-apt-get install -y kubelet='1.31.1-*' kubectl='1.31.1-*'
+apt-get install -y kubelet='1.35.1-*' kubectl='1.35.1-*'
 apt-mark hold kubelet kubectl
 systemctl daemon-reload
 systemctl restart kubelet
@@ -83,8 +83,8 @@ On each worker, run `kubeadm upgrade node` after installing the new kubeadm, the
 The curriculum also covers managing role-based access (next lessons), using Helm and Kustomize to install cluster components, understanding extension interfaces such as CNI, CSI and CRI, and working with custom resource definitions and operators. Practise a basic Helm install and upgrade and a Kustomize overlay, because short tasks appear around them.
 
 ```bash
-helm repo add bitnami https://charts.bitnami.com/bitnami
-helm install web bitnami/nginx -n web --create-namespace --set replicaCount=2
+helm repo add podinfo https://stefanprodan.github.io/podinfo
+helm install web podinfo/podinfo -n web --create-namespace --set replicaCount=2
 helm list -A
 kubectl kustomize ./overlays/prod
 kubectl apply -k ./overlays/prod
@@ -95,8 +95,8 @@ kubectl apply -k ./overlays/prod
 After any cluster change, verify: nodes Ready, system pods Running, and a test workload schedules and can reach a service. Certificates created by kubeadm expire after a year unless upgraded, and `kubeadm certs check-expiration` lists them.
 
 ```python
-nodes = {"cp1": "1.31.1", "w1": "1.31.0", "w2": "1.31.0"}
-target = "1.31.1"
+nodes = {"cp1": "1.35.1", "w1": "1.35.0", "w2": "1.35.0"}
+target = "1.35.1"
 todo = [n for n, v in nodes.items() if v != target]
 print("nodes still to upgrade:", todo)
 # upgrade order: control plane first, then workers one at a time
@@ -126,8 +126,8 @@ edge: un | chk
 ```console
 $ kubectl get nodes
 NAME   STATUS                     ROLES           AGE   VERSION
-cp1    Ready                      control-plane   30d   v1.31.1
-w1     Ready,SchedulingDisabled   <none>          30d   v1.31.1
+cp1    Ready                      control-plane   30d   v1.35.1
+w1     Ready,SchedulingDisabled   <none>          30d   v1.35.1
 (this is a simulated illustration, not a real incident)
 ```
 
