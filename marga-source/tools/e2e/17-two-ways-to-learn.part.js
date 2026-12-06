@@ -9,9 +9,11 @@
     ok(/Learn by skill/.test(await page.textContent('#doors')) && /Learn by path/.test(await page.textContent('#doors')), 'door names');
     const top = await page.evaluate(() => { const h = document.querySelector('.hero h1').getBoundingClientRect(), d = document.querySelector('#doors').getBoundingClientRect(); return d.top > h.top; });
     ok(top, 'doors are below the hero');
+    ok(await page.locator('#doors details.doors-more').count() === 1 && !(await page.locator('#doors details.doors-more').evaluate(d => d.open)), 'browse block starts collapsed');
+    await page.click('#doors details.doors-more > summary');
     await page.click('#doors a[href="#/skills"]'); await page.waitForSelector('.skill');
     eq(await page.locator('.skill').count(), data.modules.length, 'skills page lists every skill');
-    await go(page, '/'); await page.click('#doors .goals a[href="#/build-path/interview"]'); await page.waitForSelector('.plan-steps .step');
+    await go(page, '/'); await page.click('#doors details.doors-more > summary'); await page.click('#doors .goals a[href="#/build-path/interview"]'); await page.waitForSelector('.plan-steps .step');
     const names = await page.locator('.plan-steps .step strong').allInnerTexts();
     ok(names.indexOf('Linux for engineers') >= 0 && names.indexOf('Linux for engineers') < names.indexOf('Docker and containers') && names.indexOf('Docker and containers') < names.indexOf('Kubernetes'), 'plan is in prerequisite order: ' + names.join(', '));
     eq(issues.length, 0, issues.slice(0, 3).join(' | '));
@@ -214,7 +216,7 @@
     if (await page.locator('.menu-btn').isVisible()) await page.click('.menu-btn');
     await page.click('.nav-more-btn'); ok(await page.locator('#nav-more-menu').isVisible(), 'Elsewhere opens');
     eq(await page.getAttribute('.nav-more-btn', 'aria-expanded'), 'true', 'aria-expanded true');
-    eq(await page.locator('#nav-more-menu a').count(), 5, 'five links in Elsewhere');
+    eq(await page.locator('#nav-more-menu a').count(), 22, 'twenty-two links in the grouped Explore menu'); eq(await page.locator('#nav-more-menu h3').count(), 4, 'four intent groups');
     await page.keyboard.press('Escape'); ok(await page.locator('#nav-more-menu').isHidden(), 'Escape closes it');
     eq(await page.locator('.goal-list a, .gs-list a').count() >= 5, true, 'home links to five goals');
     await go(page, '/find-my-path');

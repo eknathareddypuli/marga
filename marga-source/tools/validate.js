@@ -17,6 +17,7 @@ const DIST = path.join(ROOT, 'dist');
 const DOMAIN = 'marga.eknathalabs.com';
 
 const errors = [];
+{ const fr = require('child_process').spawnSync('node', [path.join(__dirname, 'freshness.js')], { encoding: 'utf8' }); if (fr.status !== 0) { console.error(fr.stderr); process.exitCode = 1; } }
 const warnings = [];
 const stats = {};
 const err = (area, msg) => errors.push(`[${area}] ${msg}`);
@@ -508,7 +509,7 @@ function checkBudgets() {
 
 
 // ---------------------------------------------------------------- 8. references, interview, promise, voice, print
-const REF_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(tigera\.io|smb\.com|nvmexpress\.org|ibm\.com|canonical\.com|maas\.io|ipxe\.org|syslinux\.org|tftp-hpa\.org|intel\.com|supermicro\.com|dell\.com|opencomputeproject\.org|gateway-api\.sigs\.k8s\.io|linkerd\.io|smartmontools\.org|dmtf\.org|kubernetes\.io|docker\.com|hashicorp\.com|terraform\.io|aws\.amazon\.com|microsoft\.com|azure\.com|prometheus\.io|sre\.google|python\.org|man7\.org|rfc-editor\.org|opentelemetry\.io|grafana\.com|helm\.sh|kernel\.org|gnu\.org|redhat\.com|ubuntu\.com|debian\.org|nginx\.org|nginx\.com|protobuf\.dev|haproxy\.org|rabbitmq\.com|traefik\.io|caddyserver\.com|confluent\.io|opentofu\.org|openssh\.com|argoproj\.github\.io|cncf\.io|opencontainers\.org|github\.com|tekton\.dev|knative\.dev|cloud\.google\.com|cloudflare\.com|iptables\.org|netfilter\.org|systemd\.io|freedesktop\.org|kubectl\.docs\.kubernetes\.io|kustomize\.io|pypa\.io|pytest\.org|readthedocs\.io|postgresql\.org|jenkins\.io|semver\.org|owasp\.org|nist\.gov|slsa\.dev|sigstore\.dev|open-policy-agent\.org|aquasec\.com|trivy\.dev|podman\.io|buildah\.io|etcd\.io|cni\.dev|istio\.io|envoyproxy\.io|linuxfoundation\.org|cisecurity\.org|google\.com|w3\.org|ietf\.org|letsencrypt\.org|github\.io|gitlab\.com|hashicorp\.github\.io|opengroup\.org|jq\.dev|jqlang\.github\.io|curl\.se|openssl\.org|lvm2\.sourceware\.org|sourceware\.org|kernel\.dk|brendangregg\.com|netflix\.github\.io|principlesofchaos\.org|litmuschaos\.io|chaos-mesh\.org|pagerduty\.com|atlassian\.com|dora\.dev|12factor\.net|martinfowler\.com|apache\.org|elastic\.co|fluentbit\.io|fluentd\.org|vector\.dev|jaegertracing\.io|loki\.io|thanos\.io|victoriametrics\.com|containerd\.io|continuousdelivery\.com|keepachangelog\.com|fluxcd\.io|keda\.sh|karpenter\.sh|cilium\.io|openfeature\.dev|selinuxproject\.org|shellcheck\.net|everything\.curl\.dev|jqlang\.org|amazonaws\.com|mozilla\.org|tcpdump\.org|wireshark\.org|wireguard\.com|nftables\.org|cisa\.gov|oauth\.net|openpolicyagent\.org|kyverno\.io|mitre\.org|opengroup\.org|sigstore\.dev|ansible\.com|redis\.io|mysql\.com|mongodb\.com|pgbouncer\.org|pgbackrest\.org|use-the-index-luke\.com|git-scm\.com|go\.dev|golang\.org|conventionalcommits\.org|trunkbaseddevelopment\.com|anthropic\.com|claude\.com|modelcontextprotocol\.io|json-schema\.org|mlflow\.org|kubeflow\.org|evidentlyai\.com|libvirt\.org|qemu\.org|linux-kvm\.org|openvswitch\.org|ceph\.com|openstack\.org|kubevirt\.io|rook\.io|velero\.io|libguestfs\.org|ceph\.io|openbao\.org|proxmox\.com|nvidia\.com|huggingface\.co|vllm\.ai|xfs\.org|backstage\.io|crossplane\.io|falco\.org|gvisor\.dev|kubebuilder\.io|kubestr\.io|kubescape\.io|sysdig\.com|platformengineering\.org|teamtopologies\.com|finops\.org|opencost\.io)(\/|$)/;
+const REF_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(tigera\.io|smb\.com|nvmexpress\.org|ibm\.com|canonical\.com|maas\.io|ipxe\.org|syslinux\.org|tftp-hpa\.org|intel\.com|supermicro\.com|dell\.com|opencomputeproject\.org|gateway-api\.sigs\.k8s\.io|linkerd\.io|smartmontools\.org|dmtf\.org|kubernetes\.io|docker\.com|hashicorp\.com|terraform\.io|aws\.amazon\.com|microsoft\.com|azure\.com|prometheus\.io|sre\.google|python\.org|man7\.org|rfc-editor\.org|opentelemetry\.io|grafana\.com|helm\.sh|kernel\.org|gnu\.org|redhat\.com|ubuntu\.com|debian\.org|nginx\.org|nginx\.com|protobuf\.dev|haproxy\.org|rabbitmq\.com|traefik\.io|caddyserver\.com|confluent\.io|opentofu\.org|openssh\.com|argoproj\.github\.io|cncf\.io|opencontainers\.org|github\.com|tekton\.dev|knative\.dev|cloud\.google\.com|cloudflare\.com|iptables\.org|netfilter\.org|systemd\.io|freedesktop\.org|kubectl\.docs\.kubernetes\.io|kustomize\.io|pypa\.io|pytest\.org|readthedocs\.io|postgresql\.org|jenkins\.io|semver\.org|owasp\.org|nist\.gov|slsa\.dev|sigstore\.dev|open-policy-agent\.org|aquasec\.com|trivy\.dev|podman\.io|buildah\.io|etcd\.io|cni\.dev|istio\.io|envoyproxy\.io|linuxfoundation\.org|cisecurity\.org|google\.com|w3\.org|ietf\.org|letsencrypt\.org|github\.io|gitlab\.com|hashicorp\.github\.io|opengroup\.org|jq\.dev|jqlang\.github\.io|curl\.se|openssl\.org|lvm2\.sourceware\.org|sourceware\.org|kernel\.dk|brendangregg\.com|netflix\.github\.io|principlesofchaos\.org|litmuschaos\.io|chaos-mesh\.org|pagerduty\.com|atlassian\.com|dora\.dev|12factor\.net|martinfowler\.com|apache\.org|elastic\.co|fluentbit\.io|fluentd\.org|vector\.dev|jaegertracing\.io|loki\.io|thanos\.io|victoriametrics\.com|containerd\.io|continuousdelivery\.com|keepachangelog\.com|fluxcd\.io|keda\.sh|karpenter\.sh|cilium\.io|openfeature\.dev|selinuxproject\.org|shellcheck\.net|everything\.curl\.dev|jqlang\.org|amazonaws\.com|mozilla\.org|tcpdump\.org|wireshark\.org|wireguard\.com|nftables\.org|cisa\.gov|oauth\.net|openpolicyagent\.org|kyverno\.io|mitre\.org|opengroup\.org|sigstore\.dev|ansible\.com|redis\.io|mysql\.com|mongodb\.com|pgbouncer\.org|pgbackrest\.org|use-the-index-luke\.com|git-scm\.com|go\.dev|golang\.org|conventionalcommits\.org|trunkbaseddevelopment\.com|anthropic\.com|claude\.com|modelcontextprotocol\.io|json-schema\.org|mlflow\.org|kubeflow\.org|evidentlyai\.com|libvirt\.org|qemu\.org|linux-kvm\.org|openvswitch\.org|ceph\.com|openstack\.org|kubevirt\.io|rook\.io|velero\.io|libguestfs\.org|ceph\.io|openbao\.org|proxmox\.com|nvidia\.com|huggingface\.co|vllm\.ai|xfs\.org|backstage\.io|crossplane\.io|falco\.org|gvisor\.dev|kubebuilder\.io|kubestr\.io|kubescape\.io|sysdig\.com|platformengineering\.org|teamtopologies\.com|ebpf\.io|tetragon\.io|llm-d\.ai|sigs\.k8s\.io|dagger\.io|tilt\.dev|skaffold\.dev|renovatebot\.com|goharbor\.io|score\.dev|kratix\.io|finops\.org|opencost\.io)(\/|$)/;
 function checkExtras() {
   // official references on every lesson, module and sheet
   const checkRefs = (what, refs) => {
@@ -997,6 +998,50 @@ function checkCaseFiles() {
   if (!n) err('casefile', 'no case files');
 }
 
+function checkRound61() {
+  const bad = /\bgit(ops|leaks|ea)/i; const glyph = /[\u2190-\u21ff\u2600-\u27bf\u{1F300}-\u{1FAFF}]/u;
+  const pz = JSON.parse(read(path.join(SRC, 'puzzles.json')));
+  if (pz.length < 28) err('puzzles', 'need at least 28 puzzles');
+  pz.forEach((p) => {
+    if (!(p.bug >= 0 && p.bug < p.lines.length)) err('puzzles', p.id + ': bug index out of range');
+    if (p.lines.length < 3 || !p.why || p.why.length < 40 || !p.fix) err('puzzles', p.id + ': incomplete');
+    if (bad.test(JSON.stringify(p)) || glyph.test(JSON.stringify(p))) err('puzzles', p.id + ': banned text');
+  });
+  const ser = JSON.parse(read(path.join(SRC, 'series.json')));
+  ser.forEach((s) => {
+    if (s.days.length !== 30) err('series', s.id + ': needs 30 days');
+    s.days.forEach((d, i) => {
+      const [m, slug] = d.l.split('/'); const dir = path.join(SRC, 'content', m);
+      if (!fs.existsSync(dir) || !fs.readdirSync(dir).some((f) => f.replace(/^\d+-/, '').replace(/\.md$/, '') === slug)) err('series', s.id + ' day ' + (i + 1) + ': unknown lesson ' + d.l);
+      if (!d.t || d.t.length < 20 || bad.test(d.t) || glyph.test(d.t)) err('series', s.id + ' day ' + (i + 1) + ': bad task');
+    });
+  });
+  stats['puzzles'] = pz.length; stats['series days'] = ser.reduce((a, s) => a + s.days.length, 0);
+}
+
+function checkRound63() {
+  const bad = /\bgit(ops|leaks|ea)/i; const glyph = /[\u2190-\u21ff\u2600-\u27bf\u{1F300}-\u{1FAFF}]/u;
+  const rd = (n) => JSON.parse(read(path.join(SRC, 'r63', n + '.json')));
+  const clean = (what, o) => { const j = JSON.stringify(o); if (bad.test(j) || glyph.test(j)) err('round 63', what + ': banned text'); };
+  const lessonOk = (id, what) => { const [m, slug] = id.split('/'); const dir = path.join(SRC, 'content', m); if (!fs.existsSync(dir) || !fs.readdirSync(dir).some((f) => f.replace(/^\d+-/, '').replace(/\.md$/, '') === slug)) err('round 63', what + ': unknown lesson ' + id); };
+  const modOk = (m, what) => { if (!fs.existsSync(path.join(SRC, 'content', m))) err('round 63', what + ': unknown module ' + m); };
+  const fx = rd('fixit'); if (fx.length < 24) err('fixit', 'need at least 24');
+  fx.forEach((p) => { clean(p.id, p); if (!(p.bug >= 0 && p.bug < p.lines.length) || p.lines.length < 3) err('fixit', p.id + ': bad lines or bug'); if (p.opts.length !== 3 || new Set(p.opts).size !== 3 || !(p.ans >= 0 && p.ans < 3)) err('fixit', p.id + ': options must be 3 distinct with a valid answer'); if (p.why.length < 40) err('fixit', p.id + ': explanation too short'); if (p.opts[p.ans] === p.lines[p.bug]) err('fixit', p.id + ': the answer equals the broken line'); });
+  const lg = rd('logs'); if (lg.length < 14) err('logs', 'need at least 14');
+  lg.forEach((p) => { clean(p.id, p); if (!(p.sus >= 0 && p.sus < p.lines.length) || p.lines.length < 3) err('logs', p.id + ': bad lines or index'); if (p.opts.length !== 3 || new Set(p.opts).size !== 3 || !(p.ans >= 0 && p.ans < 3)) err('logs', p.id + ': options'); if (p.why.length < 40 || !p.fix) err('logs', p.id + ': incomplete'); });
+  const cm = rd('cmds'); if (cm.length < 40) err('cmds', 'need at least 40');
+  cm.forEach((c) => { clean(c.id, c); let re; try { re = new RegExp(c.rx); } catch (x) { err('cmds', c.id + ': bad pattern'); return; } if (!re.test(c.ex)) err('cmds', c.id + ': the example answer does not match its own pattern'); if (c.uses.length !== 3) err('cmds', c.id + ': needs 3 uses'); });
+  const rb = rd('runbooks'); if (rb.length < 36) err('runbooks', 'need at least 36'); const ids = new Set();
+  rb.forEach((r) => { clean(r.id, r); if (ids.has(r.id)) err('runbooks', 'duplicate ' + r.id); ids.add(r.id); if (r.checks.length < 3 || r.fix.length < 3 || r.prevent.length < 2 || r.symptom.length < 20) err('runbooks', r.id + ': incomplete'); });
+  const wk = rd('weekly'); if (wk.length < 8) err('weekly', 'need at least 8');
+  wk.forEach((w) => { clean(w.id, w); if (!fs.existsSync(path.join(SRC, 'casefiles', w.case + '.json'))) err('weekly', w.id + ': unknown case ' + w.case); if (w.qs.length !== 3) err('weekly', w.id + ': needs 3 questions'); w.qs.forEach((q) => { if (q.opts.length !== 3 || !(q.a >= 0 && q.a < 3) || q.why.length < 30) err('weekly', w.id + ': bad question'); }); });
+  const vs = rd('versus'); if (vs.length < 6) err('versus', 'need at least 6');
+  vs.forEach((v) => { clean(v.id, v); if (v.rows.length < 5 || v.pickA.length < 2 || v.pickB.length < 2) err('versus', v.id + ': incomplete'); v.lessons.forEach((l) => lessonOk(l, 'versus ' + v.id)); });
+  const tr = rd('ltracks'); if (tr.length < 2) err('tracks', 'need 2 tracks');
+  tr.forEach((t) => { clean(t.id, t); t.stages.forEach((s) => modOk(s.m, 'track ' + t.id)); lessonOk(t.capstone.l, 'track ' + t.id + ' capstone'); });
+  stats['practice items (fix, logs, commands)'] = fx.length + lg.length + cm.length; stats['runbooks'] = rb.length; stats['weekly incidents'] = wk.length; stats['comparisons'] = vs.length;
+}
+
 function checkStories() {
   const bad = /\bgit(ops|leaks|ea)/i; const glyph = /[←-⇿☀-➿\u{1F300}-\u{1FAFF}]/u; const junk = /\bundefined\b|\bNaN\b|\[object Object\]|\bTODO\b|\bFIXME\b|lorem ipsum/;
   let n = 0;
@@ -1115,6 +1160,25 @@ function checkTracks() {
   }
   count('project tracks', n);
   if (n < 4) err('tracks', 'expected at least 4 tracks');
+}
+
+function checkRound64() {
+  const bad = /\bgit(ops|leaks|ea)/i; const glyph = /[\u2190-\u21ff\u2600-\u27bf\u{1F300}-\u{1FAFF}]/u;
+  const rd = (n) => JSON.parse(read(path.join(SRC, 'r63', n + '.json')));
+  const E = (m) => err('round 64', m);
+  const clean = (w, o) => { const j = JSON.stringify(o); if (bad.test(j) || glyph.test(j)) E(w + ': banned text'); };
+  const lessonOk = (id, w) => { const [m, slug] = id.split('/'); const dir = path.join(SRC, 'content', m); if (!fs.existsSync(dir) || !fs.readdirSync(dir).some((f) => f.replace(/^\d+-/, '').replace(/\.md$/, '') === slug)) E(w + ': unknown lesson ' + id); };
+  const an = rd('analogies'); if (an.length < 30) E('need at least 30 analogies'); const seen = new Set();
+  an.forEach((a) => { clean(a.l, a); lessonOk(a.l, 'analogy'); if (seen.has(a.l)) E('duplicate analogy ' + a.l); seen.add(a.l); if (!a.t || !a.a || !a.b) E('analogy incomplete ' + a.l); });
+  const gl = rd('bterms'); if (gl.length < 120) E('need at least 120 glossary terms'); const ts = new Set();
+  gl.forEach((g) => { clean(g.t, g); if (!g.t || !g.d || !g.x) E('glossary incomplete ' + g.t); if (ts.has(g.t.toLowerCase())) E('duplicate term ' + g.t); ts.add(g.t.toLowerCase()); });
+  const rl = rd('rlist'); if (rl.length < 10) E('need at least 10 reading items');
+  rl.forEach((r) => { clean(r.id, r); for (const k of ['id', 'title', 'by', 'kind', 'level', 'why', 'sum']) if (!r[k]) E('reading ' + r.id + ' missing ' + k); if (!(r.year > 1900) || !Array.isArray(r.take) || r.take.length < 3) E('reading ' + r.id + ' incomplete'); if (r.link && !/^https:\/\/(sre\.google|how\.complexsystems\.fail)\//.test(r.link)) E('reading ' + r.id + ': link host not allowed'); });
+  const pj = rd('bprojects'); if (pj.length < 4) E('need at least 4 projects');
+  pj.forEach((p) => { clean(p.id, p); if (!fs.existsSync(path.join(SRC, 'content', p.module))) E(p.id + ': unknown module'); if (p.steps.length < 5) E(p.id + ': needs 5 steps');
+    p.steps.forEach((s, i) => { if (!s.t || !s.do || !s.expect || !Array.isArray(s.cmd)) E(p.id + ' step ' + (i + 1) + ': incomplete'); if (s.rx) { let re; try { re = new RegExp(s.rx, 'im'); } catch (x) { E(p.id + ' step ' + (i + 1) + ': bad pattern'); return; } if (!re.test(s.expect) && !re.test(s.sample || s.expect)) E(p.id + ' step ' + (i + 1) + ': pattern does not match the expected output'); } }); });
+  const tr = rd('ltracks'); if (!tr.some((t) => t.id === 'security-basics')) E('security track missing');
+  stats['glossary terms'] = gl.length; stats['analogies'] = an.length; stats['build-alongs'] = pj.length; stats['reading items'] = rl.length;
 }
 
 function checkPlans() {
@@ -1279,7 +1343,7 @@ const steps = [
   ['glossary, explainers, search, subnet, playgrounds', checkMore],
   ['terminal labs', checkTermLabs],
   ['real Linux labs and challenges', checkLabsAndChallenges],
-  ['case files', checkCaseFiles],
+  ['case files', checkCaseFiles], ['puzzles and series', checkRound61], ['round 63 practice and reference content', checkRound63], ['round 64 learning content', checkRound64],
   ['interactive widgets', checkWidgets], ['lesson stories and senior views', checkStories],
   ['learning plans', checkPlans],
   ['project tracks', checkTracks],

@@ -1,6 +1,6 @@
   await test('path cards: route dots show every skill, tooltip name, tap-to-expand names, dots link to skills', async () => {
     const { ctx, page } = await open();
-    await go(page, '/');
+    await go(page, '/'); await page.evaluate(() => { const d = document.querySelector('.more-paths'); if (d) d.open = true; });
     const rows = page.locator('.rows .row');
     eq(await rows.count(), data.paths.live.length, 'a card for every path');
     for (let i = 0; i < 5; i++) {
@@ -19,7 +19,7 @@
     await d.click(); await page.waitForFunction(() => /#\/module\//.test(location.hash));
     await ctx.close();
     const m = await open({ viewport: { width: 390, height: 844 } });
-    await go(m.page, '/');
+    await go(m.page, '/'); await m.page.evaluate(() => { const d = document.querySelector('.more-paths'); if (d) d.open = true; });
     await m.page.locator('.rows .row').first().locator('.rp-more').tap().catch(async () => { await m.page.locator('.rows .row').first().locator('.rp-more').click(); });
     eq(await m.page.locator('.rows .row').first().locator('.row-mods').isVisible(), true, 'mobile expand');
     eq(await m.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'mobile no sideways scroll');
@@ -223,7 +223,7 @@
     const second = await page.locator('.role').nth(1).getAttribute('data-id');
     await page.locator('.role').nth(1).click(); await page.waitForSelector('.role.on');
     eq(await page.locator('.role.on').getAttribute('data-id'), second, 'role card switches the path');
-    eq(await page.locator('.stats b').count(), 5, 'five stats');
+    eq(await page.locator('.stats b').count(), 4, 'four stats');
     const nums = await page.locator('.stats b').allTextContents(); ok(nums.every((n) => +n > 0), 'stats from data: ' + nums);
     eq(await page.locator('.tl-l.pend').count(), 0, 'terminal shows its finished state with reduced motion');
     ok(await page.locator('#term a[href="#/terminal-lab/lx-ssh-perms"]').count() === 1, 'demo links to a lab');
@@ -235,7 +235,7 @@
     eq(await page.locator('.tl-card li').count(), 5, 'incident timeline');
     ok(await page.locator('a[href="#/architecture/aws-s3-us-east-1-2017"]').count() >= 1, 'post-mortem link');
     eq(await page.locator('.band a[href="#/subnet"]').count(), 1, 'tools band');
-    eq(await page.locator('.today dd').count(), 3, 'progress numbers');
+    eq(await page.locator('.cs-card').count() >= 2, true, 'next-step and streak cards');
     await ctx.close();
   });
 

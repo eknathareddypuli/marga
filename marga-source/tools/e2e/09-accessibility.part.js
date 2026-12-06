@@ -178,7 +178,7 @@
   await test('official references: every lesson, module and sheet shows https links', async () => {
     const { ctx, page } = await open();
     for (const id of Object.keys(data.lessons).filter((_, i) => i % 6 === 0)) {
-      await go(page, '/lesson/' + id);
+      await go(page, '/lesson/' + id); await page.waitForSelector('.refs a', { timeout: 8000 }).catch(() => {});
       const hrefs = await page.locator('.refs a').evaluateAll((a) => a.map((x) => x.href));
       ok(hrefs.length >= 2 && hrefs.every((h) => h.startsWith('https://')), `${id} refs: ${hrefs.length}`);
       ok(await page.locator('.refs a[rel~=noopener]').count() === hrefs.length, `${id} rel noopener`);

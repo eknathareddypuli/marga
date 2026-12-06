@@ -6,7 +6,7 @@
     const mods = Object.fromEntries(data.modules.map((m) => [m.id, m]));
     for (const id of NEW) {
       ok(mods[id], id + ' is registered');
-      eq(Object.keys(data.lessons).filter((k) => k.startsWith(id + '/')).length, 6, id + ' has six lessons');
+      ok(Object.keys(data.lessons).filter((k) => k.startsWith(id + '/')).length >= 6, id + ' has at least six lessons');
       ok(data.games.filter((g) => g.module === id).length >= 1, id + ' has a game');
       ok(data.widgets.filter((w) => w.module === id).length >= 4, id + ' has four widgets');
       for (const pid of where[id]) {

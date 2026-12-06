@@ -18,7 +18,7 @@ const SRC = path.join(ROOT, 'src');
 const DIST = path.join(ROOT, 'dist');
 const DOMAIN = 'marga.eknathalabs.com';
 // GoatCounter site code for the visitor count (https://CODE.goatcounter.com). Empty string disables it.
-const EXTRA = ['i18n.js', 'voice.js', 'counter.js', 'calc.js', 'a11y.js', 'extras.js', 'net.js', 'search.js', 'yaml.js', 'explainers.js', 'lab.js', 'more.js', 'placement.js', 'tracks.js', 'broken.js', 'labs-ui.js', 'termlabs-ui.js', 'features.js', 'badges.js', 'choose.js', 'compare.js', 'skilllab.js', 'casefile.js', 'sdlab.js', 'widgets.js', 'diagrams.js', 'plans.js', 'replay.js', 'portfolio.js', 'guided.js', 'handbook.js', 'share.js', 'vmlinux.js', 'challenge-core.js', 'challenge.js', 'workshop.js', 'interviewlab.js', 'roadmap.js', 'searchpage.js', 'guide.js', 'explain-out.js', 'designs.js', 'crosslinks.js', 'cloudcompare.js', 'learn.js', 'tour.js', 'motion.js', 'studio.js'];
+const EXTRA = ['i18n.js', 'voice.js', 'counter.js', 'calc.js', 'a11y.js', 'extras.js', 'net.js', 'search.js', 'yaml.js', 'explainers.js', 'lab.js', 'more.js', 'placement.js', 'tracks.js', 'broken.js', 'labs-ui.js', 'termlabs-ui.js', 'features.js', 'badges.js', 'choose.js', 'compare.js', 'skilllab.js', 'casefile.js', 'sdlab.js', 'widgets.js', 'diagrams.js', 'plans.js', 'replay.js', 'portfolio.js', 'guided.js', 'handbook.js', 'share.js', 'vmlinux.js', 'challenge-core.js', 'challenge.js', 'workshop.js', 'interviewlab.js', 'roadmap.js', 'searchpage.js', 'guide.js', 'explain-out.js', 'designs.js', 'crosslinks.js', 'cloudcompare.js', 'learn.js', 'tour.js', 'motion.js', 'studio.js', 'guru.js', 'journey.js', 'home.js', 'polish.js', 'r60.js', 'r61.js', 'r62.js', 'r63.js', 'r64.js'];
 // terminal lab engine: loaded only when a terminal lab is opened, but cached for offline use
 const ENGINE = ['term-fs.js', 'term-parse.js', 'term-exec.js', 'term-cmds.js', 'term-text.js', 'term-awk.js', 'term-jq.js', 'term-sys.js', 'term-net.js', 'term-k8s.js', 'term-docker.js', 'term-cloud.js', 'term-iac.js', 'term-helm.js', 'term-infra.js', 'term-hw.js', 'term-labs.js'];
 const COUNTER = process.env.MARGA_COUNTER !== undefined ? process.env.MARGA_COUNTER : 'marga-eknathalabs';
@@ -303,8 +303,12 @@ function loadContent() {
       for (const pm of md.matchAll(/```predict\n([\s\S]*?)```/g)) { const pp = pm[1].split(/^\?\?\?\s*$/m); const qm = pp[0].match(/^Q:\s*([^\n]+)\n?([\s\S]*)$/); const am = (pp[1] || '').split(/^>\s*/m); PREDICTS.push({ lesson: id, q: qm[1], shown: qm[2].trim(), out: am[0].trim(), why: (am[1] || '').trim() }); }
       const { marked, state } = makeMarkdown();
       const html = marked.parse(md);
+      /* honest timer: reading at 200 words a minute, 45 s per code block, 30 s per quiz question */
+      const tWords = html.replace(/<pre[\s\S]*?<\/pre>/g, ' ').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+      const tRead = Math.max(1, Math.ceil(tWords / 200)), tCode = Math.round(((html.match(/<pre/g) || []).length) * 0.75), tQuiz = Math.ceil(quiz.length * 0.5);
+      const tSum = tRead + tCode + tQuiz, tMin = Math.max(5, Math.min(30, tSum));
       lessons[id] = {
-        id, module: mod.id, slug, title: meta.title, minutes: Number(meta.minutes || 10), summary: meta.summary || '', lv: LEVELS[id] || null,
+        id, module: mod.id, slug, title: meta.title, minutes: tMin, tm: tSum === tMin ? [tRead, tCode, tQuiz] : null, summary: meta.summary || '', lv: LEVELS[id] || null,
         html, toc: state.toc, quiz, cards, text: plain(html).slice(0, 4000), claims: claimsOf(plain(html))
       };
       mod.lessons.push(id);
@@ -648,7 +652,7 @@ function main() {
   const opt = { 'atkinson-400.woff2': '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2', 'atkinson-700.woff2': '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2', 'opendyslexic-400.woff2': '@fontsource/opendyslexic/files/opendyslexic-latin-400-normal.woff2', 'opendyslexic-700.woff2': '@fontsource/opendyslexic/files/opendyslexic-latin-700-normal.woff2' };
   for (const [name, rel] of Object.entries(opt)) fs.copyFileSync(path.join(ROOT, 'node_modules', rel), path.join(DIST, 'assets', 'fonts', name));
 
-  const css = fontCss() + read('app/app.css') + '\n' + read('app/theme.css') + '\n' + read('app/round48.css');
+  const css = fontCss() + read('app/app.css') + '\n' + read('app/theme.css') + '\n' + read('app/round48.css') + '\n' + read('app/guru.css');
   const js = read('app/app.js');
   // lesson bodies (html, toc, references, search text) are about half the data: they ship as one small file per skill and load when needed
   const chunks = {}; const slim = {};
@@ -658,7 +662,7 @@ function main() {
   }
   const esc = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const chunkJs = {}; for (const [m, c] of Object.entries(chunks)) chunkJs[m] = '(function(m,c){var L=window.ACADEMY.lessons;for(var id in c){Object.assign(L[id],c[id]);}(window.ACADEMY_LOADED=window.ACADEMY_LOADED||{})[m]=1;})(' + JSON.stringify(m) + ',' + esc(c) + ');';
-  const dataJs = 'window.ACADEMY=' + JSON.stringify({ domain: DOMAIN, counter: COUNTER, ...data, lessons: slim }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';';
+  const dataJs = 'window.ACADEMY=' + JSON.stringify({ domain: DOMAIN, counter: COUNTER, puzzles: JSON.parse(fs.readFileSync(path.join(SRC, 'puzzles.json'), 'utf8')), series: JSON.parse(fs.readFileSync(path.join(SRC, 'series.json'), 'utf8')), ...Object.fromEntries(['weekly', 'fixit', 'logs', 'cmds', 'runbooks', 'versus', 'ltracks', 'analogies', 'bterms', 'rlist', 'bprojects'].map((k) => [k, JSON.parse(fs.readFileSync(path.join(SRC, 'r63', k + '.json'), 'utf8'))])), fresh: (({ reviewed, changes }) => ({ reviewed, changes }))(JSON.parse(fs.readFileSync(path.join(SRC, 'freshness.json'), 'utf8'))), ...data, lessons: slim }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';';
   const i18n = require('./i18n').build(data, SRC);
   const ver = crypto.createHash('sha1').update(read('app/shell.html') + fs.readFileSync(path.join(SRC, 'vm/initrd.gz')).length + css + js + dataJs + Object.values(i18n.out).join('') + Object.values(chunkJs).join('') + EXTRA.concat(ENGINE).map((f) => readApp(f)).join('')).digest('hex').slice(0, 8);
 
@@ -677,12 +681,16 @@ function main() {
 
   const nQz = Object.values(data.lessons).reduce((n, l) => n + l.quiz.length, 0), nCd = Object.values(data.lessons).reduce((n, l) => n + l.cards.length, 0);
   fs.copyFileSync(path.join(SRC, 'app/og.png'), path.join(DIST, 'og.png'));
+  fs.mkdirSync(path.join(DIST, 'shots'), { recursive: true });
+  for (const f of fs.readdirSync(path.join(SRC, 'app/shots'))) fs.copyFileSync(path.join(SRC, 'app/shots', f), path.join(DIST, 'shots', f));
   const shell = read('app/shell.html')
     .replace(/{{N_MODULES}}/g, data.modules.length).replace(/{{N_LESSONS}}/g, Object.keys(data.lessons).length).replace(/{{N_VMLABS}}/g, data.vmlabs.length)
     .replace(/{{N_TERM}}/g, data.termlabs.length).replace(/{{N_QUIZ}}/g, nQz.toLocaleString('en-US')).replace(/{{N_CARDS}}/g, nCd.toLocaleString('en-US')).replace(/{{N_SHEETS}}/g, Object.keys(data.sheets).length).replace(/{{N_LANGS}}/g, 14)
     .replace(/{{VER}}/g, ver).replace(/{{SITE}}/g, SITE).replace(/{{DOMAIN}}/g, DOMAIN);
   write('index.html', shell);
-  write('404.html', read('app/404.html').replace(/{{VER}}/g, ver));
+  const guruSvg = (read('app/guru.js').match(/\/\*SVG\*\/'(.*)'\/\*END\*\//) || [])[1] || '';
+  const guruCss = read('app/guru.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  write('404.html', read('app/404.html').replace(/{{VER}}/g, ver).replace('{{GURU}}', '<div class="guru" data-mood="concerned" aria-hidden="true">' + guruSvg + '</div>').replace('{{GURUCSS}}', guruCss));
 
   // standalone cheat sheet pages
   const sheetTpl = read('app/sheet.html');
@@ -724,7 +732,7 @@ function main() {
   }, null, 2));
   write('icon.svg', read('app/icon.svg'));
 
-  const precache = ['./', 'index.html', 'assets/app.css', 'assets/app.js', 'assets/data.js', ...Object.keys(i18n.out).map((l) => 'assets/i18n/' + l + '.js'), ...Object.keys(chunkJs).map((m) => 'assets/lessons/' + m + '.js'), ...EXTRA.concat(ENGINE).map((f) => 'assets/' + f), 'icon.svg', 'manifest.webmanifest', 'cheatsheets/']
+  const precache = ['./', 'index.html', 'assets/app.css', 'assets/app.js', 'assets/data.js', ...Object.keys(i18n.out).map((l) => 'assets/i18n/' + l + '.js'), ...Object.keys(chunkJs).map((m) => 'assets/lessons/' + m + '.js'), ...EXTRA.concat(ENGINE).map((f) => 'assets/' + f), 'icon.svg', 'manifest.webmanifest', 'cheatsheets/', ...fs.readdirSync(path.join(SRC, 'app/shots')).map((f) => 'shots/' + f)]
     .concat(Object.keys(fonts).map((f) => 'assets/fonts/' + f))
     .concat(list.map((s) => `cheatsheets/${s.id}.html`));
   write('sw.js', read('app/sw.js').replace('{{VER}}', ver).replace('{{FILES}}', JSON.stringify(precache)));

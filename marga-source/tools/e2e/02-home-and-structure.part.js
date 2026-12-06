@@ -9,7 +9,7 @@
     const text = await page.evaluate(() => document.body.innerText);
     ok(!/\bgit(ops|leaks|ea)/i.test(text), 'visible text mentions git');
     ok(/Labs/.test(text) && /planned/i.test(text), 'home should mention planned labs');
-    ok(text.includes('Free. Offline. No sign-up.') && text.includes('Open it once, turn off wifi, and keep learning') && text.includes('No account needed. Start now.'), 'home free/no login lines');
+    ok(text.includes('Free. Offline. No sign-up.') && text.includes('Open it once, turn off wifi, and keep learning') && text.includes('Progress stays in this browser'), 'home free/no login lines');
     ok(!/Free forever/.test(text), 'no Free forever wording');
     eq(await page.locator('.tree .node').count() >= 8, true, 'skill tree nodes rendered');
     eq(await page.getAttribute('html', 'lang'), 'en', 'html lang');

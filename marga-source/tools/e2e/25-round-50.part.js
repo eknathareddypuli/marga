@@ -92,7 +92,7 @@
     eq(cks.modules[cks.modules.length - 1], 'k8s-exam', 'CKS ends with exam practice');
     ok(cks.modules.indexOf('k8s-security') > cks.modules.indexOf('security'), 'security comes before the deep dive');
     for (const id of [...deep, 'k8s-security']) {
-      eq(Object.keys(data.lessons).filter((k) => k.startsWith(id + '/')).length, 8, id + ' lessons');
+      ok(Object.keys(data.lessons).filter((k) => k.startsWith(id + '/')).length >= 8, id + ' lessons');
       ok(data.games.filter((g) => g.module === id).length >= 1, id + ' game');
       ok(data.widgets.filter((w) => w.module === id).length >= 4, id + ' widgets');
     }

@@ -31,7 +31,7 @@
           h1: document.querySelectorAll('#main h1').length,
           overflow: document.documentElement.scrollWidth - window.innerWidth,
           text: document.body.innerText,
-          emptyBtn: [...document.querySelectorAll('button')].filter((b) => !(b.innerText.trim() || b.getAttribute('aria-label'))).length,
+          emptyBtn: [...document.querySelectorAll('button')].filter((b) => !((b.textContent || '').trim() || b.getAttribute('aria-label'))).length,
           imgNoAlt: [...document.querySelectorAll('img')].filter((i) => !i.hasAttribute('alt')).length,
           hash: location.hash
         }));
