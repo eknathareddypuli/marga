@@ -1,0 +1,396 @@
+{
+ "id": "nebius-us-central1-cooling-failure",
+ "checked": "4 December 2026",
+ "summary": "On 19 August 2026 a storm related event disabled cooling at a Nebius data centre and caused outages in us-central1. The incident was fully mitigated by the morning of 20 August.",
+ "overview": {
+  "background": "Nebius runs managed Kubernetes, virtual machines and inference services. Inference capacity outside the region depends on the affected region for deployment and scaling.",
+  "systems": [
+   "Data centre cooling",
+   "Managed Kubernetes clusters",
+   "Virtual machines and disks",
+   "Inference deployment and scaling"
+  ],
+  "impact": "Outages in the us-central1 region. Most services returned that evening (UTC), and the incident was fully mitigated by the morning of 20 August.",
+  "severity": "The source describes a regional service disruption.",
+  "gaps": "Customer counts are not given here."
+ },
+ "archNote": "Components and relationships come from the cited source where it describes them. Layout and labels are ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "A physical failure reaches software",
+   "caption": "Existing inference outside the region kept serving, but deployment and scaling depended on the affected region.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Storm related event at the data centre",
+     "row": 0,
+     "col": 1
+    },
+    {
+     "id": "n1",
+     "label": "Cooling infrastructure is disabled",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n2",
+     "label": "Equipment is shut down",
+     "row": 2,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n3",
+     "label": "Kubernetes clusters, VMs and disks go offline",
+     "row": 3,
+     "col": 1,
+     "state": "hit"
+    },
+    {
+     "id": "n4",
+     "label": "Inference elsewhere cannot deploy or scale",
+     "row": 4,
+     "col": 1,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "fail"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "fail"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "hit"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "hit"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Region loss tolerance (conceptual)",
+   "caption": "Map which functions live in one region and remove single points. This picture shows the idea.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Control plane functions are spread across regions",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n1",
+     "label": "Deployment paths work without one region",
+     "row": 1,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n2",
+     "label": "Recovery order is documented and rehearsed",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n3",
+     "label": "Reserved capacity status is reported clearly",
+     "row": 3,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n4",
+     "label": "Node repair queues are prioritised",
+     "row": 4,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "new"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "new"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "new"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "No single region owns deployment.",
+  "Recovery order is rehearsed.",
+  "Status is clear."
+ ],
+ "afterNote": "The after picture shows the corrective ideas in the source and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Times are as published by the source. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "19 Aug",
+   "phase": "trigger",
+   "e": "A storm related event disables cooling at the facility."
+  },
+  {
+   "t": "19 Aug",
+   "phase": "impact",
+   "e": "Equipment is shut down and services in us-central1 go down."
+  },
+  {
+   "t": "19 Aug",
+   "phase": "investigate",
+   "e": "Teams work through managed Kubernetes clusters and virtual machines with disks, the longest part of recovery."
+  },
+  {
+   "t": "19 Aug evening UTC",
+   "phase": "mitigate",
+   "e": "Most services return."
+  },
+  {
+   "t": "20 Aug 08:38",
+   "phase": "mitigate",
+   "e": "Reserved GPU capacity is confirmed restored."
+  },
+  {
+   "t": "Morning of 20 Aug",
+   "phase": "recover",
+   "e": "The incident is fully mitigated, with node repairs continuing."
+  }
+ ],
+ "rootCause": {
+  "trigger": "A storm related event disabled the cooling infrastructure at the data centre, so equipment had to be shut down.",
+  "underlying": "Managed Kubernetes clusters and virtual machines with disk attachments took longest to recover, and inference outside the region depended on the affected region for deployment and scaling.",
+  "contributing": [
+   "Control plane functions concentrated in one region",
+   "Long recovery order for clusters and disks"
+  ],
+  "propagation": [
+   "Cooling lost.",
+   "Equipment off.",
+   "Clusters and VMs down.",
+   "Scaling elsewhere degraded."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "A simulated guard",
+   "kind": "simulated",
+   "lang": "python",
+   "body": "def can_deploy(region_status):\n    return any(r.healthy for r in region_status)",
+   "note": "Illustrates the safeguard idea. It is not the real code of the company."
+  },
+  {
+   "label": "A simulated check",
+   "kind": "simulated",
+   "lang": "bash",
+   "body": "kubectl get nodes --no-headers | awk '{print $2}' | sort | uniq -c",
+   "note": "A command you could run to look for the same weakness in your own system. It is an illustration."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "List which services depend on the failed region.",
+    "why": "Dependencies show the blast radius."
+   },
+   {
+    "step": "Check which workloads still serve traffic.",
+    "why": "Serving may continue while control fails."
+   },
+   {
+    "step": "Check the recovery order for clusters and disks.",
+    "why": "The slowest item sets the end time."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Restore services in stages.",
+    "why": "Nebius restored in stages."
+   },
+   {
+    "step": "Confirm reserved GPU capacity.",
+    "why": "Customers need to know."
+   },
+   {
+    "step": "Repair individual nodes afterwards.",
+    "why": "Node repairs continued."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Test deployment and scaling in affected services.",
+    "why": "These were degraded."
+   },
+   {
+    "step": "Check cluster and disk health.",
+    "why": "The longest recovery part."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Map control plane functions that live in one region.",
+    "why": "Nebius's lesson as summarised here."
+   },
+   {
+    "step": "Keep deployment and scaling paths available when a site is lost.",
+    "why": "Removes a hidden dependency."
+   },
+   {
+    "step": "Rehearse a full site loss.",
+    "why": "Shortens recovery."
+   }
+  ],
+  "safety": "During a facility incident, bring equipment back in a planned order, since a fast power-on can repeat the cooling problem."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "A region goes dark after a facility problem. Inference in other regions still serves, but new endpoints cannot be created.",
+   "clues": [
+    "Serving continues",
+    "Control actions fail",
+    "One region down"
+   ],
+   "question": "What does this tell you?",
+   "hints": [
+    "Control plane location",
+    "Dependencies",
+    "Recovery order"
+   ],
+   "answer": "Deployment and scaling depend on the failed region. Restore it in stages and plan to remove that dependency."
+  },
+  "rootcause": {
+   "q": "What was disabled at the data centre?",
+   "options": [
+    "Cooling",
+    "Network cables only",
+    "Billing",
+    "DNS names"
+   ],
+   "answer": 0,
+   "why": "The source says cooling infrastructure was disabled."
+  },
+  "remediation": [
+   {
+    "task": "Map dependencies.",
+    "answer": "List each control function and the region that hosts it."
+   },
+   {
+    "task": "Plan a second control path.",
+    "answer": "Run deployment and scaling from more than one region."
+   },
+   {
+    "task": "Rehearse.",
+    "answer": "Practise a staged restore of clusters and disks."
+   }
+  ],
+  "design": {
+   "prompt": "Design inference hosting so that losing one region does not stop deployment and scaling elsewhere.",
+   "constraints": [
+    "Several regions",
+    "Reserved GPUs",
+    "Managed clusters"
+   ],
+   "answer": "Spread the control plane, keep regional independence for deploys, document recovery order and report capacity status clearly."
+  },
+  "checks": [
+   {
+    "q": "What caused the outage?",
+    "options": [
+     "Disabled cooling at a data centre",
+     "A typo",
+     "A software update",
+     "A strike"
+    ],
+    "answer": 0,
+    "why": "The source says cooling was disabled."
+   },
+   {
+    "q": "What took longest to recover?",
+    "options": [
+     "Managed Kubernetes and VMs with disks",
+     "DNS",
+     "Email",
+     "Billing"
+    ],
+    "answer": 0,
+    "why": "As the source describes."
+   },
+   {
+    "q": "What stayed up outside the region?",
+    "options": [
+     "Existing inference traffic",
+     "Nothing",
+     "Everything including scaling",
+     "Only billing"
+    ],
+    "answer": 0,
+    "why": "Serving continued but scaling was degraded."
+   },
+   {
+    "q": "What is the key lesson?",
+    "options": [
+     "Map control plane dependencies by region",
+     "Buy more fans",
+     "Remove monitoring",
+     "Turn off scaling"
+    ],
+    "answer": 0,
+    "why": "Physical failures reach software."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "Spread control planes",
+   "Document recovery order"
+  ],
+  "monitoring": [
+   "Region health"
+  ],
+  "recovery": [
+   "Staged restore"
+  ],
+  "practices": [
+   "Site loss rehearsal"
+  ]
+ },
+ "sources": [
+  {
+   "title": "Nebius: post-mortem of the us-central1 disruption on 19 August",
+   "url": "https://nebius.com/blog/posts/incident-post-mortem-analysis-us-central1-service-disruption-on-august-19",
+   "used": "timeline, cause, impact and recovery as the source states them"
+  }
+ ],
+ "verification": "Facts were taken from Nebius' post-mortem. The code and commands are simulated."
+}

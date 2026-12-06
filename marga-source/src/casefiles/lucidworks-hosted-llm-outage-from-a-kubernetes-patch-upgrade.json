@@ -1,0 +1,396 @@
+{
+ "id": "lucidworks-hosted-llm-outage-from-a-kubernetes-patch-upgrade",
+ "checked": "4 December 2026",
+ "summary": "On 28 May 2026 a routine Kubernetes patch upgrade restarted head and worker nodes together, and hosted language models were unavailable in one region from 16:18 to 17:53 UTC.",
+ "overview": {
+  "background": "Lucidworks hosts language models on a Ray cluster running on Kubernetes. A Ray cluster can normally survive a head restart because workers keep serving.",
+  "systems": [
+   "Kubernetes node pools",
+   "Ray head and worker nodes",
+   "Model serving pods",
+   "Container images"
+  ],
+  "impact": "Hosted language models were unavailable in one region for about an hour and a half, from 16:18 to 17:53 UTC.",
+  "severity": "The source describes a complete outage in that region.",
+  "gaps": "A full root cause analysis was promised after the report."
+ },
+ "archNote": "Components and relationships come from the cited source where it describes them. Layout and labels are ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "A fast upgrade removes every node",
+   "caption": "Pods were evicted before any had finished starting on replacement nodes, so no worker kept serving.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Routine patch upgrade starts on node pools",
+     "row": 0,
+     "col": 1
+    },
+    {
+     "id": "n1",
+     "label": "Nodes cycle too quickly",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n2",
+     "label": "Head and worker nodes restart together",
+     "row": 2,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n3",
+     "label": "Pods are evicted before replacements start",
+     "row": 3,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n4",
+     "label": "Models unavailable in the region",
+     "row": 4,
+     "col": 1,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "fail"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "fail"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "fail"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "hit"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Safer node upgrades (conceptual)",
+   "caption": "Upgrade slowly with budgets and readiness checks. This picture shows the idea.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Upgrade one node pool at a time",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n1",
+     "label": "Disruption budgets limit evictions",
+     "row": 1,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n2",
+     "label": "Readiness gates wait for warm models",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n3",
+     "label": "Image pre-pulls shorten start time",
+     "row": 3,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n4",
+     "label": "Canary region upgrades first",
+     "row": 4,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "new"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "new"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "new"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "One pool at a time.",
+  "Budgets keep workers alive.",
+  "Images are pre-pulled."
+ ],
+ "afterNote": "The after picture shows the corrective ideas in the source and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Times are as published by the source. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "Before 16:18 UTC, 28 May",
+   "phase": "trigger",
+   "e": "A routine Kubernetes patch upgrade begins cycling node pools."
+  },
+  {
+   "t": "Before 16:18",
+   "phase": "impact",
+   "e": "Head and worker nodes restart at the same time."
+  },
+  {
+   "t": "16:18",
+   "phase": "detect",
+   "e": "Hosted language models become unavailable in the region."
+  },
+  {
+   "t": "During the incident",
+   "phase": "investigate",
+   "e": "Pods were evicted before any finished starting on replacement nodes."
+  },
+  {
+   "t": "During the incident",
+   "phase": "mitigate",
+   "e": "New nodes launch and required images are pulled."
+  },
+  {
+   "t": "17:53",
+   "phase": "recover",
+   "e": "Service returns."
+  }
+ ],
+ "rootCause": {
+  "trigger": "A routine Kubernetes patch upgrade cycled node pools so quickly that head and worker nodes restarted at the same time.",
+  "underlying": "Pods were evicted before any had finished starting on replacement nodes, so no worker kept serving while the head was down.",
+  "contributing": [
+   "No effective disruption budget or readiness gate",
+   "Model servers need time for image pull and warm up"
+  ],
+  "propagation": [
+   "Upgrade starts.",
+   "All nodes cycle.",
+   "No pod is ready.",
+   "Region is down."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "A simulated guard",
+   "kind": "simulated",
+   "lang": "python",
+   "body": "# PodDisruptionBudget idea\nmin_available = 1\nif ready_pods(model) <= min_available:\n    wait_before_next_drain()",
+   "note": "Illustrates the safeguard idea. It is not the real code of the company."
+  },
+  {
+   "label": "A simulated check",
+   "kind": "simulated",
+   "lang": "bash",
+   "body": "kubectl get pdb -A",
+   "note": "A command you could run to look for the same weakness in your own system. It is an illustration."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "Check which nodes restarted and when.",
+    "why": "A single timestamp shows a simultaneous restart."
+   },
+   {
+    "step": "Check pod readiness on replacement nodes.",
+    "why": "Pods that are not ready cannot serve."
+   },
+   {
+    "step": "Check the upgrade tool settings.",
+    "why": "The pace sets the blast radius."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Let new nodes launch.",
+    "why": "Capacity must exist first."
+   },
+   {
+    "step": "Wait for images to be pulled.",
+    "why": "Large images take minutes."
+   },
+   {
+    "step": "Confirm models load and pass readiness.",
+    "why": "Traffic returns only when ready."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Send test requests to every model.",
+    "why": "Proves service."
+   },
+   {
+    "step": "Watch error rates over the next hour.",
+    "why": "Catches a relapse."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Upgrade node pools one at a time.",
+    "why": "Limits the blast radius."
+   },
+   {
+    "step": "Use disruption budgets and readiness gates.",
+    "why": "Keep a ready worker at all times."
+   },
+   {
+    "step": "Pre-pull large images.",
+    "why": "Shortens recovery."
+   }
+  ],
+  "safety": "Never upgrade every node pool of a serving cluster in one pass. Keep at least one ready replica throughout."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "All models in a region stop answering during a routine upgrade.",
+   "clues": [
+    "Upgrade running",
+    "Nodes restarting",
+    "Pods not ready"
+   ],
+   "question": "What do you do first?",
+   "hints": [
+    "Pause the upgrade",
+    "Is there capacity?",
+    "Image pulls"
+   ],
+   "answer": "Pause the upgrade, make sure replacement nodes launch, wait for image pulls and warm up, then verify models before sending traffic."
+  },
+  "rootcause": {
+   "q": "Why did the Ray cluster not survive?",
+   "options": [
+    "Pods were evicted before any finished starting on new nodes",
+    "The head never restarted",
+    "There was no upgrade",
+    "The network was cut"
+   ],
+   "answer": 0,
+   "why": "The source says no pod had started before eviction."
+  },
+  "remediation": [
+   {
+    "task": "Add a disruption budget.",
+    "answer": "Require at least one ready replica per model."
+   },
+   {
+    "task": "Slow the upgrade.",
+    "answer": "Drain one pool and wait for readiness before the next."
+   },
+   {
+    "task": "Pre-pull images.",
+    "answer": "Use a DaemonSet or image cache on new nodes."
+   }
+  ],
+  "design": {
+   "prompt": "Design the upgrade of a GPU serving cluster so it never loses all replicas.",
+   "constraints": [
+    "Large images",
+    "Slow warm up",
+    "One region"
+   ],
+   "answer": "Rolling pool upgrades, budgets, readiness gates, image pre-pull and a canary cluster first."
+  },
+  "checks": [
+   {
+    "q": "What triggered the outage?",
+    "options": [
+     "A routine patch upgrade",
+     "A cyber attack",
+     "A power cut",
+     "A DNS typo"
+    ],
+    "answer": 0,
+    "why": "The source names a patch upgrade."
+   },
+   {
+    "q": "How long was the outage about?",
+    "options": [
+     "An hour and a half",
+     "A week",
+     "Five seconds",
+     "A month"
+    ],
+    "answer": 0,
+    "why": "16:18 to 17:53 UTC."
+   },
+   {
+    "q": "What normally lets a Ray cluster survive a head restart?",
+    "options": [
+     "Workers keep serving",
+     "Nothing",
+     "A new head instantly",
+     "Manual steps"
+    ],
+    "answer": 0,
+    "why": "Workers keep serving."
+   },
+   {
+    "q": "What helps most?",
+    "options": [
+     "Upgrading one pool at a time",
+     "Upgrading everything at once",
+     "Removing readiness",
+     "Smaller disks"
+    ],
+    "answer": 0,
+    "why": "It limits the blast radius."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "One pool at a time",
+   "Disruption budgets"
+  ],
+  "monitoring": [
+   "Ready replicas per model"
+  ],
+  "recovery": [
+   "Image pre-pull"
+  ],
+  "practices": [
+   "Canary cluster"
+  ]
+ },
+ "sources": [
+  {
+   "title": "Lucidworks: incident report, 28 May 2026",
+   "url": "https://status.lucidworks.com/incidents/160cww6nznwy",
+   "used": "timeline, cause, impact and recovery as the source states them"
+  }
+ ],
+ "verification": "Facts were taken from Lucidworks' incident report. The code and commands are simulated."
+}

@@ -1,0 +1,400 @@
+{
+ "id": "cloudflare-byoip-prefix-withdrawal",
+ "checked": "4 December 2026",
+ "summary": "On 20 February 2026 a new cleanup task read an empty parameter as meaning everything and began withdrawing customer IP prefixes. About 1,100 of 4,306 prefixes were affected, and full recovery took until about 23:03 UTC.",
+ "overview": {
+  "background": "Cloudflare lets customers bring their own IP prefixes (BYOIP). A new sub-task was added to automate removing prefixes that customers no longer wanted.",
+  "systems": [
+   "Prefix management API",
+   "Cleanup sub-task and task runner",
+   "BYOIP prefixes and service bindings",
+   "Dashboard and global configuration rollout"
+  ],
+  "impact": "About 1,100 of 4,306 BYOIP prefixes, roughly 25 percent, were withdrawn from the internet between 17:56 and 18:46 UTC. Full recovery took until about 23:03 UTC.",
+  "severity": "The source describes a widespread outage for affected customers.",
+  "gaps": "The post-mortem figures are the ones used here. Customer-level financial impact is not given."
+ },
+ "archNote": "Components and relationships come from the cited source where it describes them. Layout and labels are ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "An empty value becomes everything",
+   "caption": "The empty parameter was read as not set, so the API fell through to its default path and returned all prefixes instead of the few marked for deletion.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Cleanup sub-task runs on schedule",
+     "row": 0,
+     "col": 1
+    },
+    {
+     "id": "n1",
+     "label": "Calls internal API with an empty pending delete value",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n2",
+     "label": "Server treats empty as not set and returns every prefix",
+     "row": 2,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n3",
+     "label": "Task deletes prefixes and service bindings",
+     "row": 3,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n4",
+     "label": "About 1,100 prefixes withdrawn from the internet",
+     "row": 4,
+     "col": 1,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "fail"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "fail"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "fail"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "hit"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Fail-safe automation (conceptual)",
+   "caption": "Cloudflare listed schema standardisation, snapshots of applied state, a circuit breaker and more controlled rollouts. This picture shows the idea.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Parameters must carry explicit values",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n1",
+     "label": "API rejects empty filters on destructive calls",
+     "row": 1,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n2",
+     "label": "Dry run prints counts before deleting",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n3",
+     "label": "Circuit breaker stops changes that are too fast or broad",
+     "row": 3,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n4",
+     "label": "Applied state snapshots roll out with health checks",
+     "row": 4,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "new"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "new"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "new"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "An empty input is rejected, not widened.",
+  "A breaker halts mass changes.",
+  "Applied state can be restored from a snapshot."
+ ],
+ "afterNote": "The after picture shows the corrective ideas in the source and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Times are as published by the source. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "17:56 UTC, 20 Feb",
+   "phase": "trigger",
+   "e": "The cleanup task begins withdrawing BYOIP prefixes."
+  },
+  {
+   "t": "Shortly after",
+   "phase": "impact",
+   "e": "Customers' prefixes disappear from the internet as the task continues."
+  },
+  {
+   "t": "18:46",
+   "phase": "investigate",
+   "e": "The withdrawals stop after engineers stop the sub-task and disable its regular run."
+  },
+  {
+   "t": "Following hours",
+   "phase": "mitigate",
+   "e": "Customers re-advertise some prefixes from the dashboard."
+  },
+  {
+   "t": "Following hours",
+   "phase": "mitigate",
+   "e": "Other prefixes need service bindings restored through a global configuration rollout."
+  },
+  {
+   "t": "About 23:03",
+   "phase": "recover",
+   "e": "Full recovery is reached."
+  }
+ ],
+ "rootCause": {
+  "trigger": "A new cleanup sub-task called an internal API with a pending delete parameter that had no value.",
+  "underlying": "The server treated the empty value as not set, fell through to its default path and returned every BYOIP prefix, so the task started deleting all of them and their service bindings.",
+  "contributing": [
+   "Test and mock data did not reproduce production",
+   "Tests did not cover the task runner acting without explicit input",
+   "No limit on how fast or how widely a change could spread"
+  ],
+  "propagation": [
+   "Empty parameter sent.",
+   "API returns all prefixes.",
+   "Task deletes them and their bindings.",
+   "Customers lose routes until restored."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "A simulated guard",
+   "kind": "simulated",
+   "lang": "python",
+   "body": "def prefixes_to_delete(pending_delete):\n    if pending_delete is None or pending_delete == '':\n        raise ValueError('pending_delete must be explicit')\n    return lookup(pending_delete)",
+   "note": "Illustrates the safeguard idea. It is not the real code of the company."
+  },
+  {
+   "label": "A simulated check",
+   "kind": "simulated",
+   "lang": "bash",
+   "body": "grep -rn 'delete' jobs/ | grep -v 'dry-run'",
+   "note": "A command you could run to look for the same weakness in your own system. It is an illustration."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "Compare the number of prefixes withdrawn with the number marked for deletion.",
+    "why": "A large gap shows the filter did not apply."
+   },
+   {
+    "step": "Find which task issued the deletions.",
+    "why": "Stopping the source stops the damage."
+   },
+   {
+    "step": "Check which prefixes lost service bindings.",
+    "why": "Bindings need a different restore path."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Stop the sub-task and disable its regular run.",
+    "why": "Cloudflare did this first."
+   },
+   {
+    "step": "Let customers re-advertise from the dashboard.",
+    "why": "This restored some prefixes quickly."
+   },
+   {
+    "step": "Restore service bindings through a global configuration rollout.",
+    "why": "Needed for the rest."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Confirm prefixes are advertised and traffic flows.",
+    "why": "Recovery is proven by traffic."
+   },
+   {
+    "step": "Compare restored bindings with the last known state.",
+    "why": "A snapshot gives the reference."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Standardise API schemas so empty means invalid.",
+    "why": "Cloudflare's stated action."
+   },
+   {
+    "step": "Add a circuit breaker for fast or broad changes.",
+    "why": "Cloudflare's stated action."
+   },
+   {
+    "step": "Deploy snapshots of applied state with health mediated rollouts.",
+    "why": "Cloudflare's stated action."
+   }
+  ],
+  "safety": "Before any destructive job runs for real, run it as a dry run and compare the count it prints with the count you expect."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "Customers report that their IP ranges are no longer reachable. A cleanup job ran minutes earlier.",
+   "clues": [
+    "A new automated task",
+    "An API parameter with no value",
+    "Many prefixes at once"
+   ],
+   "question": "What do you do first?",
+   "hints": [
+    "Stop the source",
+    "How many changed?",
+    "How do customers get routes back?"
+   ],
+   "answer": "Stop the task and disable its schedule, then count what changed, restore prefixes and bindings in stages and review the API behaviour for empty inputs."
+  },
+  "rootcause": {
+   "q": "What did the API do with the empty parameter?",
+   "options": [
+    "Treated it as not set and returned every prefix",
+    "Rejected it",
+    "Deleted nothing",
+    "Asked for approval"
+   ],
+   "answer": 0,
+   "why": "The post-mortem says the server fell through to its default path."
+  },
+  "remediation": [
+   {
+    "task": "Write a rule for empty inputs.",
+    "answer": "Reject empty filters on destructive calls and require an explicit value."
+   },
+   {
+    "task": "Design a circuit breaker.",
+    "answer": "Stop when the share of objects changed in a window passes a limit."
+   },
+   {
+    "task": "Plan a test.",
+    "answer": "Run the task runner with no input against production-like data."
+   }
+  ],
+  "design": {
+   "prompt": "Design an automated cleanup of customer resources that cannot remove everything at once.",
+   "constraints": [
+    "Many customers",
+    "Scheduled runs",
+    "Shared API"
+   ],
+   "answer": "Require explicit targets, validate schemas, dry run with counts, a breaker on rate and breadth, and snapshots for restore."
+  },
+  "checks": [
+   {
+    "q": "How many BYOIP prefixes were withdrawn, roughly?",
+    "options": [
+     "About 1,100",
+     "About 10",
+     "About 40,000",
+     "None"
+    ],
+    "answer": 0,
+    "why": "The post-mortem says about 1,100 of 4,306."
+   },
+   {
+    "q": "What did the API do with an empty value?",
+    "options": [
+     "Treated it as not set",
+     "Rejected it",
+     "Logged and stopped",
+     "Used the last value"
+    ],
+    "answer": 0,
+    "why": "Hence all prefixes were returned."
+   },
+   {
+    "q": "How were some prefixes restored?",
+    "options": [
+     "Customers re-advertised from the dashboard",
+     "A new data centre",
+     "Nothing was needed",
+     "A phone call to each"
+    ],
+    "answer": 0,
+    "why": "The source says some could be re-advertised."
+   },
+   {
+    "q": "What control is listed as an action?",
+    "options": [
+     "A circuit breaker",
+     "Longer meetings",
+     "Removing tests",
+     "Bigger prefixes"
+    ],
+    "answer": 0,
+    "why": "Cloudflare lists a circuit breaker."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "Explicit inputs",
+   "Circuit breakers",
+   "Dry runs"
+  ],
+  "monitoring": [
+   "Count of objects changed per run"
+  ],
+  "recovery": [
+   "Dashboard re-advertise",
+   "Config rollout of bindings"
+  ],
+  "practices": [
+   "Test the runner without input",
+   "Snapshots of applied state"
+  ]
+ },
+ "sources": [
+  {
+   "title": "Cloudflare: outage on February 20, 2026",
+   "url": "https://blog.cloudflare.com/cloudflare-outage-february-20-2026/",
+   "used": "timeline, cause, impact and recovery as the source states them"
+  }
+ ],
+ "verification": "Facts were taken from Cloudflare's post-mortem. The code and commands are simulated."
+}

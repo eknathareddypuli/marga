@@ -1,0 +1,396 @@
+{
+ "id": "openai-gpt-5-2-fleet-capacity-shortfall",
+ "checked": "4 December 2026",
+ "summary": "On 10 February 2026 one fleet serving a GPT-5.2 model had less capacity than expected, and paid ChatGPT plans saw elevated errors from 8:03 to 9:48 AM PST.",
+ "overview": {
+  "background": "Model serving capacity is split into fleets of engines. Engines can be moved between fleets as demand changes.",
+  "systems": [
+   "Model serving fleets",
+   "Serving engines",
+   "Capacity allocation",
+   "Paid ChatGPT plans"
+  ],
+  "impact": "Paid ChatGPT plans saw elevated error rates between 8:03 and 9:48 AM PST.",
+  "severity": "The source describes elevated error rates for paid plans.",
+  "gaps": "Request volumes and the share of failed requests are not stated here."
+ },
+ "archNote": "Components and relationships come from the cited source where it describes them. Layout and labels are ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "A fleet loses headroom",
+   "caption": "The fleet had less capacity than planned, and part of the capacity moved to it could not serve the model.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Engines moved between fleets earlier",
+     "row": 0,
+     "col": 1
+    },
+    {
+     "id": "n1",
+     "label": "Capacity does not fully recover",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n2",
+     "label": "Some moved capacity is incompatible with the model",
+     "row": 2,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n3",
+     "label": "Fleet runs with less headroom than planned",
+     "row": 3,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n4",
+     "label": "Paid plan requests return errors",
+     "row": 4,
+     "col": 1,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "fail"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "fail"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "fail"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "hit"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Checked capacity moves (conceptual)",
+   "caption": "Treat moving capacity as a change with checks. This picture shows the idea.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Moves between fleets are changes with checks",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n1",
+     "label": "Compatibility is verified before moving engines",
+     "row": 1,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n2",
+     "label": "Headroom is checked before peak",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n3",
+     "label": "Alerts fire on low headroom",
+     "row": 3,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n4",
+     "label": "Spare engines can be added quickly",
+     "row": 4,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "new"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "new"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "new"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "Compatibility is checked.",
+  "Headroom is tracked.",
+  "Spare capacity exists."
+ ],
+ "afterNote": "The after picture shows the corrective ideas in the source and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Times are as published by the source. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "Earlier",
+   "phase": "trigger",
+   "e": "An engine reallocation leaves capacity not fully recovered."
+  },
+  {
+   "t": "Before 8:03 AM PST, 10 Feb",
+   "phase": "impact",
+   "e": "The fleet runs with less headroom than planned."
+  },
+  {
+   "t": "8:03 AM PST",
+   "phase": "detect",
+   "e": "Elevated error rates begin for paid plans."
+  },
+  {
+   "t": "During the incident",
+   "phase": "investigate",
+   "e": "Engineers find that some moved capacity is incompatible with the model."
+  },
+  {
+   "t": "During the incident",
+   "phase": "mitigate",
+   "e": "Compatible capacity is reallocated and more engines are provisioned."
+  },
+  {
+   "t": "9:48 AM PST",
+   "phase": "recover",
+   "e": "Error rates return to normal."
+  }
+ ],
+ "rootCause": {
+  "trigger": "Capacity had not fully recovered after an earlier engine reallocation.",
+  "underlying": "The fleet ran with less headroom than planned, and some capacity moved to it was incompatible with the model it had to serve.",
+  "contributing": [
+   "Capacity moves were not validated for compatibility",
+   "Headroom was not restored before peak"
+  ],
+  "propagation": [
+   "Capacity moved.",
+   "Part of it cannot serve the model.",
+   "Headroom shrinks.",
+   "Requests fail at peak."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "A simulated guard",
+   "kind": "simulated",
+   "lang": "python",
+   "body": "def can_move(engine, target_model):\n    return engine.supports(target_model) and headroom(target_model) > 0.2",
+   "note": "Illustrates the safeguard idea. It is not the real code of the company."
+  },
+  {
+   "label": "A simulated check",
+   "kind": "simulated",
+   "lang": "bash",
+   "body": "kubectl get nodes -l accelerator=gpu --no-headers | wc -l",
+   "note": "A command you could run to look for the same weakness in your own system. It is an illustration."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "Compare serving capacity with the plan for this fleet.",
+    "why": "The shortfall is the cause."
+   },
+   {
+    "step": "Check which engines can serve the model.",
+    "why": "Incompatible engines add nothing."
+   },
+   {
+    "step": "Check recent reallocations.",
+    "why": "The cause is often a recent change."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Reallocate compatible capacity to the fleet.",
+    "why": "OpenAI did this."
+   },
+   {
+    "step": "Provision additional serving engines.",
+    "why": "Adds headroom."
+   },
+   {
+    "step": "Remove the incompatible capacity once identified.",
+    "why": "Stops it counting toward capacity."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Watch error rates return to baseline.",
+    "why": "Recovery shows in errors."
+   },
+   {
+    "step": "Confirm headroom at the next peak.",
+    "why": "Peaks are the real test."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Verify compatibility before moving engines.",
+    "why": "Avoids unusable capacity."
+   },
+   {
+    "step": "Restore headroom before the next peak.",
+    "why": "Avoids thin margins."
+   },
+   {
+    "step": "Alert on low headroom.",
+    "why": "Gives earlier warning."
+   }
+  ],
+  "safety": "Do not move serving capacity during a peak without confirming that the receiving fleet can use it."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "Error rates rise for one model fleet during the morning peak. Capacity was moved yesterday.",
+   "clues": [
+    "One fleet",
+    "A recent move",
+    "Normal traffic"
+   ],
+   "question": "What do you check first?",
+   "hints": [
+    "Capacity versus plan",
+    "Compatibility",
+    "Recent moves"
+   ],
+   "answer": "Compare real capacity with the plan, test whether moved engines serve the model, then reallocate or add compatible capacity."
+  },
+  "rootcause": {
+   "q": "What was wrong with part of the moved capacity?",
+   "options": [
+    "It was incompatible with the model",
+    "It was too fast",
+    "It was free",
+    "It was encrypted"
+   ],
+   "answer": 0,
+   "why": "The source says some moved capacity was incompatible."
+  },
+  "remediation": [
+   {
+    "task": "Add a compatibility gate.",
+    "answer": "Block a move unless the engine supports the target model."
+   },
+   {
+    "task": "Track headroom.",
+    "answer": "Alert when spare capacity falls below a threshold."
+   },
+   {
+    "task": "Plan spare engines.",
+    "answer": "Keep a small pool ready to provision."
+   }
+  ],
+  "design": {
+   "prompt": "Design capacity moves between model fleets that cannot hurt a live fleet.",
+   "constraints": [
+    "Several models",
+    "Peak hours",
+    "Limited hardware"
+   ],
+   "answer": "Validate compatibility, check headroom before and after, move outside peaks, and keep a spare pool."
+  },
+  "checks": [
+   {
+    "q": "What did the fleet lack?",
+    "options": [
+     "Capacity",
+     "Passwords",
+     "Storage names",
+     "Colour"
+    ],
+    "answer": 0,
+    "why": "It had less capacity than expected."
+   },
+   {
+    "q": "Who saw errors?",
+    "options": [
+     "Paid ChatGPT plans",
+     "No one",
+     "Only staff",
+     "Only free users"
+    ],
+    "answer": 0,
+    "why": "The source names paid plans."
+   },
+   {
+    "q": "What was wrong with some moved capacity?",
+    "options": [
+     "It was incompatible with the model",
+     "It was too old",
+     "It was too large",
+     "It was unplugged"
+    ],
+    "answer": 0,
+    "why": "Hence it did not add capacity."
+   },
+   {
+    "q": "What is a good habit?",
+    "options": [
+     "Check compatibility before a move",
+     "Move during peak",
+     "Skip headroom checks",
+     "Ignore alerts"
+    ],
+    "answer": 0,
+    "why": "A move is a change with checks."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "Compatibility gate",
+   "Headroom before peak"
+  ],
+  "monitoring": [
+   "Headroom per fleet"
+  ],
+  "recovery": [
+   "Spare engines"
+  ],
+  "practices": [
+   "Treat moves as changes"
+  ]
+ },
+ "sources": [
+  {
+   "title": "OpenAI: incident write-up, 10 February 2026",
+   "url": "https://status.openai.com/incidents/01KH472QRYMZASAAXB8CE74QBY/write-up",
+   "used": "timeline, cause, impact and recovery as the source states them"
+  }
+ ],
+ "verification": "Facts were taken from OpenAI's write-up. The code and commands are simulated."
+}

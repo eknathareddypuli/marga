@@ -1,0 +1,399 @@
+{
+ "id": "github-repair-job-removes-pull-requests-from-search",
+ "checked": "4 December 2026",
+ "summary": "From 28 April to 1 May 2026 a repair job run by hand without its safety flags removed pull requests from search results. The underlying data was intact.",
+ "overview": {
+  "background": "GitHub keeps pull request search documents in Elasticsearch. A repair framework reconciles the index with the source of truth.",
+  "systems": [
+   "Search document repair framework",
+   "Elasticsearch index",
+   "Pull request pages",
+   "Monitoring"
+  ],
+  "impact": "Pull requests were missing from search results on global and repository pull request pages, so users saw incomplete lists. The underlying data was intact.",
+  "severity": "The incident ran from 28 April to 1 May 2026.",
+  "gaps": "The number of affected pull requests is not given here."
+ },
+ "archNote": "Components and relationships come from the cited source where it describes them. Layout and labels are ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "A scoped repair runs too widely",
+   "caption": "The job was meant for one repository. Without its flags, the framework let it reconcile much more.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Engineer runs a repair job for one repository",
+     "row": 0,
+     "col": 1
+    },
+    {
+     "id": "n1",
+     "label": "Required safety flags are not set",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n2",
+     "label": "Framework runs the reconciliation more widely",
+     "row": 2,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "n3",
+     "label": "Documents missing from the search index",
+     "row": 3,
+     "col": 1,
+     "state": "hit"
+    },
+    {
+     "id": "n4",
+     "label": "Pull request lists look incomplete",
+     "row": 4,
+     "col": 1,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "fail"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "fail"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "hit"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "hit"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Safer maintenance jobs (conceptual)",
+   "caption": "Make destructive maintenance refuse to run unsafely and monitor completeness. This picture shows the idea.",
+   "nodes": [
+    {
+     "id": "n0",
+     "label": "Job refuses to run without safety flags",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n1",
+     "label": "Scope is checked against a named target",
+     "row": 1,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n2",
+     "label": "Completeness checks compare index and source",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n3",
+     "label": "Alert fires on drops in indexed counts",
+     "row": 3,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "n4",
+     "label": "Snapshot restore path is rehearsed",
+     "row": 4,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "n0",
+     "t": "n1",
+     "state": "new"
+    },
+    {
+     "f": "n1",
+     "t": "n2",
+     "state": "new"
+    },
+    {
+     "f": "n2",
+     "t": "n3",
+     "state": "new"
+    },
+    {
+     "f": "n3",
+     "t": "n4",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "The job fails closed.",
+  "Completeness is monitored.",
+  "Restores are practised."
+ ],
+ "afterNote": "The after picture shows the corrective ideas in the source and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Times are as published by the source. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "28 Apr",
+   "phase": "trigger",
+   "e": "The repair job is run by hand without the required safety flags."
+  },
+  {
+   "t": "28 Apr",
+   "phase": "impact",
+   "e": "Pull requests begin to disappear from search results."
+  },
+  {
+   "t": "About ten minutes after reports",
+   "phase": "detect",
+   "e": "Engineers find the problem after customer reports, because monitoring saw no failure."
+  },
+  {
+   "t": "Following days",
+   "phase": "mitigate",
+   "e": "Visibility is restored for the most affected users first."
+  },
+  {
+   "t": "Following days",
+   "phase": "mitigate",
+   "e": "A snapshot restore and reindex repopulate documents in Elasticsearch."
+  },
+  {
+   "t": "1 May",
+   "phase": "recover",
+   "e": "The incident ends after records are repaired."
+  }
+ ],
+ "rootCause": {
+  "trigger": "A repair job meant for a single repository was run by hand without the required safety flags.",
+  "underlying": "The search document repair framework allowed that scoped reconciliation to run more widely.",
+  "contributing": [
+   "Only index completeness was affected, so the service kept answering",
+   "Existing monitoring did not measure completeness",
+   "The problem was found only after customer reports"
+  ],
+  "propagation": [
+   "Job runs unscoped.",
+   "Documents leave the index.",
+   "Search pages look empty.",
+   "Recovery needs a restore and reindex."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "A simulated guard",
+   "kind": "simulated",
+   "lang": "python",
+   "body": "def run_repair(repo, flags):\n    if not flags.get('scoped') or not repo:\n        raise SystemExit('repair needs --scoped and a repository')\n    reconcile(repo)",
+   "note": "Illustrates the safeguard idea. It is not the real code of the company."
+  },
+  {
+   "label": "A simulated check",
+   "kind": "simulated",
+   "lang": "bash",
+   "body": "curl -s localhost:9200/_cat/count/pull_requests",
+   "note": "A command you could run to look for the same weakness in your own system. It is an illustration."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "Compare the index document count with the source of truth.",
+    "why": "A gap shows missing documents."
+   },
+   {
+    "step": "Find which job ran and with what flags.",
+    "why": "The flags decide the scope."
+   },
+   {
+    "step": "Check whether the data itself is intact.",
+    "why": "It was, which limits the repair to the index."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Restore visibility for the most affected users first.",
+    "why": "GitHub did this first."
+   },
+   {
+    "step": "Restore a snapshot and reindex to repopulate documents.",
+    "why": "This rebuilds the index."
+   },
+   {
+    "step": "Show a degradation notice while recovery runs.",
+    "why": "Users know the lists may be incomplete."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Compare counts again after the reindex.",
+    "why": "Counts prove completeness."
+   },
+   {
+    "step": "Spot check pages from several repositories.",
+    "why": "A sample finds gaps counts miss."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Make destructive jobs refuse to run without safety flags.",
+    "why": "Fails closed."
+   },
+   {
+    "step": "Monitor that data is complete, not only that the service answers.",
+    "why": "The failure was invisible to health checks."
+   },
+   {
+    "step": "Rehearse snapshot restore.",
+    "why": "Shortens recovery."
+   }
+  ],
+  "safety": "Run maintenance jobs with the narrowest scope and print what will change before it changes."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "Users say pull request lists look short, yet every health check is green.",
+   "clues": [
+    "No errors",
+    "Counts differ from the database",
+    "A manual job ran recently"
+   ],
+   "question": "What do you check first?",
+   "hints": [
+    "Completeness",
+    "Recent manual jobs",
+    "The index"
+   ],
+   "answer": "Compare the index count with the source, find the manual job and its flags, stop further runs, then restore and reindex."
+  },
+  "rootcause": {
+   "q": "Why did monitoring not alert?",
+   "options": [
+    "Only completeness was affected and the service kept answering",
+    "The servers were off",
+    "The network failed",
+    "Nobody was on call"
+   ],
+   "answer": 0,
+   "why": "The source says existing monitoring did not catch it."
+  },
+  "remediation": [
+   {
+    "task": "Add a completeness alert.",
+    "answer": "Alert when indexed counts fall against the source."
+   },
+   {
+    "task": "Harden the job.",
+    "answer": "Refuse to run without flags and a named target."
+   },
+   {
+    "task": "Plan a drill.",
+    "answer": "Restore and reindex a copy of the index on a schedule."
+   }
+  ],
+  "design": {
+   "prompt": "Design maintenance tooling that cannot silently widen its scope.",
+   "constraints": [
+    "Manual runs",
+    "Large index",
+    "Several teams"
+   ],
+   "answer": "Require flags and a named target, preview the change, limit blast radius, and monitor completeness."
+  },
+  "checks": [
+   {
+    "q": "What went missing from search?",
+    "options": [
+     "Pull requests",
+     "Users",
+     "Repositories",
+     "Passwords"
+    ],
+    "answer": 0,
+    "why": "Pull requests were missing from lists."
+   },
+   {
+    "q": "Was the underlying data lost?",
+    "options": [
+     "No, it was intact",
+     "Yes, all of it",
+     "Half of it",
+     "Unknown"
+    ],
+    "answer": 0,
+    "why": "The source says the data was intact."
+   },
+   {
+    "q": "What would catch this kind of failure?",
+    "options": [
+     "A completeness check",
+     "A bigger server",
+     "More meetings",
+     "Slower deploys"
+    ],
+    "answer": 0,
+    "why": "The service answered, so only a completeness check sees it."
+   },
+   {
+    "q": "What repopulated documents?",
+    "options": [
+     "A snapshot restore and reindex",
+     "A reboot",
+     "A new logo",
+     "A DNS change"
+    ],
+    "answer": 0,
+    "why": "GitHub restored from a snapshot and reindexed."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "Fail closed jobs",
+   "Named targets"
+  ],
+  "monitoring": [
+   "Index versus source counts"
+  ],
+  "recovery": [
+   "Snapshot restore",
+   "Reindex"
+  ],
+  "practices": [
+   "Rehearse restores",
+   "Preview changes"
+  ]
+ },
+ "sources": [
+  {
+   "title": "GitHub status: incident report",
+   "url": "https://www.githubstatus.com/incidents/x69zbgdyfzg0",
+   "used": "timeline, cause, impact and recovery as the source states them"
+  }
+ ],
+ "verification": "Facts were taken from GitHub's incident report. The code and commands are simulated."
+}
