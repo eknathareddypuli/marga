@@ -443,3 +443,72 @@ A language picker sits in the top bar. The interface, module titles and summarie
 - **Source clean-up.** The uploaded source tree contained stray copies (`src/content/architecture`, `src/content/labs`, `src/content/walkthroughs`, `src/content/test`, `test`) and six older numbered duplicates of Linux lessons (without diagram blocks); they were removed. The aiops-practice cheat sheet gained three warnings.
 - Tests: `tools/e2e/28-round-54.part.js` (landing and SEO, nine labs, agent module); the lab counts in tools 11, 12, 17 and `validate.js` now expect 158.
 - Caveats: the new lesson text and the translations are machine written and unreviewed; reference links were written from known documentation structure and not checked live; the structured data and preview card were checked in the page source, not by the search engines' own validators.
+
+## Round 55 addendum: the guide
+- `src/app/guru.js` (+ `guru.css`): an original sage with a lantern staff, about 2.3 KB of inline SVG, five moods (idle, thinking, pointing, celebrating, concerned) switched by `data-mood` and CSS transforms. Decorative (`aria-hidden`); the text beside it carries the meaning.
+- Placements: quiz feedback and result, Real Linux lab hints and checks, simple-lab hint box, first-visit tour card, home hero (one calm loop), empty states, 7/30/100-day streak card (once each, key `ea.guru`), and the 404 page (inlined at build).
+- Setting: Accessibility, "Show the guide" (`data-a-guide`). Reduced motion shows a still pose. Motion only after an action or milestone.
+
+## Round 56 addendum: guided practice with the guide
+- `src/app/journey.js`: on every lesson diagram with a numbered flow, a practice bar (Watch a packet, Predict the path, Break it / Fix it, Reset). Predict: select the next component; a wrong pick is explained, two wrong picks show the answer. Break it: fail one component, the damage spreads downstream along the edges, the text gives the blast radius, Fix it recovers in the same order.
+- Every animated explainer gets "Put it in order": shuffled steps, drag (pointer), arrow keys on the grip, or Move up / Move down; Check explains the first wrong position using the step's note; five lanterns light when solved. Solved explainers are remembered in `ea.order`.
+- Motion only after a click. Reduced motion: Watch becomes "Next hop", nothing slides. All feedback is also text in a live region.
+
+## Round 57 addendum: main page
+- First screen: headline, one start button and "Find my path", the offline chip, then compact role pills (all roles still present). New visitors no longer see zero stats or the callsign prompt in the hero; returning learners get their streak and a shorter hero.
+- Hero scene: the guide beside a short "New here?" card under the demo terminal; it links to a real Linux lab.
+- Three feature tiles after the stats strip (incidents, break/predict/fix, paths and daily practice).
+- Shorter page: skills list shows 12 with the rest folded, the role-path rows and planned list are folded; "free, offline, no sign-up" appears once in the hero.
+- Phones: the header never overlaps (theme and callsign move out of the bar; the theme stays in the Aa panel); the wordmark hides under 380px.
+
+## Round 58 addendum: scene, host, lantern path, Today, timers
+- `src/app/home.js`: Today card (lesson, review, daily question; minutes add up), the guide as a live host (one line from time of day and progress; "Mute tips" saved in `ea.host`), the lantern path (one lantern per skill on your role path, the guide at the next skill), the hero scene status (incident open -> fixed, with the guide reacting), an offline note and the "Skill complete" scene on module pages.
+- Role question on the home page: four tiles plus "More roles"; all roles remain in the page.
+- Honest timers: lesson minutes are computed at build (200 words a minute, 45 seconds per code block, 30 seconds per quiz question), shown as "About N min (reading, commands, quiz)".
+- Real screenshots: `node tools/build.js && node tools/mkshots.js` boots the real Linux lab and regenerates `src/app/shots/*.webp`. Re-run it after UI changes, then rebuild.
+- Empty states show a larger guide scene; module and lesson completion have a celebrating scene.
+
+## Round 59
+- Outdated content fixed: ingress-nginx retirement notes, Kubernetes examples 1.33 to 1.36, node:22, Helm 4, actions v5, dynamic copyright.
+- Freshness: `src/freshness.json` (reviewed date, change list, watch rules), `tools/freshness.js` (run by validate), `#/changes`, footer and lesson stamp.
+- Main page: 3-question path picker, Library tabs, author line, dark hero, phone Continue bar, route fade, "Go to" search entries (`src/app/polish.js`).
+
+## Round 60
+- New skills: `cilium-ebpf`, `ai-serving-k8s`, `delivery-tooling`, plus two FinOps lessons on GPU and unit costs; six 2026 incident cases (`src/cases/06-incidents-2026.md`); a keeping-up lesson in `k8s-lifecycle`.
+- Exam lessons re-checked: CKS weights corrected, CKA change notes, Helm examples no longer use the discontinued free Bitnami charts (freshness watch rule added).
+- Static pages from `tools/seo.js`: `/errors/` (data in `src/errors.json`, FAQPage JSON-LD) and `/compare/`.
+- `src/app/r60.js`: Install button, offline status, progress transfer by code (`MARGA1.` plus base64url of deflate-raw JSON; applying merges). No QR code.
+- Packs regenerated with `tools/mkpacks.py`. e2e: `tools/e2e/30-round-60.part.js`.
+
+## Round 61
+- `src/app/r61.js`: skill map (`#/map`), daily bug-spotting puzzle (`#/puzzle`, data in `src/puzzles.json`), 30 day series (`#/series`, data in `src/series.json`), celebrations (lesson pass, stage pass, puzzle, series, streak milestones; off under reduced motion).
+- Hero: trust row and "Watch a real run" (opens the guided lesson). Path rows and path pages show skills, hours and level range.
+- Nav: the Elsewhere menu is now Explore, grouped into Learn, Challenge, Resources and Elsewhere.
+- Progress keys `pz` and `sr` are saved with progress and merge on import and transfer code.
+- Validate checks puzzles and series. e2e: `tools/e2e/31-round-61.part.js`.
+
+## Round 62: shorter main page
+- Home is about 35 percent shorter (desktop 9,689 to 6,473 px, phone 18,132 to 11,058 px): next-step panel overlaps the hero edge, goals sit under it, the skills/paths/goals block is one collapsed `details.doors-more`, the skill tree is clamped with a Show button.
+- `src/app/r62.js`: scroll progress rail, count-up proof numbers (once, skipped under reduced motion), looping three-step lab demo with Pause (static finished run under reduced motion), mobile snap rows (CSS), card hover lift, map edges that draw in.
+- e2e: `32-round-62.part.js`; `17-two-ways` opens the collapsed block first.
+- Round 62 redesign pass: teal hero (no role tiles, no duplicate stats), overlapping next-step card, 4-number proof strip, role picker section, "Break it. Fix it. Check it." section with three stacked animated panels, skill tree band, closing "Ten minutes today" band, then "More to explore". Screenshots removed from home.
+
+## Round 63: practice and reference features
+- `src/app/r63.js` plus data in `src/r63/*.json` (weekly, fixit, logs, cmds, runbooks, versus, ltracks). Routes: `#/weekly`, `#/fixit[/id]`, `#/logs[/id]`, `#/cmd[/id]`, `#/speed?m=&beat=`, `#/runbooks[/id]`, `#/versus[/id]`, `#/learning-tracks[/id]`, `#/puzzle/<id>`.
+- Share a challenge: results carry a Share button (Web Share or copied link) that opens the same item.
+- Lessons show a "Try it with a tool" step (internal playgrounds and sibling EknathaLabs tools) per skill, mapping in `MAP` in r63.js.
+- Static pages for search: `/runbooks/`, `/versus/`, `/learning-tracks/`. Validator: `checkRound63`.
+- To add a weekly incident, append to `src/r63/weekly.json` with an existing case file id; the page cycles by ISO week.
+- Progress keys added to export, import and transfer code: fx, lg, cm, wi, sp.
+
+## Round 64: coming back and building
+
+- Resume to the exact step: the lesson heading you reached is saved (`pos`); reopening shows "You stopped at ..." with a jump link, and the home Continue button shows the same line.
+- Welcome back warm-up (`#/warmup`): after 3 or more days away the home page offers 3 recall cards and 1 question from the last lesson.
+- 2-minute version: every lesson gets a panel built from its own summary and flashcards (no extra authoring).
+- Analogy toggle: 34 lessons have an everyday analogy with "where it breaks" (`src/r63/analogies.json`); all listed at `#/analogies`.
+- Build-alongs (`#/build-along`): 4 projects in `src/r63/bprojects.json`, each step with commands, expected output and a paste check (regex). Progress is saved (`bp`).
+- Beginner glossary (`#/beginner-glossary`): 139 terms with examples (`bterms.json`). The older full glossary stays at `#/glossary`.
+- Reading list (`#/reading-list`): 13 items with summaries and take-aways (`rlist.json`). Module reading lists stay at `#/reading`.
+- Security basics track: third entry in `ltracks.json`.
+- Static pages: `/beginner-glossary/`, `/reading-list/`, `/build-along/`. Validator: `checkRound64`. Tests: `tools/e2e/34-round-64.part.js`.

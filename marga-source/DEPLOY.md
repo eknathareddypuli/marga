@@ -261,3 +261,12 @@ Delete the old `assets` folder, then upload everything in the zip (keep `packs/`
 - New root files: `og.png`, `skills/`, `linux-labs/`, `plans/`. Upload everything in the zip (keep `packs/`) and delete the old `assets` folder first.
 - After deploying, submit `https://marga.eknathalabs.com/sitemap.xml` in Google Search Console and Bing Webmaster Tools, and check the preview card with the platform debuggers (they cache old cards for days).
 - The Linux lab image (`vm/initrd.gz`) changed because of the new labs; the service worker picks it up on the next visit.
+
+## Round 55 notes
+New asset `assets/guru.js`; CSS is part of `app.css`. Delete the old `assets` folder before uploading, then upload everything in the zip (keep `packs/`).
+
+## Round 59
+Delete the old `assets` folder, upload everything in the zip, keep `packs/`. Update `src/freshness.json` whenever lessons are reviewed.
+
+## Round 60
+Delete the old `assets` folder, upload everything in the zip, keep `packs/`. New folders `errors/` and `compare/` appear at the site root and in the sitemap. Submit the sitemap again in Search Console.
