@@ -118,7 +118,7 @@ Q: Which values file wins when two are given with -f?
 - They are merged randomly :: Order is defined.
 > Order matters; the lesson section explains why.
 
-Q: Where does Helm 3 keep the values of a release?
+Q: Where does Helm keep the values of a release?
 + In the release Secret in the cluster
 - Only in your shell history :: No.
 - In the Docker image :: No.

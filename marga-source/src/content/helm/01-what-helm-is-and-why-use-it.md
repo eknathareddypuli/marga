@@ -24,7 +24,9 @@ Plain manifests have three weaknesses. They repeat themselves (the same label in
 - A **repository** is a place that serves charts, either an HTTP index or an OCI registry.
 - **Values** are the settings that fill the templates. Defaults come from the chart; you override them.
 
-Helm 3 has no server component. The `helm` command talks to the Kubernetes API with your kubeconfig and stores the release history as Secrets in the release namespace.
+Helm has had no server component since Helm 3 removed Tiller, and Helm 4 (released in late 2025) keeps that design. Charts and commands from Helm 3 keep working in Helm 4, with a few changes such as server-side apply and improved plugins. The `helm` command talks to the Kubernetes API with your kubeconfig and stores the release history as Secrets in the release namespace.
+
+> **Note:** The free Bitnami charts and images that many older tutorials use stopped being published in 2025. The Helm project itself is unaffected. Choose charts from the project that makes the software, and pin chart and image versions.
 
 ## Install something
 
@@ -97,9 +99,9 @@ Q: What is a Helm release?
 - A values file :: Values configure a release.
 > Same chart, many releases.
 
-Q: Where does Helm 3 store release history?
+Q: Where does Helm store release history?
 + As Secrets in the release namespace
-- In a Tiller server :: Helm 3 removed Tiller.
+- In a Tiller server :: Helm 3 removed Tiller and Helm 4 keeps it that way.
 - In the chart :: Charts are packages.
 - On your laptop only :: It is in the cluster.
 > No server component; the lesson section explains why.
@@ -125,5 +127,5 @@ Release :: one installation, with a name
 Repository :: HTTP index or OCI registry
 Install :: helm install NAME CHART
 See releases :: helm list -n NS
-Helm 3 stores history in :: Secrets
+Helm stores history in :: Secrets
 ```
