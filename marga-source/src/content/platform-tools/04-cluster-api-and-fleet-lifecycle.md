@@ -52,8 +52,8 @@ edge: md | wl
 ```console
 $ kubectl get machines -n fleet -l cluster.x-k8s.io/cluster-name=prod-eu
 NAME            PHASE        VERSION
-prod-eu-cp-0    Running      v1.31.2
-prod-eu-cp-1    Provisioning v1.32.1
+prod-eu-cp-0    Running      v1.35.2
+prod-eu-cp-1    Provisioning v1.36.1
 (this is a simulated illustration, not a real incident)
 ```
 
