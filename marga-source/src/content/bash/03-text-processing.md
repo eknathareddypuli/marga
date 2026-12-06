@@ -20,7 +20,7 @@ Each Unix tool does one job and reads stdin and writes stdout. The pipe `|` send
 ```console
 $ cat access.log | head -2
 203.0.113.7 - - [24/Oct/2026:14:03:11 +0000] "GET /cart HTTP/1.1" 502 157 "-" "Mozilla/5.0"
-198.51.100.4 - - [24/Oct/2026:14:03:12 +0000] "GET /health HTTP/1.1" 200 2 "-" "kube-probe/1.29"
+198.51.100.4 - - [24/Oct/2026:14:03:12 +0000] "GET /health HTTP/1.1" 200 2 "-" "kube-probe/1.33"
 ```
 
 This is sample data in the common web server log format. Fields are separated by spaces, so field 1 is the client address, `$7` is the path and `$9` is the status code.

@@ -18,11 +18,11 @@ Raw YAML does not scale. The same Deployment needs different replicas, hostnames
 A **chart** is a package of templates plus default values. A **release** is one installed instance of a chart in a cluster, with a name and a revision history. **Values** are the settings that fill the templates.
 
 ```console
-$ helm repo add bitnami https://charts.bitnami.com/bitnami
+$ helm repo add podinfo https://stefanprodan.github.io/podinfo
 $ helm repo update
 $ helm search repo nginx --versions | head -4
-$ helm show values bitnami/nginx | head -30
-$ helm install web bitnami/nginx -n shop --create-namespace -f values-prod.yaml
+$ helm show values podinfo/podinfo | head -30
+$ helm install web podinfo/podinfo -n shop --create-namespace -f values-prod.yaml
 $ helm list -n shop
 $ helm status web -n shop
 ```
@@ -45,8 +45,8 @@ ingress:
 ## Upgrade, diff and rollback
 
 ```console
-$ helm template web bitnami/nginx -f values-prod.yaml | less
-$ helm upgrade web bitnami/nginx -n shop -f values-prod.yaml --atomic --timeout 5m
+$ helm template web podinfo/podinfo -f values-prod.yaml | less
+$ helm upgrade web podinfo/podinfo -n shop -f values-prod.yaml --atomic --timeout 5m
 $ helm history web -n shop
 $ helm rollback web 2 -n shop
 $ helm get values web -n shop
@@ -154,7 +154,7 @@ edge: n4 | n5
 
 ## Incident: the upgrade that wiped the customisations
 
-> **Incident:** An engineer upgrades a release with `helm upgrade web bitnami/nginx --version 18.2.0` and no values file. The site reverts to one replica and the default hostname, because the previous overrides were passed with `--set` and were not retained.
+> **Incident:** An engineer upgrades a release with `helm upgrade web podinfo/podinfo --version 6.7.0` and no values file. The site reverts to one replica and the default hostname, because the previous overrides were passed with `--set` and were not retained.
 
 Helm builds the new release from the chart defaults plus whatever you pass this time. Recover and prevent:
 
@@ -162,7 +162,7 @@ Helm builds the new release from the chart defaults plus whatever you pass this 
 $ helm history web -n shop
 $ helm rollback web 4 -n shop
 $ helm get values web -n shop -o yaml > recovered-values.yaml
-$ helm upgrade web bitnami/nginx -n shop -f recovered-values.yaml --version 18.2.0 --atomic
+$ helm upgrade web podinfo/podinfo -n shop -f recovered-values.yaml --version 6.7.0 --atomic
 ```
 
 Keep all values in files under version control, use the same files in every upgrade, preview with `helm template` or `helm diff`, and let a pipeline run the command so the inputs are always the same.

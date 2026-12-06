@@ -52,7 +52,7 @@ This throwaway Pod is the standard way to test connectivity from inside the clus
 
 ## Ingress
 
-Creating a `LoadBalancer` per service gets expensive. An **Ingress** routes HTTP and HTTPS traffic from one entry point to many Services by host or path. It needs an **Ingress controller** (for example ingress-nginx) running in the cluster; the Ingress object alone does nothing.
+Creating a `LoadBalancer` per service gets expensive. An **Ingress** routes HTTP and HTTPS traffic from one entry point to many Services by host or path. It needs an **Ingress controller** (for example Traefik, HAProxy or your cloud provider's controller) running in the cluster; the Ingress object alone does nothing. The community **ingress-nginx** controller was retired in March 2026 and no longer gets fixes or security patches, so plan new clusters on the Gateway API or another maintained controller.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
