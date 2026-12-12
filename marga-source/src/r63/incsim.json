@@ -1,0 +1,746 @@
+[
+ {
+  "id": "cache-noon-stampede",
+  "title": "Checkout is slow at noon",
+  "module": "caching",
+  "level": "Intermediate",
+  "minutes": 8,
+  "brief": "At 12:00 the checkout page went from 200 ms to 9 seconds. The team chat is asking what changed.",
+  "alert": [
+   "HighLatency checkout p95 9.1s",
+   "DB connections 198 of 200",
+   "No deploy in the last 6 hours"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Look at the cache hit ratio",
+    "out": "hits 14 per second, misses 2,900 per second for the last 4 minutes. It was 97 percent hits an hour ago.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check database connections",
+    "out": "198 of 200 in use. Most run the same query: SELECT * FROM product WHERE id = 42.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check recent deploys",
+    "out": "Last deploy 05:40. Nothing since.",
+    "key": false
+   },
+   {
+    "id": "a3",
+    "label": "Check Redis memory and evictions",
+    "out": "used 3.1 GB of 8 GB, evicted_keys 0. Memory is fine.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check the TTL of product:42",
+    "out": "The key does not exist. Its TTL was 3600 seconds and it was set at 11:00:00.",
+    "key": true
+   },
+   {
+    "id": "a5",
+    "label": "Check network between app and Redis",
+    "out": "0 percent loss, 0.3 ms round trip.",
+    "key": false
+   },
+   {
+    "id": "a6",
+    "label": "Look at CPU on the app servers",
+    "out": "38 percent. Threads are waiting on the database.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "A popular key expired and many requests rebuilt it at once, overloading the database",
+    "ok": true
+   },
+   {
+    "t": "Redis ran out of memory and evicted keys",
+    "ok": false
+   },
+   {
+    "t": "A bad deploy changed the cache keys",
+    "ok": false
+   },
+   {
+    "t": "The network between the app and Redis is dropping packets",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Let one request rebuild the key while others wait or get stale data, and add jitter to expiry times",
+    "ok": true,
+    "why": "Single flight stops the stampede at its source, and jitter spreads expiry so keys do not all expire together."
+   },
+   {
+    "t": "Raise the database connection limit",
+    "ok": false,
+    "why": "More connections let more identical queries in. The database slows further and the stampede grows."
+   },
+   {
+    "t": "Restart Redis",
+    "ok": false,
+    "why": "A restart empties the cache, so every key misses at once. It makes the stampede worse."
+   },
+   {
+    "t": "Add more app servers",
+    "ok": false,
+    "why": "More servers send more identical queries to the same database."
+   }
+  ],
+  "debrief": "The clue was the ratio of misses to hits with no evictions and no deploy: keys were not removed by pressure, they expired together. Fast responders check hit ratio and the database first, then the TTL of the hot key.",
+  "lesson": "caching/expiry-invalidation-and-stampedes"
+ },
+ {
+  "id": "edge-site-silent",
+  "title": "Store 14 stopped reporting",
+  "module": "k3s-edge",
+  "level": "Intermediate",
+  "minutes": 8,
+  "brief": "Dashboards show store 14 has not sent a heartbeat for 40 minutes. It runs a single K3s server and two agents.",
+  "alert": [
+   "Heartbeat missing store-14 for 40m",
+   "No alert from the on-site UPS"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Ping the site gateway from the hub",
+    "out": "100 percent loss. Nothing unusual here.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check the VPN tunnel status at the hub",
+    "out": "Tunnel store-14: DOWN since 10:12. Other 60 tunnels are up.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check the power report from the site UPS",
+    "out": "On mains power. Last battery test passed.",
+    "key": false
+   },
+   {
+    "id": "a3",
+    "label": "Check the ISP status page for the store region",
+    "out": "No incident listed. Nothing unusual here.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Look at the last metrics before the gap",
+    "out": "All pods running. CPU 22 percent. Disk 61 percent. Nothing unusual at 10:11.",
+    "key": true
+   },
+   {
+    "id": "a5",
+    "label": "Check if other stores on the same ISP are up",
+    "out": "Stores 9 and 21 on the same ISP are up.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The site link is down while the cluster itself is probably healthy",
+    "ok": true
+   },
+   {
+    "t": "The K3s server crashed and took the site down",
+    "ok": false
+   },
+   {
+    "t": "The site lost power",
+    "ok": false
+   },
+   {
+    "t": "An upgrade failed on the agents",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Fail over to the backup LTE link and ask the store to power-cycle the router, then check back",
+    "ok": true,
+    "why": "The metrics before the gap were healthy and the power report is fine, so the local cluster is likely running and only the link needs recovery."
+   },
+   {
+    "t": "Reinstall K3s on the server remotely",
+    "ok": false,
+    "why": "You cannot reach the site, and the cluster is probably fine. Reinstalling destroys the running state."
+   },
+   {
+    "t": "Dispatch an engineer to replace the server",
+    "ok": false,
+    "why": "Nothing says the server failed. Check the cheap link first."
+   },
+   {
+    "t": "Roll back the last upgrade",
+    "ok": false,
+    "why": "No upgrade happened. The tunnel dropped at 10:12 with healthy metrics before it."
+   }
+  ],
+  "debrief": "Silent does not mean broken. The healthy last metrics and the single failed tunnel pointed to the link. Edge sites should keep running without the hub and should have a second path in.",
+  "lesson": "k3s-edge/unreliable-links-and-fleet-management"
+ },
+ {
+  "id": "disk-inodes",
+  "title": "Writes fail but the disk has space",
+  "module": "linux",
+  "level": "Beginner",
+  "minutes": 7,
+  "brief": "The reporting service logs 'No space left on device' but the team says the disk is only 40 percent full.",
+  "alert": [
+   "ReportJob failed: No space left on device",
+   "Host disk usage 40 percent"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Run df -h",
+    "out": "/dev/sda1 50G 20G 30G 40 percent /",
+    "key": false
+   },
+   {
+    "id": "a1",
+    "label": "Run df -i",
+    "out": "/dev/sda1 inodes 3,276,800 used 3,276,800 free 0 100 percent",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Find the directory with the most files",
+    "out": "/var/spool/reports holds 3.1 million files of 0 to 2 KB.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the kernel log for disk errors",
+    "out": "No I/O errors reported.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check if the filesystem is mounted read only",
+    "out": "Mounted rw. Nothing unusual here.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check what writes into the spool",
+    "out": "The reporting job creates one file per event and never cleans up.",
+    "key": true
+   }
+  ],
+  "causes": [
+   {
+    "t": "The filesystem ran out of inodes because of millions of tiny files",
+    "ok": true
+   },
+   {
+    "t": "The disk is failing",
+    "ok": false
+   },
+   {
+    "t": "The partition is mounted read only",
+    "ok": false
+   },
+   {
+    "t": "A process holds deleted large files open",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Delete or archive old files in the spool and add cleanup to the job, with an inode alert",
+    "ok": true,
+    "why": "Freeing inodes fixes the symptom and the cleanup and alert stop it returning."
+   },
+   {
+    "t": "Grow the disk",
+    "ok": false,
+    "why": "The disk has plenty of free blocks. More blocks do not add inodes on this filesystem."
+   },
+   {
+    "t": "Reboot the host",
+    "ok": false,
+    "why": "A reboot does not free inodes. The files are still there."
+   },
+   {
+    "t": "Run fsck on the volume now",
+    "ok": false,
+    "why": "Nothing suggests corruption, and fsck on a live volume is risky."
+   }
+  ],
+  "debrief": "df -h said 40 percent, but df -i showed 100 percent. When writes fail with space free, check inodes and open deleted files.",
+  "lesson": "linux/disks-and-filesystems"
+ },
+ {
+  "id": "bad-readiness",
+  "title": "The new version never goes live",
+  "module": "k8s-lifecycle",
+  "level": "Intermediate",
+  "minutes": 8,
+  "brief": "A deploy of web 2.4 has been 'in progress' for 10 minutes. Users still see 2.3, and the release channel is asking for status.",
+  "alert": [
+   "Rollout web exceeded progress deadline",
+   "1 of 3 new replicas updated"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Run kubectl rollout status",
+    "out": "Waiting for rollout: 1 of 3 updated replicas are available.",
+    "key": false
+   },
+   {
+    "id": "a1",
+    "label": "Describe the new pod",
+    "out": "Readiness probe failed: HTTP probe failed with statuscode: 503. Events show no crash.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Read the new pod logs",
+    "out": "Starting. Connecting to cache at redis-new:6379 ... dial tcp: lookup redis-new: no such host. Retrying.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check node capacity",
+    "out": "Plenty of CPU and memory on all nodes.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Compare the config diff between 2.3 and 2.4",
+    "out": "REDIS_HOST changed from redis to redis-new in the config map.",
+    "key": true
+   },
+   {
+    "id": "a5",
+    "label": "Check the image pull events",
+    "out": "Image pulled in 4 seconds. No pull errors.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The new release points at a Redis host that does not exist, so its pods never become ready",
+    "ok": true
+   },
+   {
+    "t": "The cluster has no capacity",
+    "ok": false
+   },
+   {
+    "t": "The image cannot be pulled",
+    "ok": false
+   },
+   {
+    "t": "The ingress controller is broken",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Roll back to 2.3 now, then fix the config value and redeploy",
+    "ok": true,
+    "why": "The old pods are still serving. Rolling back restores a clean state, and the readiness probe already protected users."
+   },
+   {
+    "t": "Delete the readiness probe so pods count as ready",
+    "ok": false,
+    "why": "That sends traffic to pods that cannot work, turning a stalled deploy into an outage."
+   },
+   {
+    "t": "Add more nodes",
+    "ok": false,
+    "why": "Capacity was fine. The pods fail on a name that does not resolve."
+   },
+   {
+    "t": "Restart the ingress controller",
+    "ok": false,
+    "why": "Ingress is not involved. The pods are not ready."
+   }
+  ],
+  "debrief": "The readiness probe did its job: it kept a broken version away from users. The logs and config diff gave the cause in two steps.",
+  "lesson": "k8s-lifecycle/node-lifecycle-joining-draining-and-replacing"
+ },
+ {
+  "id": "cert-expired",
+  "title": "Customers see a security warning",
+  "module": "k8s-lifecycle",
+  "level": "Beginner",
+  "minutes": 6,
+  "brief": "Support reports that browsers show a security warning on the API at 08:03. Mobile apps fail to connect.",
+  "alert": [
+   "Synthetic check api.example.com TLS failed",
+   "Mobile errors up 4000 percent"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Check the certificate dates with openssl",
+    "out": "notAfter=Dec 12 08:00:00 2026 GMT. It expired three minutes ago.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check whether DNS resolves",
+    "out": "api.example.com resolves to the load balancer as usual.",
+    "key": false
+   },
+   {
+    "id": "a2",
+    "label": "Check the load balancer health",
+    "out": "All targets healthy. Port 443 open.",
+    "key": false
+   },
+   {
+    "id": "a3",
+    "label": "Check the renewal job log",
+    "out": "Renewal failed on Nov 12 and every day since: DNS challenge could not add the TXT record (permission denied).",
+    "key": true
+   },
+   {
+    "id": "a4",
+    "label": "Check the app logs",
+    "out": "No errors. The app does not see failed requests, clients drop before sending them.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check if the certificate chain is complete",
+    "out": "The chain is fine. Only the leaf is expired.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The certificate expired because automatic renewal had been failing silently",
+    "ok": true
+   },
+   {
+    "t": "The load balancer is down",
+    "ok": false
+   },
+   {
+    "t": "DNS was changed",
+    "ok": false
+   },
+   {
+    "t": "The app crashed",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Issue and install a new certificate now, then fix the DNS permission and alert on expiry 30 days out",
+    "ok": true,
+    "why": "Installing a valid certificate ends the outage. Fixing the permission and adding an expiry alert stop a repeat."
+   },
+   {
+    "t": "Restart the load balancer",
+    "ok": false,
+    "why": "The certificate itself is expired. Restarting changes nothing."
+   },
+   {
+    "t": "Tell customers to ignore the warning",
+    "ok": false,
+    "why": "That teaches users to accept bad certificates and does not fix the apps."
+   },
+   {
+    "t": "Roll back the last deploy",
+    "ok": false,
+    "why": "The app is healthy and no deploy happened. The certificate expired."
+   }
+  ],
+  "debrief": "The first command, openssl with dates, gave the answer. The deeper cause was a renewal that failed for a month with no alert.",
+  "lesson": "k8s-lifecycle/certificates-pki-expiry-and-rotation"
+ },
+ {
+  "id": "db-lock-migration",
+  "title": "Every query on orders is stuck",
+  "module": "sql-ops",
+  "level": "Advanced",
+  "minutes": 9,
+  "brief": "At 14:05 a schema migration started. Since then, all requests that touch orders hang and the connection pool is full.",
+  "alert": [
+   "Pool exhausted service=orders",
+   "Query latency p99 > 30s",
+   "Migration job running 14 minutes"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Look at pg_stat_activity",
+    "out": "Session 812 runs ALTER TABLE orders ADD COLUMN, waiting on a lock. 140 sessions wait behind it on the same table.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Find who holds the blocking lock",
+    "out": "Session 744 has been idle in transaction since 13:58 after UPDATE orders. It holds a lock the ALTER needs.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check CPU and IO on the database",
+    "out": "CPU 9 percent, IO low. The server is idle.",
+    "key": false
+   },
+   {
+    "id": "a3",
+    "label": "Check replication lag",
+    "out": "Replica lag 0.2 seconds.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check the migration tool log",
+    "out": "Waiting for lock on orders. No lock timeout is configured.",
+    "key": true
+   },
+   {
+    "id": "a5",
+    "label": "Check disk space",
+    "out": "61 percent used. Nothing unusual here.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "An idle open transaction blocks the ALTER, and the ALTER blocks every other query",
+    "ok": true
+   },
+   {
+    "t": "The database server is overloaded",
+    "ok": false
+   },
+   {
+    "t": "The replica is lagging",
+    "ok": false
+   },
+   {
+    "t": "The disk is full",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "End the idle transaction (session 744), let the migration finish, then set lock_timeout for migrations and fix the client that leaves transactions open",
+    "ok": true,
+    "why": "Removing the head of the lock queue frees everything behind it. A lock timeout stops a migration from freezing the table."
+   },
+   {
+    "t": "Kill the migration and every connection",
+    "ok": false,
+    "why": "This drops healthy work. The head of the queue is the single idle transaction."
+   },
+   {
+    "t": "Add more app servers",
+    "ok": false,
+    "why": "They add more waiting sessions. The database is idle, not busy."
+   },
+   {
+    "t": "Increase the pool size",
+    "ok": false,
+    "why": "A bigger pool just fills with more stuck sessions."
+   }
+  ],
+  "debrief": "The server was idle, which is the key hint: the problem was a lock chain, not load. Always look at who blocks the blocker.",
+  "lesson": "sql-ops/locks-deadlocks-and-long-transactions"
+ },
+ {
+  "id": "registry-rate-limit",
+  "title": "Deploys fail with image pull errors",
+  "module": "cicd",
+  "level": "Intermediate",
+  "minutes": 7,
+  "brief": "Several teams report that new pods stay in ImagePullBackOff since 09:10. Existing pods are fine.",
+  "alert": [
+   "ImagePullBackOff across 14 namespaces",
+   "Image pulls failing since 09:10"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Describe a failing pod",
+    "out": "Failed to pull image: toomanyrequests: You have reached your pull rate limit. Registry: docker.io",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check whether the image tag exists",
+    "out": "The tag exists and is public.",
+    "key": false
+   },
+   {
+    "id": "a2",
+    "label": "Check which node IPs pull from the registry",
+    "out": "All nodes share one NAT address, so they appear as one anonymous client.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check node disk space",
+    "out": "No pressure on any node.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check the cluster DNS",
+    "out": "Resolves docker.io and the registry correctly.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check if a pull secret is configured",
+    "out": "No imagePullSecrets in these namespaces. Pulls are anonymous.",
+    "key": true
+   }
+  ],
+  "causes": [
+   {
+    "t": "The public registry is rate limiting anonymous pulls from our shared address",
+    "ok": true
+   },
+   {
+    "t": "The tag was deleted",
+    "ok": false
+   },
+   {
+    "t": "The nodes are out of disk",
+    "ok": false
+   },
+   {
+    "t": "DNS is down",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Use authenticated pulls or a registry mirror in the cluster, and pre-load critical images",
+    "ok": true,
+    "why": "Authenticated or mirrored pulls are counted per account or served locally, so the shared address no longer exhausts the limit."
+   },
+   {
+    "t": "Retry the deploy in a loop",
+    "ok": false,
+    "why": "Retries use more of the limit and lengthen the outage."
+   },
+   {
+    "t": "Delete the failing pods",
+    "ok": false,
+    "why": "New pods hit the same limit, so the incident carries on and you lose time."
+   },
+   {
+    "t": "Switch every image to the latest tag",
+    "ok": false,
+    "why": "It does not change the rate limit and removes version control."
+   }
+  ],
+  "debrief": "The pod event named the cause directly. The real lesson: do not depend on an anonymous public registry for production pulls.",
+  "lesson": "cicd/debugging-pipelines"
+ },
+ {
+  "id": "oom-loop",
+  "title": "The API restarts every few minutes",
+  "module": "k8s-resources",
+  "level": "Intermediate",
+  "minutes": 7,
+  "brief": "The orders API restarted 14 times in the last hour. Users see random 502 errors.",
+  "alert": [
+   "Pod restarts api-7d9c6 14",
+   "502 rate 3 percent"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Describe the pod",
+    "out": "Last State: Terminated, Reason: OOMKilled, Exit Code 137. Limit: memory 256Mi.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check memory usage over the last day",
+    "out": "Usage grows from 90Mi to 256Mi over about 20 minutes, then drops at each restart.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check node memory",
+    "out": "Node has 60 percent free. The node is not under pressure.",
+    "key": false
+   },
+   {
+    "id": "a3",
+    "label": "Check the deployment history",
+    "out": "Version 3.2 deployed yesterday. Restarts began after it.",
+    "key": true
+   },
+   {
+    "id": "a4",
+    "label": "Check readiness probes",
+    "out": "Passing until the container is killed.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check CPU throttling",
+    "out": "CPU 20 percent. No throttling.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The new version leaks memory until it reaches its limit and is killed",
+    "ok": true
+   },
+   {
+    "t": "The node ran out of memory",
+    "ok": false
+   },
+   {
+    "t": "The readiness probe is too strict",
+    "ok": false
+   },
+   {
+    "t": "CPU throttling is crashing it",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Roll back to the previous version, then profile the memory growth in 3.2",
+    "ok": true,
+    "why": "The growth began with 3.2, so rolling back stops the user impact while you find the leak."
+   },
+   {
+    "t": "Raise the limit to 2Gi and move on",
+    "ok": false,
+    "why": "This hides a leak. The pod will grow to the new limit and be killed later."
+   },
+   {
+    "t": "Remove the memory limit",
+    "ok": false,
+    "why": "A leak without a limit can take down the whole node."
+   },
+   {
+    "t": "Add replicas",
+    "ok": false,
+    "why": "More replicas leak too. Errors continue."
+   }
+  ],
+  "debrief": "The shape of the graph, a slow climb and a drop at each kill, is the signature of a leak. Exit code 137 with OOMKilled confirms it.",
+  "lesson": "k8s-resources/cpu-and-memory-behaviour-throttling-and-oom"
+ }
+]

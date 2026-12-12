@@ -337,5 +337,519 @@
   "ans": 0,
   "why": "Endpoints are empty even though the pod runs. The pod is labelled app=website, so a Service selecting a different label matches nothing.",
   "fix": "Make the selector and the pod labels match."
+ },
+ {
+  "id": "l16",
+  "title": "Redis refuses writes",
+  "src": "redis-server log",
+  "lines": [
+   "# Server started, Redis version 7.2",
+   "* Ready to accept connections tcp",
+   "# WARNING overcommit_memory is set to 0",
+   "# Can't save in background: fork: Cannot allocate memory",
+   "# MISCONF Redis is configured to save RDB snapshots, but it can't persist on disk",
+   "- Accepted 10.0.3.14:51522"
+  ],
+  "sus": 3,
+  "opts": [
+   "The snapshot fork failed for lack of memory, so writes are blocked",
+   "A client sent a wrong password",
+   "The replica is too far behind"
+  ],
+  "ans": 0,
+  "why": "Redis forks to write a snapshot. When the fork fails, it refuses writes by default so you do not lose data silently. The overcommit warning earlier points at the same cause.",
+  "fix": "Free memory or add RAM, set vm.overcommit_memory to 1, and keep maxmemory well below host memory."
+ },
+ {
+  "id": "l17",
+  "title": "Cache hit ratio collapses after a deploy",
+  "src": "redis-cli info stats",
+  "lines": [
+   "keyspace_hits:90311",
+   "keyspace_misses:1204772",
+   "expired_keys:48",
+   "evicted_keys:0",
+   "total_commands_processed:2210455",
+   "instantaneous_ops_per_sec:3400"
+  ],
+  "sus": 1,
+  "opts": [
+   "Redis is evicting too many keys",
+   "Almost every read is a miss: the new release probably builds different cache keys",
+   "Keys are expiring too quickly"
+  ],
+  "ans": 1,
+  "why": "Misses are about thirteen times hits while evicted and expired keys are near zero. Nothing is removing keys, so the app is asking for keys that do not exist, which usually means the key format changed.",
+  "fix": "Compare the key pattern before and after the release, restore the old format or warm the cache, and add a hit ratio alert."
+ },
+ {
+  "id": "l18",
+  "title": "Database melts when a hot key expires",
+  "src": "app log and db log",
+  "lines": [
+   "12:00:00 cache MISS product:42",
+   "12:00:00 cache MISS product:42",
+   "12:00:00 cache MISS product:42",
+   "12:00:00 db query SELECT * FROM product WHERE id=42 (1840 ms)",
+   "12:00:01 db connections 198/200",
+   "12:00:02 db error: too many connections"
+  ],
+  "sus": 0,
+  "opts": [
+   "The database index is missing",
+   "The network dropped packets",
+   "Many requests missed the same key at once and all went to the database"
+  ],
+  "ans": 2,
+  "why": "The same key missed three times in the same second, then the database filled its connection limit. This is a cache stampede on one popular key.",
+  "fix": "Add a short lock or single-flight on rebuild, serve stale data while refreshing, and add jitter to expiry times."
+ },
+ {
+  "id": "l19",
+  "title": "K3s agent cannot join",
+  "src": "journalctl -u k3s-agent",
+  "lines": [
+   "level=info msg=\"Starting k3s agent v1.30\"",
+   "level=info msg=\"Connecting to proxy\" url=\"wss://10.0.0.5:6443/v1-k3s/connect\"",
+   "level=error msg=\"Failed to connect to proxy\" error=\"dial tcp 10.0.0.5:6443: i/o timeout\"",
+   "level=info msg=\"Retrying in 5s\""
+  ],
+  "sus": 2,
+  "opts": [
+   "The agent cannot reach the server on port 6443, so a firewall or route blocks it",
+   "The join token is wrong",
+   "The agent has the wrong container runtime"
+  ],
+  "ans": 0,
+  "why": "An i/o timeout on the dial means packets never got a reply. A wrong token would give an authorization error, not a timeout.",
+  "fix": "Open TCP 6443 from the agent to the server, check the route and the registration address, then restart the agent."
+ },
+ {
+  "id": "l20",
+  "title": "K3s second server will not start",
+  "src": "journalctl -u k3s",
+  "lines": [
+   "level=info msg=\"Starting k3s v1.30 (server)\"",
+   "level=info msg=\"Managed etcd cluster not yet initialized\"",
+   "level=fatal msg=\"starting kubernetes: preparing server: init cluster datastore and https: cannot join: the cluster was started with sqlite\""
+  ],
+  "sus": 2,
+  "opts": [
+   "The disk is full",
+   "The first server uses SQLite, which cannot be joined by more servers",
+   "The certificate expired"
+  ],
+  "ans": 1,
+  "why": "The fatal line says the cluster was started with sqlite. Embedded etcd must be chosen with cluster-init at the first install.",
+  "fix": "Rebuild the first server with --cluster-init (or migrate), then join the other servers."
+ },
+ {
+  "id": "l21",
+  "title": "Pods stay Pending on an edge node",
+  "src": "kubectl describe pod",
+  "lines": [
+   "Name: sensor-0",
+   "Status: Pending",
+   "Events:",
+   "  Warning FailedScheduling 0/3 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/unreachable}, 2 Insufficient cpu"
+  ],
+  "sus": 3,
+  "opts": [
+   "The image does not exist",
+   "The namespace is missing a quota",
+   "Two nodes lack CPU and one is unreachable, so nothing fits"
+  ],
+  "ans": 2,
+  "why": "The scheduler line lists why each node was rejected: one unreachable and two out of CPU.",
+  "fix": "Restore the unreachable node, lower the CPU request, or add capacity."
+ },
+ {
+  "id": "l22",
+  "title": "Disk full but df shows space",
+  "src": "df -h and df -i",
+  "lines": [
+   "Filesystem      Size  Used Avail Use% Mounted on",
+   "/dev/sda1        50G   18G   30G  38% /",
+   "Filesystem      Inodes  IUsed   IFree IUse% Mounted on",
+   "/dev/sda1       3276800 3276800       0  100% /",
+   "touch: cannot create '/tmp/x': No space left on device"
+  ],
+  "sus": 3,
+  "opts": [
+   "The filesystem ran out of inodes, not blocks",
+   "The disk is failing",
+   "The mount is read only"
+  ],
+  "ans": 0,
+  "why": "Block use is 38 percent, but inode use is 100 percent with none free. Millions of tiny files used every inode.",
+  "fix": "Find the directory with the most files, delete or archive them, and add an inode alert."
+ },
+ {
+  "id": "l23",
+  "title": "Service restarts every ten seconds",
+  "src": "systemctl status app",
+  "lines": [
+   "Active: activating (auto-restart) (Result: exit-code)",
+   "Process: ExecStart=/usr/local/bin/app (code=exited, status=203/EXEC)",
+   "Main PID: 4410 (code=exited, status=203/EXEC)",
+   "Restart=always RestartSec=10"
+  ],
+  "sus": 1,
+  "opts": [
+   "The app ran out of memory",
+   "The binary cannot be executed: wrong path, missing permission or bad interpreter",
+   "The port is already in use"
+  ],
+  "ans": 1,
+  "why": "Status 203 EXEC means systemd could not execute the file at all. The app never started, so it is not a crash inside the app.",
+  "fix": "Check the path, the execute bit and the first line of a script, then reload systemd and restart."
+ },
+ {
+  "id": "l24",
+  "title": "Nginx returns 502",
+  "src": "nginx error.log",
+  "lines": [
+   "2026/12/12 09:01:14 [error] connect() failed (111: Connection refused) while connecting to upstream",
+   "upstream: \"http://127.0.0.1:8080/api\"",
+   "2026/12/12 09:01:14 [notice] signal process started",
+   "client: 203.0.113.9, request: \"GET /api HTTP/1.1\""
+  ],
+  "sus": 0,
+  "opts": [
+   "The TLS certificate expired",
+   "The client sent a bad header",
+   "Nothing is listening on the upstream port, so the app is down or on another port"
+  ],
+  "ans": 2,
+  "why": "Connection refused to 127.0.0.1:8080 means the proxy reached the host but no process was listening there.",
+  "fix": "Start the app, confirm the port with ss -ltnp, and fix the upstream address."
+ },
+ {
+  "id": "l25",
+  "title": "TLS handshake fails",
+  "src": "curl -v https://api.example.com",
+  "lines": [
+   "* Connected to api.example.com port 443",
+   "* TLSv1.3 (OUT), TLS handshake, Client hello",
+   "* SSL certificate problem: certificate has expired",
+   "* Closing connection",
+   "curl: (60) SSL certificate problem: certificate has expired"
+  ],
+  "sus": 2,
+  "opts": [
+   "The server certificate has expired",
+   "The DNS name does not resolve",
+   "The port is closed"
+  ],
+  "ans": 0,
+  "why": "The connection opened, so DNS and the port are fine. The handshake stopped on the certificate check.",
+  "fix": "Renew and deploy the certificate, then add an expiry alert at 30 days."
+ },
+ {
+  "id": "l26",
+  "title": "Terraform wants to destroy a database",
+  "src": "terraform plan",
+  "lines": [
+   "  # aws_db_instance.main must be replaced",
+   "-/+ resource \"aws_db_instance\" \"main\" {",
+   "      ~ identifier = \"orders-db\" -> \"orders-db-v2\" # forces replacement",
+   "Plan: 1 to add, 0 to change, 1 to destroy."
+  ],
+  "sus": 2,
+  "opts": [
+   "The provider version is old",
+   "A changed identifier forces replacement, which would delete and recreate the database",
+   "State is locked"
+  ],
+  "ans": 1,
+  "why": "The comment says the identifier change forces replacement. For a database that means data loss unless planned.",
+  "fix": "Revert the name change, or use a snapshot and a planned migration. Add prevent_destroy."
+ },
+ {
+  "id": "l27",
+  "title": "Terraform state lock",
+  "src": "terraform apply",
+  "lines": [
+   "Error: Error acquiring the state lock",
+   "Lock Info:",
+   "  ID:        3f7a9c",
+   "  Operation: OperationTypeApply",
+   "  Who:       ci-runner@build-14",
+   "  Created:   2026-12-12 08:11:02 UTC"
+  ],
+  "sus": 0,
+  "opts": [
+   "The backend bucket is missing",
+   "A variable is not set",
+   "Another run holds the lock, so wait for it or check that it is still alive"
+  ],
+  "ans": 2,
+  "why": "The lock info names the other operation and who started it. A crashed pipeline can leave a lock behind.",
+  "fix": "Confirm the other run is finished, then use force-unlock with the lock ID."
+ },
+ {
+  "id": "l28",
+  "title": "Postgres slow after a deploy",
+  "src": "pg_stat_activity",
+  "lines": [
+   "pid  state   wait_event      query_start   query",
+   "812  active  Lock:relation  08:02:11      ALTER TABLE orders ADD COLUMN note text",
+   "901  active  Lock:relation  08:02:12      SELECT * FROM orders WHERE id=7",
+   "902  active  Lock:relation  08:02:12      SELECT * FROM orders WHERE id=9",
+   "744  idle in transaction  -   07:58:40  UPDATE orders SET status='x'"
+  ],
+  "sus": 3,
+  "opts": [
+   "An old transaction left open blocks the schema change, and the change blocks every read",
+   "The index is bloated",
+   "The server has too many CPUs"
+  ],
+  "ans": 0,
+  "why": "The idle in transaction session holds a lock that the ALTER waits for, and everything queues behind the ALTER.",
+  "fix": "End the idle transaction, set lock_timeout for migrations, and fix the app that leaves transactions open."
+ },
+ {
+  "id": "l29",
+  "title": "Replica falls behind",
+  "src": "pg_stat_replication",
+  "lines": [
+   "pg_stat_replication on the primary:",
+   "client_addr    state      sent_lsn     replay_lsn   replay_lag",
+   "10.0.4.12      streaming  0/9A000000   0/7C000000   00:14:52"
+  ],
+  "sus": 2,
+  "opts": [
+   "The primary is down",
+   "The replica replays slowly: sent is far ahead of replayed",
+   "Replication is not configured"
+  ],
+  "ans": 1,
+  "why": "The state is streaming and sent_lsn is ahead of replay_lsn with a 14 minute lag, so the replica receives data but cannot apply it fast enough.",
+  "fix": "Check replica IO and CPU, long queries on the replica and settings that delay replay."
+ },
+ {
+  "id": "l30",
+  "title": "Docker container exits at once",
+  "src": "docker logs and inspect",
+  "lines": [
+   "exec /app/start.sh: no such file or directory",
+   "State.ExitCode: 127",
+   "Config.Cmd: [\"/app/start.sh\"]",
+   "Image built on: windows"
+  ],
+  "sus": 0,
+  "opts": [
+   "The image is too large",
+   "The port is mapped twice",
+   "The script has Windows line endings or a bad interpreter line"
+  ],
+  "ans": 2,
+  "why": "A no such file error for a file that exists is the classic sign of a carriage return in the shebang line.",
+  "fix": "Convert the file to Unix line endings and rebuild the image."
+ },
+ {
+  "id": "l31",
+  "title": "Image pull fails",
+  "src": "kubectl describe pod",
+  "lines": [
+   "Events:",
+   "  Normal   Pulling    Pulling image \"registry.example.com/shop/api:2.4\"",
+   "  Warning  Failed     Failed to pull image: toomanyrequests: You have reached your pull rate limit",
+   "  Warning  Failed     Error: ErrImagePull",
+   "  Normal   BackOff    Back-off pulling image"
+  ],
+  "sus": 2,
+  "opts": [
+   "The registry is rate limiting pulls",
+   "The tag does not exist",
+   "The node has no disk"
+  ],
+  "ans": 0,
+  "why": "toomanyrequests with a rate limit message means the registry refused the pull, not that the image is missing.",
+  "fix": "Use an authenticated pull secret, a mirror or cache, or pre-load the image."
+ },
+ {
+  "id": "l32",
+  "title": "DNS name works on the host, fails in the pod",
+  "src": "kubectl exec dnsutils",
+  "lines": [
+   "$ nslookup api.internal",
+   "Server:   10.96.0.10",
+   "** server can't find api.internal: NXDOMAIN",
+   "$ cat /etc/resolv.conf",
+   "search shop.svc.cluster.local svc.cluster.local cluster.local",
+   "options ndots:5"
+  ],
+  "sus": 2,
+  "opts": [
+   "CoreDNS pods are crash looping",
+   "The name is not a cluster service and CoreDNS has no upstream rule for it",
+   "The pod has no network"
+  ],
+  "ans": 1,
+  "why": "The pod reached the DNS server and got NXDOMAIN, so DNS works but has no answer for that name.",
+  "fix": "Add a forward rule for the internal zone in CoreDNS, or use the full service name."
+ },
+ {
+  "id": "l33",
+  "title": "CI build fails only on the runner",
+  "src": "ci log",
+  "lines": [
+   "Step 6/9: RUN npm ci",
+   "npm ERR! code EINTEGRITY",
+   "npm ERR! sha512-abc... integrity checksum failed when using sha512: wanted sha512-def...",
+   "npm ERR! A complete log of this run can be found in /root/.npm/_logs",
+   "Error: Process completed with exit code 1"
+  ],
+  "sus": 1,
+  "opts": [
+   "The runner is out of disk",
+   "The Node version is too new",
+   "A downloaded package does not match the lock file checksum"
+  ],
+  "ans": 2,
+  "why": "EINTEGRITY says the package bytes differ from what the lock file recorded. A proxy or a bad cache can cause that.",
+  "fix": "Clear the runner cache, check the registry mirror, and never edit the lock file by hand."
+ },
+ {
+  "id": "l34",
+  "title": "Deploy rolled back by itself",
+  "src": "kubectl rollout status",
+  "lines": [
+   "Waiting for deployment \"web\" rollout to finish: 1 out of 3 new replicas have been updated...",
+   "Readiness probe failed: HTTP probe failed with statuscode: 503",
+   "Readiness probe failed: HTTP probe failed with statuscode: 503",
+   "error: deployment \"web\" exceeded its progress deadline"
+  ],
+  "sus": 1,
+  "opts": [
+   "The new pods never become ready because the readiness check returns 503",
+   "The old pods were deleted",
+   "The cluster is out of nodes"
+  ],
+  "ans": 0,
+  "why": "The rollout waits for ready pods. The probe keeps failing with 503, so the deadline passes.",
+  "fix": "Check the new pod logs and dependencies, fix the app or probe path, and keep the old version running meanwhile."
+ },
+ {
+  "id": "l35",
+  "title": "Alert storm after a network blip",
+  "src": "alertmanager",
+  "lines": [
+   "09:30:01 firing HighLatency service=checkout",
+   "09:30:01 firing HighLatency service=cart",
+   "09:30:02 firing HighLatency service=search",
+   "09:30:02 firing TargetDown job=node-exporter instance=10.0.1.7",
+   "09:30:03 firing TargetDown job=node-exporter instance=10.0.1.8"
+  ],
+  "sus": 3,
+  "opts": [
+   "Each service has its own bug",
+   "Many unrelated alerts share one rack: the shared network is the likely cause",
+   "Prometheus is misconfigured"
+  ],
+  "ans": 1,
+  "why": "Latency across several services and nodes in the same subnet failing at once points to a shared layer, not separate bugs.",
+  "fix": "Look at the switch, gateway and subnet first, and group alerts by cause."
+ },
+ {
+  "id": "l36",
+  "title": "OOM killer on the host",
+  "src": "dmesg",
+  "lines": [
+   "Out of memory: Killed process 2210 (java) total-vm:9400800kB, anon-rss:7340000kB",
+   "oom_reaper: reaped process 2210 (java)",
+   "systemd[1]: app.service: Main process exited, code=killed, status=9/KILL"
+  ],
+  "sus": 0,
+  "opts": [
+   "The app exited normally",
+   "A user ran kill -9",
+   "The kernel killed the app for using too much memory"
+  ],
+  "ans": 2,
+  "why": "The kernel log names the process and its memory use, and systemd shows it was killed by signal 9.",
+  "fix": "Set memory limits, lower the heap size, add swap carefully or add RAM."
+ },
+ {
+  "id": "l37",
+  "title": "SSH key rejected",
+  "src": "sshd auth log",
+  "lines": [
+   "sshd[991]: Connection from 198.51.100.4 port 52000",
+   "sshd[991]: Authentication refused: bad ownership or modes for directory /home/ops",
+   "sshd[991]: Connection closed by authenticating user ops 198.51.100.4 port 52000 [preauth]"
+  ],
+  "sus": 1,
+  "opts": [
+   "The home directory is writable by others, so sshd ignores the key",
+   "The user does not exist",
+   "The firewall blocks port 22"
+  ],
+  "ans": 0,
+  "why": "The server received the connection and chose to refuse the key because of file modes.",
+  "fix": "Run chmod go-w on the home directory and 700 on .ssh, 600 on authorized_keys."
+ },
+ {
+  "id": "l38",
+  "title": "Cron job never runs",
+  "src": "grep CRON /var/log/syslog",
+  "lines": [
+   "Dec 12 02:00:01 host CRON[5120]: (backup) CMD (/opt/backup.sh)",
+   "Dec 12 02:00:01 host CRON[5119]: (CRON) info (No MTA installed, discarding output)",
+   "Dec 13 02:00:01 host CRON[5201]: (backup) CMD (/opt/backup.sh)"
+  ],
+  "sus": 1,
+  "opts": [
+   "The job did not start",
+   "The job runs, but its output and errors are discarded because no mail is installed",
+   "Cron is stopped"
+  ],
+  "ans": 1,
+  "why": "The CMD lines prove cron started it. The note says its output is thrown away, so failures stay invisible.",
+  "fix": "Redirect output to a log file, check the exit code, and alert on a missing backup."
+ },
+ {
+  "id": "l39",
+  "title": "Kubernetes node NotReady",
+  "src": "kubectl describe node",
+  "lines": [
+   "Conditions:",
+   "  MemoryPressure  False",
+   "  DiskPressure    True   KubeletHasDiskPressure  kubelet has disk pressure",
+   "  PIDPressure     False",
+   "  Ready           False  KubeletNotReady",
+   "Events: Evicting pods due to ephemeral-storage"
+  ],
+  "sus": 2,
+  "opts": [
+   "Memory is low",
+   "Too many processes",
+   "The node is out of disk, so the kubelet evicts pods and reports NotReady"
+  ],
+  "ans": 2,
+  "why": "DiskPressure is the only condition that is True, and the events say pods are evicted for storage.",
+  "fix": "Free space (images, logs, emptyDir), set log rotation and add disk alerts."
+ },
+ {
+  "id": "l40",
+  "title": "Backup restore test fails",
+  "src": "restore log",
+  "lines": [
+   "Restoring snapshot snap-2026-12-10 ...",
+   "Restore complete: 0 objects",
+   "WARN: manifest lists 18421 objects",
+   "ERROR: checksum mismatch in chunk 3 of 91",
+   "Verification failed"
+  ],
+  "sus": 3,
+  "opts": [
+   "The backup is corrupted, so it was never proven restorable",
+   "The restore ran too slowly",
+   "The target is read only"
+  ],
+  "ans": 0,
+  "why": "The manifest expects 18,421 objects but 0 were restored, and a chunk fails its checksum.",
+  "fix": "Run restore tests on a schedule, keep several generations and store at least one copy in a different account."
  }
 ]
