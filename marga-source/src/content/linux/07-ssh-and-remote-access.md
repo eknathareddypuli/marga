@@ -139,31 +139,31 @@ sudo -u colleague tee -a /home/colleague/.ssh/authorized_keys
 
 ```quiz
 Q: Which key type is a good modern default?
-- RSA 1024
-- DSA
+- RSA 1024 :: RSA 1024 is too weak for modern use.
+- DSA :: DSA is deprecated and removed from modern OpenSSH.
 + Ed25519
-- A password
+- A password :: A password is not a key type.
 > Ed25519 keys are small, fast and strong.
 
 Q: What is the safest way to reach private servers through a bastion?
-- Copy your private key to the bastion
+- Copy your private key to the bastion :: Copying a private key to a bastion exposes it to that host.
 + Use ProxyJump so the key stays on your machine
-- Share one account
-- Open port 22 to the world on every server
+- Share one account :: A shared account loses accountability.
+- Open port 22 to the world on every server :: Opening port 22 to the world widens exposure.
 > ProxyJump tunnels through the bastion without exposing your key there.
 
 Q: Why run sshd -t before reloading?
-- It restarts the service
+- It restarts the service :: sshd -t does not restart anything.
 + It validates the configuration so a typo does not lock you out
-- It lists active sessions
-- It generates host keys
+- It lists active sessions :: It does not list active sessions.
+- It generates host keys :: It does not generate host keys.
 > A bad config can prevent new logins.
 
 Q: What does ssh -L 5433:db.internal:5432 app-1 do?
 + Forwards local port 5433 to db.internal port 5432 via app-1
-- Copies files to app-1
-- Opens port 5433 publicly
-- Creates a VPN
+- Copies files to app-1 :: -L does not copy files, scp does that.
+- Opens port 5433 publicly :: It listens on localhost by default and does not open port 5433 publicly.
+- Creates a VPN :: It is a port forward, not a VPN.
 > It is a local port forward through the SSH connection.
 ```
 

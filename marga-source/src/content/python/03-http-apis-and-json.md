@@ -141,31 +141,31 @@ edge: parse | out
 
 ```quiz
 Q: What happens if you call requests.get(url) without a timeout?
-- It uses a safe 30 second default
+- It uses a safe 30 second default :: There is no safe 30 second default.
 + It can wait indefinitely if the server never responds
-- It raises an error immediately
-- It retries three times
+- It raises an error immediately :: It does not raise at once.
+- It retries three times :: It does not retry.
 > requests has no default timeout, so you must set one.
 
 Q: What does resp.raise_for_status() do?
-- Retries failed requests
+- Retries failed requests :: It does not retry.
 + Raises an exception for 4xx and 5xx responses
-- Parses the JSON body
-- Prints the status code
+- Parses the JSON body :: It does not parse JSON.
+- Prints the status code :: It does not print.
 > It stops your code from treating an error response as valid data.
 
 Q: Where should an API token be stored for a script?
-- In a constant at the top of the file
-- In the repository README
+- In a constant at the top of the file :: A constant in the file gets committed.
+- In the repository README :: A README is public.
 + In an environment variable or secret store read at runtime
-- In the URL query string
+- In the URL query string :: A query string is logged.
 > Secrets in code leak through repositories, logs and screenshots.
 
 Q: Why be careful retrying a POST request?
-- POST is not supported by the retry library
+- POST is not supported by the retry library :: POST is supported by retry libraries.
 + A retry after a timeout might create a duplicate resource
-- Servers reject repeated POSTs
-- It uses more bandwidth
+- Servers reject repeated POSTs :: Servers do not reject repeats by default.
+- It uses more bandwidth :: Bandwidth is not the reason.
 > POST is not idempotent by default, so repeats can have side effects.
 ```
 

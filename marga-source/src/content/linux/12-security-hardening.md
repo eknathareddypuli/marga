@@ -133,31 +133,31 @@ Review connection logs for unknown sources, rotate any credentials stored in the
 
 ```quiz
 Q: What is the first step in reducing a server's attack surface?
-- Install an antivirus
+- Install an antivirus :: Antivirus does not reduce the number of exposed services.
 + List listening services and remove or restrict what is not needed
-- Change the hostname
-- Add more users
+- Change the hostname :: A hostname change has no security effect on exposure.
+- Add more users :: More users add accounts to defend, they do not reduce exposure.
 > You cannot protect what you do not know is exposed.
 
 Q: What does a default-deny firewall policy mean?
-- All traffic is allowed unless blocked
+- All traffic is allowed unless blocked :: Allowing all unless blocked is a default-allow policy.
 + Incoming traffic is blocked unless a rule explicitly allows it
-- Only outgoing traffic is blocked
-- The firewall is off
+- Only outgoing traffic is blocked :: Default deny concerns incoming traffic first, not outgoing only.
+- The firewall is off :: A firewall with a default-deny policy is on and enforcing.
 > Allow lists are safer than block lists.
 
 Q: What should you do when SELinux blocks an application?
-- Disable SELinux
+- Disable SELinux :: Disabling SELinux removes a protective layer instead of fixing the label or boolean.
 + Read the denial and adjust the label, boolean or port the app needs
-- Run the app as root
-- Reboot
+- Run the app as root :: Running as root does not stop SELinux from denying access.
+- Reboot :: A reboot does not change the denial that the policy produces.
 > Fix the specific permission rather than removing the protection.
 
 Q: Why ship audit logs off the host?
-- To save disk space
+- To save disk space :: Shipping logs off the host does not save space on it as the main reason.
 + An attacker who compromises the host can alter local logs
-- Logs are not allowed locally
-- To speed up the server
+- Logs are not allowed locally :: Logs can be stored locally, but local logs can be edited by an intruder.
+- To speed up the server :: Speed of the server is not the purpose of remote logging.
 > Remote logs preserve evidence after a compromise.
 ```
 

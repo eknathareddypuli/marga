@@ -172,31 +172,31 @@ journalctl -u myapp -n 20
 
 ```quiz
 Q: What does kill 2211 send by default?
-- SIGKILL
+- SIGKILL :: SIGKILL is signal 9 and must be asked for with -9.
 + SIGTERM
-- SIGHUP
-- SIGSTOP
+- SIGHUP :: SIGHUP is signal 1 and must be requested.
+- SIGSTOP :: SIGSTOP pauses and must be requested.
 > kill sends SIGTERM (15) unless you choose another signal. It asks the process to shut down cleanly.
 
 Q: Why is kill -9 a last resort?
-- It is slower than other signals
+- It is slower than other signals :: kill -9 is not slower, it is immediate.
 + The process cannot catch it, so it gets no chance to clean up and may leave locks or partial data
-- It only works for root
-- It restarts the process
+- It only works for root :: It also works for your own processes.
+- It restarts the process :: It does not restart the process.
 > SIGKILL is handled by the kernel. The process cannot run shutdown code.
 
 Q: You edited /etc/systemd/system/shop.service. What must you run before restarting?
-- systemctl enable shop
+- systemctl enable shop :: enable only sets boot behaviour and does not reload unit files.
 + systemctl daemon-reload
-- systemctl mask shop
-- reboot
+- systemctl mask shop :: mask blocks the unit from starting.
+- reboot :: A reboot is not needed and wastes time.
 > systemd caches unit definitions. daemon-reload makes it read your changes.
 
 Q: A service exits with status=203/EXEC. What does that mean?
-- The service ran out of memory
-- The network was unavailable
+- The service ran out of memory :: Memory exhaustion shows as an OOM kill, not an exec error.
+- The network was unavailable :: A network problem does not produce an exec status.
 + systemd could not execute the ExecStart binary, often a wrong path or missing execute permission
-- The service was stopped by an administrator
+- The service was stopped by an administrator :: A stop by an administrator has its own status.
 > 203/EXEC is an exec failure. Check the path in ExecStart, that the file exists and that it is executable.
 ```
 

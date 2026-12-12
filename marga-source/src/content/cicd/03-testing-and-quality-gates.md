@@ -46,7 +46,7 @@ unit:
 integration:
   stage: test
   services:
-    - postgres:16
+    - postgres:17
   script:
     - python -m pytest tests/integration -q
 
@@ -145,31 +145,31 @@ Run integration tests against a database built by the same migrations that produ
 
 ```quiz
 Q: Why keep most tests at the unit level?
-- Unit tests are required by law
+- Unit tests are required by law :: Unit tests are a practice, not a legal requirement.
 + They are fast and cheap, so failures are found early and precisely
-- They test the whole system
-- They need no code
+- They test the whole system :: The whole system is exercised by end to end tests, which are slower.
+- They need no code :: Unit tests are code and still need to be written.
 > The pyramid shape keeps feedback fast and maintenance low.
 
 Q: Why run lint before slow tests?
-- Lint results are more accurate
+- Lint results are more accurate :: Lint is not more accurate than tests, it is just faster.
 + It fails in seconds and saves waiting for expensive stages
-- Tests need lint to run
-- It is a security requirement
+- Tests need lint to run :: Tests can run without lint.
+- It is a security requirement :: It is a speed benefit, not a security requirement.
 > Order stages from cheapest to most expensive.
 
 Q: What is a good response to a flaky test?
-- Re-run it until it passes
+- Re-run it until it passes :: Re-running until it passes hides a real problem and wastes time.
 + Quarantine it, assign an owner and fix or remove it
-- Ignore all failures
-- Disable the pipeline
+- Ignore all failures :: Ignoring all failures removes the value of testing.
+- Disable the pipeline :: Disabling the pipeline stops all delivery for one flaky test.
 > Retrying hides the problem and erodes trust in the build.
 
 Q: What does a quality gate do?
 + Automatically fails the pipeline when a defined standard is not met
-- Deploys to production
-- Writes tests for you
-- Increases coverage
+- Deploys to production :: Deployment is a separate stage that a gate may block.
+- Writes tests for you :: Tests are written by people, not by a gate.
+- Increases coverage :: A gate blocks a build that falls short, it does not raise coverage by itself.
 > Gates turn standards into enforced rules.
 ```
 

@@ -116,31 +116,31 @@ edge: cause | fix
 
 ```quiz
 Q: Which command shows only errors for the shop service between 14:00 and 14:10?
-- journalctl -u shop -f
+- journalctl -u shop -f :: -f follows live output and ignores the time window and priority.
 + journalctl -u shop -p err --since "14:00" --until "14:10"
-- dmesg -T | grep shop
-- cat /var/log/shop
+- dmesg -T | grep shop :: dmesg shows kernel messages, not the shop unit's journal entries.
+- cat /var/log/shop :: A plain cat of a file does not filter by unit, priority or time, and the unit may log to the journal only.
 > -u picks the unit, -p err filters by severity and --since/--until bound the time window.
 
 Q: nginx logs "connect() failed (111: Connection refused) while connecting to upstream". What does it indicate?
-- The upstream replied too slowly
-- The upstream returned an error page
+- The upstream replied too slowly :: A slow reply would show as a timeout, not as a refused connection.
+- The upstream returned an error page :: An error page means the upstream answered, so the connection was not refused.
 + Nothing was listening on the upstream address and port
-- The TLS certificate expired
+- The TLS certificate expired :: An expired certificate gives a TLS handshake error, not code 111.
 > Error 111 means the connection was actively refused, usually because no process was listening.
 
 Q: A service log shows "status=9/KILL" and nobody ran kill. Where do you look next?
-- /etc/passwd
+- /etc/passwd :: /etc/passwd lists accounts and has no kill record.
 + The kernel log with dmesg -T for an out-of-memory kill
-- The nginx access log
-- /var/lib
+- The nginx access log :: The nginx access log records requests and will not show who killed a service.
+- /var/lib :: /var/lib holds state data, not kernel decisions.
 > Signal 9 not sent by a person often comes from the kernel OOM killer. dmesg records it.
 
 Q: Why does the logrotate example use copytruncate?
-- It encrypts the log
+- It encrypts the log :: copytruncate does not encrypt anything, it copies and empties the live file.
 + It lets programs that keep the log file open continue writing without a restart
-- It deletes logs immediately
-- It increases the log size
+- It deletes logs immediately :: It keeps the data in the rotated copy, so it does not delete logs immediately.
+- It increases the log size :: It does not increase log size, and the copy step may even use extra space briefly.
 > copytruncate copies the file and truncates the original in place, so the writer's open file handle stays valid.
 ```
 

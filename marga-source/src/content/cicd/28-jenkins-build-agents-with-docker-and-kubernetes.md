@@ -19,7 +19,7 @@ A **static agent** is a machine you set up once and connect over SSH or the inbo
 
 ```groovy
 pipeline {
-  agent { docker { image 'node:22-alpine' } }
+  agent { docker { image 'node:24-alpine' } }
   stages { stage('Test') { steps { sh 'npm ci && npm test' } } }
 }
 ```
@@ -38,7 +38,7 @@ pipeline {
         spec:
           containers:
           - name: node
-            image: node:22-alpine
+            image: node:24-alpine
             command: [sleep]
             args: [infinity]
             resources: { requests: { cpu: 500m, memory: 1Gi } }

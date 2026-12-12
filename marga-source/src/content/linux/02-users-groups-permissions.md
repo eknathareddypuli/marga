@@ -152,31 +152,31 @@ ls -ld /srv/app
 
 ```quiz
 Q: What does chmod 640 file set?
-- Owner read and execute, group read, others none
+- Owner read and execute, group read, others none :: 640 gives the owner read and write, not execute.
 + Owner read and write, group read, others no access
-- Owner read, group write, others read
-- Everyone read and write
+- Owner read, group write, others read :: Group has read, others have no access, so others do not get read.
+- Everyone read and write :: Read and write for everyone would be 666.
 > 6 is rw- for the owner, 4 is r-- for the group, and 0 is --- for others.
 
 Q: A file is mode 644 but the web server still cannot read it. What is the most likely cause?
-- The file is too large
+- The file is too large :: File size does not block reading when a file is 644.
 + A parent directory lacks the execute bit for the web server's user
-- The file name is too long
-- Linux caches permissions for an hour
+- The file name is too long :: File name length is not a limit that causes this.
+- Linux caches permissions for an hour :: Linux does not cache permissions for an hour.
 > To reach a file you need execute permission on every directory in the path. namei -l shows which one blocks access.
 
 Q: Which mode is correct for an SSH private key?
-- 777
-- 644
+- 777 :: 777 lets anyone read and write the key and ssh refuses it.
+- 644 :: 644 lets other users read the private key, which ssh rejects.
 + 600
-- 666
+- 666 :: 666 lets others read and write it.
 > ssh refuses private keys that other users can read. 600 limits access to the owner.
 
 Q: Why use visudo rather than editing /etc/sudoers with a normal editor?
-- visudo is faster
+- visudo is faster :: Speed is not the reason for visudo.
 + It validates syntax before saving, so a typo cannot lock you out of sudo
-- It gives you root permanently
-- It removes the need for passwords
+- It gives you root permanently :: visudo does not give permanent root.
+- It removes the need for passwords :: It does not change password rules.
 > A broken sudoers file can disable sudo entirely. visudo refuses to save invalid syntax.
 ```
 

@@ -125,31 +125,31 @@ A nightly export is scanning large tables at the same time as users query. Optio
 
 ```quiz
 Q: A 4-core server shows load average 11.86. What is the most accurate interpretation?
-- The server is idle
+- The server is idle :: Load 11.86 on four cores is far above one task per core, so the server is not idle.
 + Roughly three times as many tasks want to run or are blocked as there are cores, so work is queueing
-- The server has 11 CPUs
-- Memory is full
+- The server has 11 CPUs :: Load average is not a count of CPUs, the host still has four.
+- Memory is full :: Load average counts runnable and blocked tasks, so it does not by itself say memory is full.
 > Load is a queue length. Compare it with core count, and note that blocked I/O tasks count on Linux.
 
 Q: In vmstat, the wa column is 81. What does that suggest?
-- The CPU is overheating
+- The CPU is overheating :: High wa means waiting on I/O, which is not a temperature reading.
 + The CPU is spending most of its time waiting for disk I/O
-- The system is out of memory
-- The network is saturated
+- The system is out of memory :: Running out of memory usually shows as swapping or a high si and so, not wa.
+- The network is saturated :: A saturated network does not appear as I/O wait in vmstat.
 > wa is the percentage of CPU time spent waiting for I/O to complete, pointing at storage.
 
 Q: free -h shows only 200 MB in the free column but 9 GB in available. What does that mean?
 + Plenty of memory is available because much of it is reclaimable cache
-- The machine is about to run out of memory
-- Swap is exhausted
-- The kernel has a memory leak
+- The machine is about to run out of memory :: Available, not free, is the estimate of what can be given to programs, so 9 GB means no immediate shortage.
+- Swap is exhausted :: Swap use is shown on its own line, not by the free column.
+- The kernel has a memory leak :: A leak would show as steadily falling available memory, not a large cache.
 > Linux uses spare memory for file cache. The available column estimates what can be used without swapping.
 
 Q: In the USE method, what does saturation mean?
-- How much a resource costs
+- How much a resource costs :: Cost is not one of the USE terms.
 + Whether work is waiting because the resource is fully used
-- The number of errors
-- The age of the hardware
+- The number of errors :: The number of errors is the E in USE.
+- The age of the hardware :: Hardware age is not a USE measure.
 > Utilization is how busy, saturation is queued work, and errors are failures. All three are checked for each resource.
 ```
 

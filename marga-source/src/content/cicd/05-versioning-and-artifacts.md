@@ -134,31 +134,31 @@ Resolve the digest to a build, then to a source revision via the labels. From no
 
 ```quiz
 Q: What does "build once, promote" mean?
-- Build separately for each environment
+- Build separately for each environment :: Separate builds per environment produce different artifacts, so tests do not apply.
 + Build a single artifact and deploy that same artifact through every environment
-- Build only in production
-- Build manually
+- Build only in production :: Building only in production skips testing.
+- Build manually :: Manual builds are not repeatable.
 > Promotion keeps what you test identical to what you ship.
 
 Q: Under SemVer, a backward-compatible bug fix increments which number?
-- MAJOR
-- MINOR
+- MAJOR :: MAJOR is for incompatible changes.
+- MINOR :: MINOR is for new compatible features.
 + PATCH
-- None
+- None :: A fix does increment a number, namely PATCH.
 > PATCH is for compatible fixes; MINOR for compatible features; MAJOR for breaking changes.
 
 Q: Why must database changes be backward compatible for safe rollback?
-- Databases cannot change
+- Databases cannot change :: Databases can change, which is why compatibility matters.
 + The previous application version must still work with the current schema
-- It makes migrations faster
-- It is required by Kubernetes
+- It makes migrations faster :: Compatibility is about safe rollback, not speed.
+- It is required by Kubernetes :: It is not a Kubernetes rule.
 > Expand first, switch, then contract later.
 
 Q: How do you find which source revision a running container was built from?
-- Ask the team
+- Ask the team :: Asking the team depends on memory and is not reliable.
 + Read labels or metadata attached to the artifact at build time
-- Restart the container
-- Guess from the date
+- Restart the container :: Restarting a container reruns the same image and reveals nothing about its source.
+- Guess from the date :: Dates do not map to a single revision.
 > Recording the revision with the artifact makes production auditable.
 ```
 

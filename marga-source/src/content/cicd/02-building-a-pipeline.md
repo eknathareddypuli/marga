@@ -164,31 +164,31 @@ A good rule: if a step only works on one machine, the pipeline has found an unde
 
 ```quiz
 Q: Why use single quotes around sh commands that reference secret variables in a Jenkinsfile?
-- Single quotes make commands faster
+- Single quotes make commands faster :: Speed is not the reason for single quotes.
 + The shell expands the variable, so Groovy does not interpolate the secret into the command text
-- Double quotes are not valid Groovy
-- Jenkins requires it for all commands
+- Double quotes are not valid Groovy :: Double quotes are valid in Groovy, they just interpolate the value into the command text.
+- Jenkins requires it for all commands :: Jenkins does not require single quotes for every command.
 > Groovy interpolation of secrets can expose them in logs and process lists.
 
 Q: What does a when { branch 'main' } condition do?
-- Skips the whole pipeline
+- Skips the whole pipeline :: A when condition affects one stage, not the whole pipeline.
 + Runs that stage only for builds on the main branch
-- Merges the branch
-- Forces a deploy
+- Merges the branch :: It does not merge branches.
+- Forces a deploy :: It controls whether a stage runs, it does not force a deploy.
 > Conditions restrict stages, such as push and deploy, to the right branch.
 
 Q: How should a pipeline obtain a registry password?
-- From a variable in the Jenkinsfile
+- From a variable in the Jenkinsfile :: A password in the Jenkinsfile is stored in the repository for everyone to read.
 + From the CI credential store, injected with withCredentials
-- From the Docker image
-- By asking in the log
+- From the Docker image :: A registry password in an image would be shipped with it.
+- By asking in the log :: Asking in a log exposes the secret to anyone who reads the log.
 > Credentials are stored centrally, injected only where needed and masked.
 
 Q: What does the post { always { ... } } block do?
-- Runs only if the build succeeds
+- Runs only if the build succeeds :: Running only on success is what post success does, not always.
 + Runs after the stages regardless of the outcome
-- Runs before checkout
-- Retries the build
+- Runs before checkout :: Checkout is a stage and post runs after the stages.
+- Retries the build :: Retrying a build uses a retry option, not post always.
 > It is used for cleanup and notifications.
 ```
 

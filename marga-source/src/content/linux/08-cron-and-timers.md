@@ -166,31 +166,31 @@ grep CRON /var/log/syslog | tail -3
 
 ```quiz
 Q: Why does a script work in your shell but fail in cron?
-- Cron is slower
+- Cron is slower :: Cron is not slower, the environment is different.
 + Cron runs with a minimal environment, including a short PATH
-- Cron blocks scripts
-- Cron only runs Python
+- Cron blocks scripts :: Cron does not block scripts.
+- Cron only runs Python :: Cron runs any language, not only Python.
 > Use absolute paths and set PATH and other variables explicitly.
 
 Q: What does flock -n do in a cron line?
-- Makes the job run faster
+- Makes the job run faster :: flock does not speed a job up.
 + Skips the run if a previous run still holds the lock
-- Encrypts the job
-- Locks the crontab file
+- Encrypts the job :: It does not encrypt anything.
+- Locks the crontab file :: It locks a file, not the crontab.
 > It prevents overlapping executions.
 
 Q: What does Persistent=true do in a systemd timer?
-- Repeats the job forever
+- Repeats the job forever :: Repeating forever is not what a timer does, Persistent only decides whether a missed run is caught up.
 + Runs a missed job when the system comes back up
-- Keeps logs permanently
-- Prevents the timer from stopping
+- Keeps logs permanently :: Persistent concerns when the job runs, it does nothing to retain logs.
+- Prevents the timer from stopping :: It does not stop or hold the timer, it only affects catching up after downtime.
 > Cron skips missed runs; a persistent timer catches up.
 
 Q: How do you detect that a scheduled job silently stopped?
-- Read the logs every day
+- Read the logs every day :: Reading logs daily is manual and a silent stop leaves no line to notice.
 + Alert when its success signal or heartbeat is missing
-- Restart the server weekly
-- Disable the job
+- Restart the server weekly :: Restarting weekly does not tell you the job stopped and may hide the cause.
+- Disable the job :: Disabling the job removes the thing you wanted to monitor.
 > A dead man's switch turns silence into an alert.
 ```
 

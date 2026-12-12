@@ -116,31 +116,31 @@ Call the environment's interpreter by absolute path in cron or systemd, so no ac
 
 ```quiz
 Q: Why create a virtual environment per project?
-- It makes Python run faster
-- It is required by the pip command
+- It makes Python run faster :: A venv does not speed up Python.
+- It is required by the pip command :: pip does not require a venv.
 + It isolates each project's packages so versions do not conflict
-- It encrypts the installed packages
+- It encrypts the installed packages :: A venv does not encrypt packages.
 > Separate environments stop one project's dependencies from breaking another or the operating system's tools.
 
 Q: What does `python -m pip freeze > requirements.txt` produce?
-- A compiled copy of your script
+- A compiled copy of your script :: A compiled copy is not produced.
 + A list of installed packages with exact versions, usable to recreate the environment
-- A backup of the interpreter
-- A list of unused packages
+- A backup of the interpreter :: The interpreter is not backed up.
+- A list of unused packages :: Unused packages are not listed.
 > Pinned versions let teammates and pipelines install exactly what you tested.
 
 Q: What does the `if __name__ == "__main__"` guard do?
-- Prevents the script from running at all
+- Prevents the script from running at all :: The guard does not stop the script.
 + Runs the code only when the file is executed, not when it is imported
-- Checks that Python 3 is installed
-- Converts the script to a module
+- Checks that Python 3 is installed :: It does not check the version.
+- Converts the script to a module :: It does not convert a script.
 > It lets the same file be both a runnable script and an importable library.
 
 Q: How should cron run a script that needs a virtual environment?
-- Activate the environment with a login shell prompt
+- Activate the environment with a login shell prompt :: Activating in cron needs a shell prompt that cron lacks.
 + Call the environment's interpreter by absolute path, such as .venv/bin/python
-- Install the packages system-wide first
-- Run it as root
+- Install the packages system-wide first :: System wide installs defeat isolation.
+- Run it as root :: Root is not needed.
 > Absolute paths work without an interactive activation step.
 ```
 

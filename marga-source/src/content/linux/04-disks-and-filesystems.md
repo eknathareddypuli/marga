@@ -138,31 +138,31 @@ sudo truncate -s 0 /var/log/app/app.log
 
 ```quiz
 Q: df -h shows plenty of free space but writes fail with "No space left on device". What should you check next?
-- The CPU temperature
+- The CPU temperature :: CPU temperature does not cause a disk full message.
 + Inode usage with df -i
-- The system clock
-- The SSH configuration
+- The system clock :: The system clock does not fill disks.
+- The SSH configuration :: SSH configuration is unrelated to disk writes.
 > A filesystem can run out of inodes even with free blocks. df -i shows inode usage.
 
 Q: What does lsof +L1 list?
-- Files larger than 1 GB
-- Files owned by user 1
+- Files larger than 1 GB :: It is not about large files, it lists deleted but open ones.
+- Files owned by user 1 :: It is not about ownership.
 + Open files that have been deleted, which still hold disk space
-- Files modified in the last day
+- Files modified in the last day :: It is not about modification time.
 > +L1 selects open files with a link count below one, meaning they have been unlinked but are still in use.
 
 Q: Why use du -x when scanning /var?
-- It makes du faster by skipping hidden files
+- It makes du faster by skipping hidden files :: -x does not skip hidden files.
 + It stays on one filesystem and does not cross into other mounts
-- It shows inode counts
-- It deletes empty directories
+- It shows inode counts :: Inode counts are shown by df -i, not du -x.
+- It deletes empty directories :: du never deletes anything.
 > -x restricts du to the starting filesystem, which keeps results accurate when other disks are mounted below it.
 
 Q: What should you do before rebooting after editing /etc/fstab?
-- Nothing, the system will repair it
+- Nothing, the system will repair it :: The system will not repair a broken fstab at boot.
 + Run sudo mount -a to confirm every entry mounts without error
-- Remove all other entries
-- Format the disk again
+- Remove all other entries :: Removing other entries could make boot worse.
+- Format the disk again :: Formatting the disk destroys data.
 > mount -a attempts every entry now, so a mistake appears while you can still fix it.
 ```
 

@@ -133,31 +133,31 @@ shop-api   3/3     3            3
 
 ```quiz
 Q: What is the main security advantage of pull-based delivery?
-- It is faster
+- It is faster :: Speed is not the point of pull based delivery, credential exposure is.
 + Cluster credentials stay inside the cluster instead of being held by the CI system
-- It removes the need for review
-- It skips testing
+- It removes the need for review :: Review is still needed.
+- It skips testing :: Testing still happens.
 > The controller already runs in the cluster, so CI does not need cluster-admin access.
 
 Q: What does selfHeal: true do in an Argo CD Application?
-- Rebuilds images
+- Rebuilds images :: Building images is a CI job, not what selfHeal does.
 + Reverts manual changes in the cluster back to the stored configuration
-- Deletes the Application
-- Encrypts Secrets
+- Deletes the Application :: selfHeal acts on drift and does not delete the Application.
+- Encrypts Secrets :: Encrypting Secrets is done by other tools.
 > It enforces that the live state keeps matching the desired state.
 
 Q: You scale a Deployment by hand and it returns to its old size. Why?
-- A node failed
+- A node failed :: A node failure would not restore the exact old size.
 + The controller reconciled the cluster back to the stored configuration
-- kubectl is broken
-- The image is old
+- kubectl is broken :: kubectl worked, the controller then changed it back.
+- The image is old :: An old image does not change the replica count.
 > Make the change in configuration, or pause sync as a deliberate break-glass step.
 
 Q: Why keep application code and deployment configuration separate?
-- Registries require it
+- Registries require it :: Registries do not require a split.
 + A code commit is not automatically a deploy request, and environments can be controlled separately
-- It makes images smaller
-- It removes the need for CI
+- It makes images smaller :: Image size is not affected.
+- It removes the need for CI :: CI is still needed.
 > Separation gives clearer ownership and safer promotion.
 ```
 

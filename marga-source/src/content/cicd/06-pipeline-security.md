@@ -142,31 +142,31 @@ Deactivate the key, review everything it did, terminate rogue resources, and del
 
 ```quiz
 Q: What is the main advantage of OIDC workload identity in a pipeline?
-- It makes builds faster
+- It makes builds faster :: Speed is not the aim of OIDC.
 + Jobs receive short-lived credentials, so no long-lived secret needs to be stored
-- It replaces code review
-- It encrypts the source
+- It replaces code review :: Code review is a separate control.
+- It encrypts the source :: OIDC does not encrypt source, it provides short lived identity.
 > Short-lived federated credentials limit what a leak can do.
 
 Q: Why use ephemeral build runners?
-- They cost less
+- They cost less :: Cost is not the main reason for ephemeral runners.
 + Nothing persists between jobs, so one compromised job cannot affect later ones
-- They run tests faster
-- They avoid caching
+- They run tests faster :: Test speed is not changed.
+- They avoid caching :: Caching can still be provided on purpose.
 > Fresh runners remove leftover credentials and malware.
 
 Q: A secret was printed in a public pipeline log. What is the first action?
-- Delete the log
+- Delete the log :: Deleting the log does not help, the secret was already seen.
 + Revoke or rotate the secret immediately
-- Wait for an alert
-- Restart the runner
+- Wait for an alert :: Waiting leaves the secret usable.
+- Restart the runner :: A new runner does not revoke the leaked value.
 > Assume it is compromised; revoke first, then investigate.
 
 Q: Why pin third-party pipeline plugins to a version or digest?
 + A floating tag can be moved to malicious code
-- Pinned plugins run faster
-- Plugins cannot be updated otherwise
-- It is required by YAML
+- Pinned plugins run faster :: Pinning does not affect download speed.
+- Plugins cannot be updated otherwise :: Plugins can still be updated by changing the pin on purpose.
+- It is required by YAML :: YAML does not require pinning.
 > Pins make changes deliberate and reviewable.
 ```
 

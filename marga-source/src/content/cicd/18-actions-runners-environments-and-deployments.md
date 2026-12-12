@@ -40,7 +40,7 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - run: ./deploy.sh
         env:
           TOKEN: ${{ secrets.PROD_TOKEN }}

@@ -144,31 +144,31 @@ To prevent a repeat, make the deploy script verify the link with `readlink -f` a
 
 ```quiz
 Q: Where do you normally find system-wide configuration files on Linux?
-- /var/log
+- /var/log :: /var/log holds logs and variable data, not configuration.
 + /etc
-- /proc
-- /tmp
+- /proc :: /proc is virtual kernel data, not stored configuration files.
+- /tmp :: /tmp holds temporary files that may be cleared on reboot.
 > Configuration lives in /etc. /var/log holds logs, /proc is live kernel data and /tmp is temporary scratch space.
 
 Q: You run grep -rn "listen 443" /etc/nginx. What does it do?
-- Lists files named listen 443
+- Lists files named listen 443 :: It searches file contents and does not list files by name.
 + Searches inside every file under /etc/nginx and prints matching lines with line numbers
-- Opens port 443 for nginx
-- Deletes lines that contain listen 443
+- Opens port 443 for nginx :: grep only reads, it does not change nginx or its ports.
+- Deletes lines that contain listen 443 :: grep never deletes lines, it only prints matches.
 > grep searches file contents. -r recurses into directories and -n prints the line number of each match.
 
 Q: A symbolic link's target directory is deleted. What happens to the link?
-- The link is deleted automatically
-- The link points to the parent directory
+- The link is deleted automatically :: A symlink is not deleted when its target is removed, it simply dangles.
+- The link points to the parent directory :: It does not switch to the parent directory.
 + The link remains but is broken because its path points at nothing
-- The link becomes a hard link
+- The link becomes a hard link :: A symlink never turns into a hard link.
 > A symlink only stores a path. If the target disappears the link stays in place and fails when followed.
 
 Q: Why use ln -sfn instead of ln -sf when replacing a link that points to a directory?
-- It makes the link read-only
+- It makes the link read-only :: -n does not make the link read only.
 + It stops ln from creating a new link inside the existing target directory
-- It copies the directory
-- It follows the link to delete the old release
+- It copies the directory :: ln does not copy directories.
+- It follows the link to delete the old release :: It does not follow the link to delete the old release.
 > Without -n, ln follows the existing link to the directory and creates the new link inside it. -n treats the link itself as the thing to replace.
 ```
 

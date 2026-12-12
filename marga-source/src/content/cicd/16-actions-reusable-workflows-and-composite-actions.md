@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - run: ./deploy.sh
         env:
           DEPLOY_KEY: ${{ secrets.deploy_key }}

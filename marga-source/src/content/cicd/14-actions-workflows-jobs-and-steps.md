@@ -29,7 +29,7 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - id: ver
         run: echo "version=1.4.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
       - run: make build
@@ -37,7 +37,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - run: echo "testing ${{ needs.build.outputs.version }}"
       - run: make test
 ```
@@ -47,6 +47,10 @@ A **workflow** is one YAML file in `.github/workflows/`. Each **job** runs on it
 ## Passing data
 
 Steps write `name=value` lines to the file named by `$GITHUB_OUTPUT`, and a job exposes them through `outputs`. Later jobs read them as `needs.<job>.outputs.<name>`. Keep outputs small. For files, use `actions/upload-artifact` and `actions/download-artifact`.
+
+## Runner labels
+
+`runs-on: ubuntu-latest` means "the newest Ubuntu image GitHub supports", and that label moves. It began migrating from Ubuntu 24.04 to 26.04 in October 2026, which changed preinstalled tools and versions for workflows that never edited a line. Use `ubuntu-latest` for quick experiments. For anything you depend on, pin a version such as `ubuntu-24.04` or `ubuntu-26.04` and move on purpose, after testing.
 
 ## Reading a run
 

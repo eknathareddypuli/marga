@@ -123,31 +123,31 @@ Then fix the real issue, which was an application depending on an old library, a
 
 ```quiz
 Q: What does apt update do?
-- Upgrades all installed packages
+- Upgrades all installed packages :: Upgrading packages is apt upgrade.
 + Refreshes the list of available packages from the repositories
-- Removes unused packages
-- Installs security patches
+- Removes unused packages :: Removing unused packages is apt autoremove.
+- Installs security patches :: Patches arrive only after the list is refreshed and an upgrade is run.
 > It updates the index only; apt upgrade installs newer versions.
 
 Q: Why are repository signing keys important?
-- They speed up downloads
+- They speed up downloads :: Keys do not speed up downloads.
 + They let the system verify packages really come from the repository owner
-- They encrypt installed files
-- They are needed for apt purge
+- They encrypt installed files :: Installed files are not encrypted by them.
+- They are needed for apt purge :: purge does not use signing keys.
 > Signature checks stop tampered or spoofed packages from installing.
 
 Q: How do you find which package owns /usr/sbin/nginx on Debian?
-- apt show /usr/sbin/nginx
+- apt show /usr/sbin/nginx :: apt show describes a package, not file ownership.
 + dpkg -S /usr/sbin/nginx
-- apt-cache policy
-- dnf history
+- apt-cache policy :: apt-cache policy shows versions and sources.
+- dnf history :: dnf history is for another package family.
 > dpkg -S maps a file to its package; rpm -qf does the same on RPM systems.
 
 Q: What is the danger of leaving apt-mark hold in place?
-- It slows the server
+- It slows the server :: A held package does not slow the server.
 + The package misses security fixes and the hold is forgotten
-- It deletes configuration
-- It breaks apt
+- It deletes configuration :: A hold does not delete configuration.
+- It breaks apt :: apt still works for other packages.
 > Holds should be temporary, tracked and reviewed.
 ```
 

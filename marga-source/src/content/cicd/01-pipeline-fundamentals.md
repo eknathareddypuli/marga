@@ -117,31 +117,31 @@ The older build can finish last and overwrite the newer one.
 
 ```quiz
 Q: What is the difference between continuous delivery and continuous deployment?
-- There is none
+- There is none :: They are different, one has a human decide to release and the other releases automatically.
 + Delivery keeps every change releasable with a human release decision; deployment releases automatically
-- Deployment only applies to databases
-- Delivery excludes tests
+- Deployment only applies to databases :: Deployment is not limited to databases.
+- Delivery excludes tests :: Both include tests, so excluding tests is wrong for delivery.
 > Both automate the path; deployment removes the manual approval.
 
 Q: Why build the artifact once and promote it?
-- To save disk space
+- To save disk space :: Disk space is not the reason, consistency between test and production is.
 + So the thing you tested is exactly the thing you ship
-- Registries only allow one push
-- Tests require it
+- Registries only allow one push :: Registries accept many pushes, so this is not a registry limit.
+- Tests require it :: Tests do not require one artifact, but their results only apply to the artifact you ship.
 > Rebuilding introduces differences that were never tested.
 
 Q: Which check should run first in a pipeline?
 + Fast checks such as linting and unit tests
-- Long end-to-end tests
-- Production deployment
-- Manual approval
+- Long end-to-end tests :: Slow end to end tests first delay feedback for no gain.
+- Production deployment :: Production deployment before checks defeats the purpose of the pipeline.
+- Manual approval :: Manual approval belongs near the end, after automated checks pass.
 > Cheap, fast feedback first avoids wasting time on a doomed build.
 
 Q: Which metric measures how long it takes from commit to production?
-- Change failure rate
-- Time to restore service
+- Change failure rate :: Change failure rate measures how often releases break, not how long they take.
+- Time to restore service :: Time to restore measures recovery after a failure.
 + Lead time for changes
-- Deployment frequency
+- Deployment frequency :: Deployment frequency counts releases, not the delay from commit to production.
 > Lead time is the delay between a commit and its release.
 ```
 

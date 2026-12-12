@@ -167,31 +167,31 @@ def test_handles_spaces(tmp_path: Path):
 
 ```quiz
 Q: Why return an exit code from a CLI tool?
-- It makes the output colourful
+- It makes the output colourful :: Colour is unrelated.
 + Schedulers and pipelines use it to decide whether the run succeeded
-- It speeds up Python
-- It is needed for argparse
+- It speeds up Python :: Python speed is unrelated.
+- It is needed for argparse :: argparse does not need it.
 > A non-zero code signals failure to cron, monitoring and CI.
 
 Q: What is a mock used for in tests?
-- To encrypt test data
+- To encrypt test data :: Mocks do not encrypt.
 + To replace slow or risky dependencies such as network or disk calls
-- To format code
-- To install packages
+- To format code :: They do not format code.
+- To install packages :: They do not install packages.
 > Mocks let tests run fast and safely without touching real systems.
 
 Q: What does pytest's tmp_path fixture provide?
-- A copy of production data
+- A copy of production data :: It is not production data.
 + A fresh temporary directory for each test
-- A network connection
-- A virtual environment
+- A network connection :: It is not a connection.
+- A virtual environment :: It is not a venv.
 > It keeps tests isolated and clean.
 
 Q: How does packaging make a script available as a command?
-- By copying it to /usr/bin manually
+- By copying it to /usr/bin manually :: Manual copying is not packaging.
 + A scripts entry point in pyproject.toml makes pip install create the command
-- By renaming it to .exe
-- By running it with sudo
+- By renaming it to .exe :: Renaming to .exe does not work on Linux.
+- By running it with sudo :: sudo is not needed.
 > Entry points are the standard way to ship command-line tools.
 ```
 

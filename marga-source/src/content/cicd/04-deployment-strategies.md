@@ -112,31 +112,31 @@ edge: gate | back
 
 ```quiz
 Q: Which strategy gives the fastest rollback by switching traffic back?
-- Recreate
-- Rolling
+- Recreate :: Recreate stops the old version first, so there is no quick switch back.
+- Rolling :: Rolling updates replace instances gradually, so rolling back takes time.
 + Blue-green
-- Manual copy
+- Manual copy :: A manual copy is slow and error prone.
 > Blue-green keeps the old version running, so you only switch the router back.
 
 Q: What is the main purpose of a canary release?
-- To save money
+- To save money :: A canary is about limiting risk, not saving money.
 + To expose a small share of traffic first and limit the impact of a bad release
-- To skip testing
-- To avoid monitoring
+- To skip testing :: Canaries need testing, they do not replace it.
+- To avoid monitoring :: A canary depends on monitoring to judge the release.
 > Canaries trade speed for safety using real traffic.
 
 Q: What does expand and contract mean for database changes?
-- Add and remove servers
+- Add and remove servers :: It is about schema changes, not adding or removing servers.
 + Add new schema compatibly first, migrate, and remove the old schema only in a later release
-- Compress backups
-- Rename a column in place
+- Compress backups :: It has nothing to do with compressing backups.
+- Rename a column in place :: Renaming a column in place breaks the old version that is still running.
 > Both old and new code must work against the schema during the rollout.
 
 Q: How do feature flags help releases?
-- They remove the need for tests
+- They remove the need for tests :: Flags do not replace tests.
 + They let you deploy code switched off and release it separately, reversibly
-- They speed up builds
-- They encrypt traffic
+- They speed up builds :: Builds are not faster because of flags.
+- They encrypt traffic :: Flags do not encrypt traffic.
 > Deploy and release become separate decisions.
 ```
 

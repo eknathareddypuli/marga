@@ -26,14 +26,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - run: make test
 ```
 
 ```yaml
 # GitLab CI: .gitlab-ci.yml
 test:
-  image: alpine:3.20
+  image: alpine:3.24
   script:
     - make test
 ```
@@ -47,7 +47,7 @@ metadata:
 spec:
   steps:
     - name: test
-      image: alpine:3.20
+      image: alpine:3.24
       script: make test
 ```
 

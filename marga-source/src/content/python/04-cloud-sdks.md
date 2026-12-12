@@ -141,31 +141,31 @@ Pair this with a dry-run default, a tag-based allow list and snapshots before de
 
 ```quiz
 Q: What is the best way for a script on an EC2 instance to authenticate?
-- Embed an access key in the script
+- Embed an access key in the script :: An embedded key can leak.
 + Use the instance role through the default credential chain
-- Ask the user to type a key
-- Store a key in the AMI
+- Ask the user to type a key :: Asking a user does not work for automation.
+- Store a key in the AMI :: A key in an AMI is shared with copies.
 > Roles provide short-lived credentials without any secret in code.
 
 Q: Why use a paginator?
-- It makes calls faster
+- It makes calls faster :: Paging does not speed calls.
 + API responses are split into pages and you would otherwise see only the first
-- It encrypts results
-- It is needed for authentication
+- It encrypts results :: It does not encrypt.
+- It is needed for authentication :: Authentication is separate.
 > Without pagination, large result sets are silently truncated.
 
 Q: What does idempotent mean for an automation script?
-- It runs only once
+- It runs only once :: Idempotent does not mean only once.
 + Running it repeatedly has the same result as running it once
-- It never prints output
-- It requires admin rights
+- It never prints output :: It says nothing about output.
+- It requires admin rights :: It does not need admin rights.
 > Idempotent scripts are safe to retry and to schedule.
 
 Q: What does DefaultAzureCredential do?
 + Tries several credential sources in order, such as CLI login or managed identity
-- Stores your password
-- Creates a service principal
-- Disables authentication
+- Stores your password :: It does not store passwords.
+- Creates a service principal :: It does not create principals.
+- Disables authentication :: It does not disable auth.
 > The same code works locally and in Azure without changes.
 ```
 

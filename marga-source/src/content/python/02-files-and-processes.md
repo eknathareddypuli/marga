@@ -174,31 +174,31 @@ The file is closed and the data is flushed.
 
 ```quiz
 Q: Why pass a list to subprocess.run instead of a single string?
-- Lists run faster
+- Lists run faster :: Speed is not the reason.
 + The shell never interprets the arguments, which prevents injection and quoting bugs
-- Strings are not allowed
-- Lists enable colour output
+- Strings are not allowed :: Strings are allowed but risky.
+- Lists enable colour output :: Colour is unrelated.
 > Without shell=True, each list element is one argument exactly as given.
 
 Q: What does check=True do?
-- Verifies the command exists before running
+- Verifies the command exists before running :: check does not verify the command exists.
 + Raises CalledProcessError when the command exits non-zero
-- Validates the output format
-- Retries the command
+- Validates the output format :: It does not validate output.
+- Retries the command :: It does not retry.
 > It turns a silent failure into an exception you can handle or let stop the script.
 
 Q: What is the benefit of a with statement when opening a file?
 + The file is closed automatically, even if an error occurs
-- The file is encrypted
-- The file is read faster
-- The file is locked for other processes
+- The file is encrypted :: Files are not encrypted by with.
+- The file is read faster :: Reading speed is unchanged.
+- The file is locked for other processes :: with does not lock the file.
 > Context managers guarantee cleanup.
 
 Q: Why default a destructive script to dry-run mode?
-- It saves disk space
+- It saves disk space :: Disk space is unrelated.
 + Operators can review what would change before anything is deleted
-- It makes the script portable
-- It is required by Python
+- It makes the script portable :: Portability is unrelated.
+- It is required by Python :: Python does not require it.
 > Printing the plan first catches bad input before it causes damage.
 ```
 

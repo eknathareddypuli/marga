@@ -38,7 +38,7 @@ With **OpenID Connect**, the workflow requests a short-lived signed token and th
 
 ## Pin and restrict
 
-Third-party actions run with your job's access. Pin them to a full commit SHA, review updates, and let automated dependency updates propose new versions. Set `permissions:` to the minimum and require approval for workflows from first-time outside contributors.
+Third-party actions run with your job's access. Pin them to a full commit SHA, review updates, and let automated dependency updates propose new versions. A version tag such as `@v1` can be moved by whoever controls the repository. In March 2026 an attacker moved 76 of the 77 tags of the Trivy scanner's GitHub Action to code that stole credentials, and only workflows pinned to a SHA were safe. Treat a CI tool as privileged code, because it runs with your job's secrets. Set `permissions:` to the minimum and require approval for workflows from first-time outside contributors.
 
 ## Script injection
 

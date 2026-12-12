@@ -30,7 +30,7 @@ concurrent = 4
   name = "docker-builder"
   executor = "docker"
   [runners.docker]
-    image = "alpine:3.20"
+    image = "alpine:3.24"
     privileged = false
 ```
 
