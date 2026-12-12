@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8=' 'sha256-srcJ13SWS05I9K899Q242TsMhZRTL9pgGkZPdBVYTBs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.goatcounter.com; font-src 'self' data:; connect-src 'self' https://*.goatcounter.com https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>"Backup and ransomware recovery" cheat sheet | MARGA by EknathaLabs</title>
+<meta name="description" content=""Objectives, the 3-2-1-1-0 rule, immutability commands, restore test checks and a ransomware response order."">
+<link rel="canonical" href="https://marga.eknathalabs.com/cheatsheets/backup-recovery.html">
+<meta property="og:title" content=""Backup and ransomware recovery" cheat sheet">
+<meta property="og:description" content=""Objectives, the 3-2-1-1-0 rule, immutability commands, restore test checks and a ransomware response order."">
+<meta property="og:url" content="https://marga.eknathalabs.com/cheatsheets/backup-recovery.html">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../assets/app.css?v=9ac6afc4">
+<script src="../assets/a11y.js?v=9ac6afc4"></script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Cheat sheets"><a href="./">All cheat sheets</a><a href="../#/">Learning paths</a><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+  <header class="page-head">
+    <h1>"Backup and ransomware recovery" cheat sheet</h1>
+    <p class="lede">"Objectives, the 3-2-1-1-0 rule, immutability commands, restore test checks and a ransomware response order."</p>
+    <div class="actions"><button class="btn btn-quiet" type="button" data-print>Print</button><button class="btn btn-quiet" type="button" data-print data-pdf>Save as PDF</button><label class="print-style no-print"><span>Print style</span><select id="print-style" aria-label="Print and Save as PDF style"><option value="light">Light</option><option value="dark">Dark</option><option value="large">Large type</option></select></label></div>
+    <p id="pdf-hint" class="small" hidden>In the print dialog, choose "Save as PDF" as the destination.</p>
+    <div id="voice-slot"></div>
+  </header>
+  <article class="sheet"><h2 id="objectives-and-rules">Objectives and rules</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead><tbody><tr>
+<td>RPO</td>
+<td>Most data you can lose, in time</td>
+</tr>
+<tr>
+<td>RTO</td>
+<td>Longest the service can be down</td>
+</tr>
+<tr>
+<td>3-2-1-1-0</td>
+<td>3 copies, 2 media, 1 off site, 1 immutable or offline, 0 errors after testing</td>
+</tr>
+<tr>
+<td>Crash consistent</td>
+<td>Like a power cut, needs recovery</td>
+</tr>
+<tr>
+<td>Application consistent</td>
+<td>Flushed first, starts cleanly</td>
+</tr>
+</tbody></table></div>
+<h2 id="lock-a-copy-against-deletion">Lock a copy against deletion</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="aws s3api put-object-lock-configuration --bucket backups-vault \
+  --object-lock-configuration '{&quot;ObjectLockEnabled&quot;:&quot;Enabled&quot;,&quot;Rule&quot;:{&quot;DefaultRetention&quot;:{&quot;Mode&quot;:&quot;COMPLIANCE&quot;,&quot;Days&quot;:30}}}'
+aws s3api get-object-retention --bucket backups-vault --key db/latest.tar" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">aws s3api put-object-lock-configuration --bucket backups-vault \
+  --object-lock-configuration <span class="hljs-string">&#x27;{&quot;ObjectLockEnabled&quot;:&quot;Enabled&quot;,&quot;Rule&quot;:{&quot;DefaultRetention&quot;:{&quot;Mode&quot;:&quot;COMPLIANCE&quot;,&quot;Days&quot;:30}}}&#x27;</span>
+aws s3api get-object-retention --bucket backups-vault --key db/latest.tar</code></pre></div>
+<h2 id="prove-that-a-delete-fails">Prove that a delete fails</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="aws s3api delete-object --bucket backups-vault --key db/latest.tar --version-id &quot;$VID&quot;
+# expected: AccessDenied while retention is active" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">aws s3api delete-object --bucket backups-vault --key db/latest.tar --version-id <span class="hljs-string">&quot;<span class="hljs-variable">$VID</span>&quot;</span>
+<span class="hljs-comment"># expected: AccessDenied while retention is active</span></code></pre></div>
+<h2 id="verify-a-restored-file-set">Verify a restored file set</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="sha256sum -c manifest.sha256
+tar -tzf db-backup.tar.gz | head" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sha256sum</span> -c manifest.sha256
+tar -tzf db-backup.tar.gz | <span class="hljs-built_in">head</span></code></pre></div>
+<h2 id="verify-a-restored-database">Verify a restored database</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="pg_restore --list db.dump | head
+psql -d restored -c &quot;select count(*) from orders;&quot;
+psql -d restored -c &quot;select max(created_at) from orders;&quot;" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pg_restore --list db.dump | <span class="hljs-built_in">head</span>
+psql -d restored -c <span class="hljs-string">&quot;select count(*) from orders;&quot;</span>
+psql -d restored -c <span class="hljs-string">&quot;select max(created_at) from orders;&quot;</span></code></pre></div>
+<h2 id="backups-older-than-the-rpo">Backups older than the RPO</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="find /srv/backups -name '*.tar.gz' -mmin -1440 | wc -l
+ls -lt /srv/backups | head -5" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">find /srv/backups -name <span class="hljs-string">&#x27;*.tar.gz&#x27;</span> -mmin -1440 | <span class="hljs-built_in">wc</span> -l
+<span class="hljs-built_in">ls</span> -lt /srv/backups | <span class="hljs-built_in">head</span> -5</code></pre></div>
+<h2 id="ransomware-response-order">Ransomware response order</h2>
+<div class="code" data-lang="text"><button class="copy" type="button" data-copy="1. Contain: isolate hosts, disable accounts, protect backup jobs
+2. Preserve: logs, images, ransom note, action timeline
+3. Decide: last good restore point, legal and insurer involved
+4. Clean room: new identity and hosts, reset credentials and keys
+5. Restore by dependency order, scan, validate
+6. Return in stages with extra monitoring" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">1. Contain: isolate hosts, disable accounts, protect backup jobs
+2. Preserve: logs, images, ransom note, action timeline
+3. Decide: last good restore point, legal and insurer involved
+4. Clean room: new identity and hosts, reset credentials and keys
+5. Restore by dependency order, scan, validate
+6. Return in stages with extra monitoring</code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>A backup the same admin account can delete is not safe from ransomware. Keep one copy in a separate account with a lock.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Do not restore onto a network the attacker may still control. Rebuild identity first in a clean environment.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>A successful backup job proves only that files were written. Restore into isolation and check the data.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Encrypted backups are lost without their keys. Store and back up keys separately and test restoring with them.</p>
+</aside>
+</article>
+  <section class="refs" aria-labelledby="refs-h"><h2 id="refs-h">Official references</h2><p class="small">Read the vendor and project documentation for the full, current detail.</p><ul><li><a href="https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final" target="_blank" rel="noopener">NIST SP 800-34: Contingency Planning Guide</a><span class="host">csrc.nist.gov</span></li><li><a href="https://www.cisa.gov/stopransomware/ransomware-guide" target="_blank" rel="noopener">CISA #StopRansomware Guide</a><span class="host">www.cisa.gov</span></li><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html" target="_blank" rel="noopener">AWS: S3 Object Lock</a><span class="host">docs.aws.amazon.com</span></li></ul></section>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../#/interview">Interview questions</a><span class="visitors" id="visitors" hidden></span><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+<script src="../assets/voice.js?v=9ac6afc4"></script>
+<script src="../assets/counter.js?v=9ac6afc4"></script>
+<script>
+if(window.MargaCounter&&'marga-eknathalabs'){MargaCounter.init('marga-eknathalabs','#visitors');MargaCounter.hit(location.pathname.replace(/^.*\/cheatsheets\//,'/cheatsheets/'),document.title);}
+document.querySelectorAll('[data-print]').forEach(function(b){b.addEventListener('click',function(){if(window.MargaVoice)MargaVoice.stop();if(b.hasAttribute('data-pdf')){var n=document.getElementById('pdf-hint');if(n)n.hidden=false;}window.print();});});
+(function(){var ps=document.getElementById('print-style');if(!ps)return;ps.value=document.documentElement.getAttribute('data-a-print')||'light';ps.addEventListener('change',function(){if(window.MargaA11y){MargaA11y.set('print',ps.value);}else{document.documentElement.setAttribute('data-a-print',ps.value);}});})();
+if(window.MargaVoice){MargaVoice.mount(document.getElementById('voice-slot'),function(){return document.querySelector('.sheet');},document.querySelector('h1').textContent);}
+document.addEventListener('click',function(e){var b=e.target.closest('.copy');if(!b)return;var t=b.getAttribute('data-copy')||'';var done=function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){});}else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done();}catch(x){}a.remove();}});
+</script>
+</body>
+</html>

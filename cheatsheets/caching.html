@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8=' 'sha256-srcJ13SWS05I9K899Q242TsMhZRTL9pgGkZPdBVYTBs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.goatcounter.com; font-src 'self' data:; connect-src 'self' https://*.goatcounter.com https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>"Caching and Redis" cheat sheet | MARGA by EknathaLabs</title>
+<meta name="description" content=""Cache patterns, TTL habits, eviction policies, persistence settings and the commands to check a Redis server."">
+<link rel="canonical" href="https://marga.eknathalabs.com/cheatsheets/caching.html">
+<meta property="og:title" content=""Caching and Redis" cheat sheet">
+<meta property="og:description" content=""Cache patterns, TTL habits, eviction policies, persistence settings and the commands to check a Redis server."">
+<meta property="og:url" content="https://marga.eknathalabs.com/cheatsheets/caching.html">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../assets/app.css?v=9ac6afc4">
+<script src="../assets/a11y.js?v=9ac6afc4"></script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Cheat sheets"><a href="./">All cheat sheets</a><a href="../#/">Learning paths</a><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+  <header class="page-head">
+    <h1>"Caching and Redis" cheat sheet</h1>
+    <p class="lede">"Cache patterns, TTL habits, eviction policies, persistence settings and the commands to check a Redis server."</p>
+    <div class="actions"><button class="btn btn-quiet" type="button" data-print>Print</button><button class="btn btn-quiet" type="button" data-print data-pdf>Save as PDF</button><label class="print-style no-print"><span>Print style</span><select id="print-style" aria-label="Print and Save as PDF style"><option value="light">Light</option><option value="dark">Dark</option><option value="large">Large type</option></select></label></div>
+    <p id="pdf-hint" class="small" hidden>In the print dialog, choose "Save as PDF" as the destination.</p>
+    <div id="voice-slot"></div>
+  </header>
+  <article class="sheet"><h2 id="patterns">Patterns</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Pattern</th>
+<th>Reads</th>
+<th>Writes</th>
+<th>Risk</th>
+</tr>
+</thead><tbody><tr>
+<td>Cache-aside</td>
+<td>Check cache, fill on miss</td>
+<td>Write database, delete key</td>
+<td>Stale for a short time</td>
+</tr>
+<tr>
+<td>Write-through</td>
+<td>Always fresh</td>
+<td>Cache and database together</td>
+<td>Slower writes</td>
+</tr>
+<tr>
+<td>Write-behind</td>
+<td>Fast</td>
+<td>Cache first, save later</td>
+<td>Loss if the cache fails</td>
+</tr>
+</tbody></table></div>
+<h2 id="eviction-policies">Eviction policies</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Policy</th>
+<th>Behaviour</th>
+</tr>
+</thead><tbody><tr>
+<td>noeviction</td>
+<td>Writes fail at the limit</td>
+</tr>
+<tr>
+<td>allkeys-lru</td>
+<td>Drop least recently used, any key</td>
+</tr>
+<tr>
+<td>allkeys-lfu</td>
+<td>Drop least frequently used, any key</td>
+</tr>
+<tr>
+<td>volatile-ttl</td>
+<td>Drop keys with the nearest expiry</td>
+</tr>
+</tbody></table></div>
+<h2 id="check-a-server">Check a server</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli info memory | egrep &quot;used_memory_human|maxmemory_human&quot;
+redis-cli info stats | egrep &quot;keyspace_hits|keyspace_misses|evicted_keys&quot;
+redis-cli --bigkeys
+redis-cli slowlog get 5
+redis-cli --scan --pattern &quot;session:*&quot; | head" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli info memory | egrep <span class="hljs-string">&quot;used_memory_human|maxmemory_human&quot;</span>
+redis-cli info stats | egrep <span class="hljs-string">&quot;keyspace_hits|keyspace_misses|evicted_keys&quot;</span>
+redis-cli --bigkeys
+redis-cli slowlog get 5
+redis-cli --scan --pattern <span class="hljs-string">&quot;session:*&quot;</span> | <span class="hljs-built_in">head</span></code></pre></div>
+<h2 id="habits">Habits</h2>
+<ul>
+<li>Every key has a TTL with jitter.</li>
+<li>Delete on change, do not update.</li>
+<li>Hit ratio and evictions on a dashboard.</li>
+<li>Never run KEYS in production.</li>
+</ul>
+<h2 id="inspect-a-redis-server">Inspect a Redis server</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli INFO memory
+redis-cli INFO stats
+redis-cli INFO persistence" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli INFO memory
+redis-cli INFO stats
+redis-cli INFO persistence</code></pre></div>
+<h2 id="find-big-and-slow-keys">Find big and slow keys</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli --bigkeys
+redis-cli --memkeys
+redis-cli SLOWLOG GET 10" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli --bigkeys
+redis-cli --memkeys
+redis-cli SLOWLOG GET 10</code></pre></div>
+<h2 id="safe-key-scans-and-expiry">Safe key scans and expiry</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli --scan --pattern 'session:*' | head
+redis-cli TTL session:1234
+redis-cli CONFIG GET maxmemory-policy" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli --scan --pattern <span class="hljs-string">&#x27;session:*&#x27;</span> | <span class="hljs-built_in">head</span>
+redis-cli TTL session:1234
+redis-cli CONFIG GET maxmemory-policy</code></pre></div>
+<h2 id="replication-and-failover-checks">Replication and failover checks</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli INFO replication
+redis-cli ROLE
+redis-cli -p 26379 SENTINEL masters" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli INFO replication
+redis-cli ROLE
+redis-cli -p 26379 SENTINEL masters</code></pre></div>
+<h2 id="hit-ratio-by-hand">Hit ratio by hand</h2>
+<div class="code" data-lang="bash"><button class="copy" type="button" data-copy="redis-cli INFO stats | grep -E 'keyspace_(hits|misses)'
+redis-cli INFO stats | grep evicted_keys" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli INFO stats | grep -E <span class="hljs-string">&#x27;keyspace_(hits|misses)&#x27;</span>
+redis-cli INFO stats | grep evicted_keys</code></pre></div>
+<h2 id="warnings">Warnings</h2>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p><code>KEYS *</code> blocks Redis while it scans every key. Use <code>SCAN</code> with a count instead.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p><code>FLUSHALL</code> deletes every key on the server with no prompt. Check the connection first and never run it on a shared cache.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>A cache with no <code>maxmemory</code> can grow until the host kills it. Set a limit and an eviction policy on purpose.</p>
+</aside>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Do not store data only in the cache unless you accept losing it. Replication is asynchronous and a failover can drop recent writes.</p>
+</aside>
+</article>
+  <section class="refs" aria-labelledby="refs-h"><h2 id="refs-h">Official references</h2><p class="small">Read the vendor and project documentation for the full, current detail.</p><ul><li><a href="https://redis.io/docs/latest/" target="_blank" rel="noopener">Redis documentation</a><span class="host">redis.io</span></li><li><a href="https://redis.io/docs/latest/develop/reference/eviction/" target="_blank" rel="noopener">Redis: Key eviction</a><span class="host">redis.io</span></li><li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/" target="_blank" rel="noopener">Redis: Persistence</a><span class="host">redis.io</span></li></ul></section>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../#/interview">Interview questions</a><span class="visitors" id="visitors" hidden></span><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+<script src="../assets/voice.js?v=9ac6afc4"></script>
+<script src="../assets/counter.js?v=9ac6afc4"></script>
+<script>
+if(window.MargaCounter&&'marga-eknathalabs'){MargaCounter.init('marga-eknathalabs','#visitors');MargaCounter.hit(location.pathname.replace(/^.*\/cheatsheets\//,'/cheatsheets/'),document.title);}
+document.querySelectorAll('[data-print]').forEach(function(b){b.addEventListener('click',function(){if(window.MargaVoice)MargaVoice.stop();if(b.hasAttribute('data-pdf')){var n=document.getElementById('pdf-hint');if(n)n.hidden=false;}window.print();});});
+(function(){var ps=document.getElementById('print-style');if(!ps)return;ps.value=document.documentElement.getAttribute('data-a-print')||'light';ps.addEventListener('change',function(){if(window.MargaA11y){MargaA11y.set('print',ps.value);}else{document.documentElement.setAttribute('data-a-print',ps.value);}});})();
+if(window.MargaVoice){MargaVoice.mount(document.getElementById('voice-slot'),function(){return document.querySelector('.sheet');},document.querySelector('h1').textContent);}
+document.addEventListener('click',function(e){var b=e.target.closest('.copy');if(!b)return;var t=b.getAttribute('data-copy')||'';var done=function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){});}else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done();}catch(x){}a.remove();}});
+</script>
+</body>
+</html>
