@@ -2451,3 +2451,223 @@ def: Total spend on a model or service divided by the number of requests served,
 module: finops
 plain: How busy the accelerator is.
 def: The share of time and memory a GPU is actually used by workloads, the main driver of cost efficiency because idle GPUs cost the same as busy ones.
+
+## Admission control in policy
+module: policy-as-code
+plain: A gatekeeper that checks requests before they are stored.
+def: A component of the Kubernetes API server, or a webhook it calls, that can validate, mutate or reject an object before it is persisted.
+
+## Rego
+module: policy-as-code
+plain: The language used to write Open Policy Agent rules.
+def: A declarative policy language in which a rule is true when all its lines are true, used by OPA, Gatekeeper and Conftest.
+
+## Constraint template
+module: policy-as-code
+plain: A reusable rule definition for Gatekeeper.
+def: A Gatekeeper object that holds Rego code and defines a new constraint kind, which teams then instantiate with their own parameters.
+
+## Policy exception
+module: policy-as-code
+plain: A recorded and expiring permission to break a rule.
+def: An object or file that names a policy, a workload, a reason, an owner and an end date, so exceptions stay visible and temporary.
+
+## Resource request
+module: k8s-autoscaling
+plain: The amount of CPU and memory a container is promised.
+def: The quantity the scheduler reserves for a container and the base for utilization figures in the HPA.
+
+## Horizontal Pod Autoscaler
+module: k8s-autoscaling
+plain: Adds or removes pod copies as load changes.
+def: A controller that changes the replica count of a workload to keep a metric near a target.
+
+## Consolidation
+module: k8s-autoscaling
+plain: Repacking pods so fewer nodes are needed.
+def: A Karpenter action that deletes empty nodes and replaces underused ones with fewer or cheaper nodes by moving pods.
+
+## Scale to zero
+module: k8s-autoscaling
+plain: Running no pods when there is no work.
+def: Reducing a workload to zero replicas when an event source is idle, and starting it again when work arrives, as KEDA does.
+
+## RPO tier
+module: k8s-dr
+plain: How much data loss is acceptable.
+def: The maximum age of data that may be lost in a disaster, which sets how often backups or replication must run.
+
+## Recovery time objective
+module: k8s-dr
+plain: How long you can be down.
+def: The maximum time a service may be unavailable before it must be working again.
+
+## Velero
+module: k8s-dr
+plain: A tool that backs up Kubernetes objects and volumes.
+def: An open source tool that saves resources and volume data to object storage and restores them into the same or another cluster.
+
+## Restore drill
+module: k8s-dr
+plain: A timed test that rebuilds a service from backups.
+def: A scheduled exercise that restores real backups into a clean place and measures recovery time and data age against the objectives.
+
+## Shift left
+module: devsecops-pipeline
+plain: Moving checks earlier in the delivery flow.
+def: Placing security and quality checks as early as possible, such as at commit and pull request, so problems are cheaper to fix.
+
+## Software composition analysis
+module: devsecops-pipeline
+plain: Checking the third party code you use.
+def: Scanning dependencies for known vulnerabilities and licence rules, using lock files, images or an SBOM as input.
+
+## Provenance attestation
+module: devsecops-pipeline
+plain: A signed record of how something was built.
+def: A signed statement naming the source, builder and steps that produced an artifact, which a consumer can verify before use.
+
+## Break glass
+module: devsecops-pipeline
+plain: An audited way to override a control in an emergency.
+def: A documented path with a named approver, a recorded reason and a follow up task, used when a gate must be bypassed.
+
+## Operator
+module: k8s-databases
+plain: A controller that runs an application for you.
+def: A Kubernetes controller that encodes an application specific operations such as failover, backup and upgrade as automation.
+
+## WAL archive
+module: k8s-databases
+plain: The record of every change made before data files change.
+def: The PostgreSQL log that is written before data files, used for crash recovery, replication and point in time recovery.
+
+## Standby lag
+module: k8s-databases
+plain: How far a replica is behind the primary.
+def: The delay, in time or bytes, before changes on the primary are applied on a replica.
+
+## Pooler in front of PostgreSQL
+module: k8s-databases
+plain: A proxy that shares database connections.
+def: A service such as PgBouncer that lets many clients share a small number of server connections.
+
+## CIDR block
+module: cloud-networking
+plain: An address range written with a prefix length.
+def: A notation such as 10.20.0.0/16 that describes a range of IP addresses by a network address and the number of fixed bits.
+
+## Transit gateway
+module: cloud-networking
+plain: A central router that connects many networks.
+def: A managed hub that attaches networks and on premises links, with route tables that decide which attachments can reach each other.
+
+## Cloud security group
+module: cloud-networking
+plain: A stateful firewall attached to an interface.
+def: A set of allow rules for a workload that automatically permits replies, and can reference other groups instead of addresses.
+
+## Private endpoint
+module: cloud-networking
+plain: A private address for a cloud service.
+def: A network interface or route that lets workloads reach a provider service without crossing the public internet.
+
+## USE method
+module: linux-perf
+plain: A checklist of utilization, saturation and errors.
+def: A method for finding bottlenecks by asking, for every resource, how busy it is, whether work is waiting and whether it is failing.
+
+## Flame graph
+module: linux-perf
+plain: A picture of where CPU time goes.
+def: A visualization of sampled call stacks in which the width of a box is the share of samples that included that function.
+
+## Page cache
+module: linux-perf
+plain: Spare memory used to keep file data.
+def: Memory that holds recently used file data to avoid disk reads, and is given back to programs when they need it.
+
+## Pressure stall information
+module: linux-perf
+plain: A measure of time spent waiting for a resource.
+def: Kernel statistics that report the share of time tasks were stalled waiting for CPU, memory or I/O, available per cgroup.
+
+## K3s
+module: k3s-edge
+plain: A small certified Kubernetes in one binary.
+def: A lightweight Kubernetes distribution that bundles the control plane, containerd and common add-ons in a single binary for edge and small clusters.
+
+## Embedded etcd
+module: k3s-edge
+plain: A built in datastore that lets several servers form one cluster.
+def: The etcd database run inside the K3s server process, used with cluster-init for high availability.
+
+## Air gapped install
+module: k3s-edge
+plain: Installing with no internet access.
+def: An installation from a locally delivered bundle of the binary and container images.
+
+## Pull based deployment
+module: k3s-edge
+plain: Sites fetch their own updates.
+def: A model where each site runs an agent that fetches desired state and applies it when connected, so offline sites catch up later.
+
+## Cache-aside
+module: caching
+plain: Check the cache first, fill it on a miss.
+def: A pattern where the application reads from the cache, and on a miss loads from the source and stores the value for later reads.
+
+## Cache miss storm
+module: caching
+plain: Many requests rebuild the same value at once.
+def: A burst of misses on an expired hot key that sends a flood of identical queries to the database.
+
+## Eviction policy
+module: caching
+plain: The rule for what to drop when memory is full.
+def: A Redis setting that decides which keys are removed, or whether writes fail, when maxmemory is reached.
+
+## Hit ratio
+module: caching
+plain: How often the cache answers.
+def: The number of cache hits divided by hits plus misses, used to judge whether a cache is worth its cost.
+
+## Tokens per second
+module: ai-observability
+plain: How fast the answer streams.
+def: The rate at which a streaming model produces output tokens after the first one, which sets how long a full answer takes.
+
+## Golden set
+module: ai-observability
+plain: A fixed set of cases used to score answers.
+def: A versioned collection of realistic requests with notes on what a good answer must contain, run before releases to catch regressions.
+
+## Retry budget
+module: ai-observability
+plain: A cap on how many retries are allowed.
+def: A limit on retries, per request and per period, that stops failed calls from multiplying load and cost during a provider problem.
+
+## Model judge
+module: ai-observability
+plain: A model that scores another model output.
+def: An evaluation method that uses a language model to grade answers, fast and cheap but biased in known ways and in need of calibration.
+
+## Backup coverage
+module: backup-recovery
+plain: The share of systems with a working backup.
+def: A measure of how many systems have a recent, successful and tested backup, used to find the systems that are not protected at all.
+
+## Compliance mode
+module: backup-recovery
+plain: A lock that even admins cannot remove.
+def: A write once retention mode in which no user, including the account owner, can shorten retention or delete a protected object until it expires.
+
+## Staged return
+module: backup-recovery
+plain: Bringing services back in steps.
+def: Returning recovered services to users in tiers with extra monitoring, so that a missed problem is found while its impact is still small.
+
+## Clean room recovery
+module: backup-recovery
+plain: Rebuilding in a separate trusted environment.
+def: A recovery approach that rebuilds identity, network and systems in a new environment and restores data into it, to avoid reinfection.
