@@ -56,7 +56,7 @@
     await ctx.close();
   });
   await test('round 64: security track appears and follows progress', async () => {
-    const { ctx, page } = await open(); await go(page, '/learning-tracks'); eq(await page.locator('article.row').count(), 3, 'three tracks');
+    const { ctx, page } = await open(); await go(page, '/learning-tracks'); eq(await page.locator('article.row').count(), 5, 'five tracks');
     await go(page, '/learning-tracks/security-basics'); eq(await page.locator('.trk-st').count(), 7, 'seven stages');
     await go(page, '/'); await setProgress(page, allDone()); await go(page, '/learning-tracks/security-basics'); eq(await page.locator('.trk-st.done').count(), 7, 'all done when skills done');
     await ctx.close();
@@ -75,11 +75,45 @@
       for (const r of ['/build-along', '/build-along/lock-down', '/beginner-glossary', '/reading-list', '/analogies', '/learning-tracks/security-basics']) {
         await go(page, r); await page.waitForTimeout(150);
         const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); ok(w <= 1, r + ' overflows by ' + w + ' px');
-        await page.addScriptTag({ content: AXE }); const v = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => ({ id: x.id, t: x.nodes[0].target.join(' ') })))); eq(v.length, 0, theme + ' ' + r + ': ' + v.map((x) => x.id + ' ' + x.t).join('; '));
+        await page.evaluate(AXE + '\n;0'); const v = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => ({ id: x.id, t: x.nodes[0].target.join(' ') })))); eq(v.length, 0, theme + ' ' + r + ': ' + v.map((x) => x.id + ' ' + x.t).join('; '));
       }
       await go(page, '/'); await setProgress(page, allDone()); await go(page, L64); await page.waitForSelector('#prose'); await page.click('button[data-act="r64-two"][aria-controls]');
       const w2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); ok(w2 <= 1, 'lesson with 2-minute panel overflows by ' + w2);
-      await page.addScriptTag({ content: AXE }); const v2 = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id + ' ' + x.nodes[0].target.join(' ')))); eq(v2.length, 0, theme + ' lesson: ' + v2.join('; '));
+      await page.evaluate(AXE + '\n;0'); const v2 = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id + ' ' + x.nodes[0].target.join(' ')))); eq(v2.length, 0, theme + ' lesson: ' + v2.join('; '));
       eq(issues.length, 0, issues.slice(0, 3).join(' | ')); await ctx.close();
     }
+  });
+  await test('round 64: KubeDrill placements: menu, footer, home doorway, module, code blocks, last lesson, tracks', async () => {
+    const { ctx, page } = await open(); await go(page, '/'); await setProgress(page, allDone());
+    ok(await page.locator('#nav-more-menu a.nav-kd[href*="kubedrill"][target="_blank"][rel~="noopener"]').count() === 1, 'menu link');
+    ok(await page.locator('.foot a[href="https://kubedrill.eknathalabs.com"][rel~="noopener"]').count() === 1, 'footer link');
+    await go(page, '/'); await page.waitForSelector('.kd-door'); eq(await page.locator('.kd-door').count(), 1, 'one doorway card');
+    await go(page, '/module/kubernetes'); await page.waitForSelector('.kd-box'); eq(await page.locator('.kd-box').count(), 1, 'module box');
+    await go(page, '/module/linux'); eq(await page.locator('.kd-box').count(), 0, 'not on other skills');
+    await go(page, L64); await page.waitForSelector('#prose'); await page.waitForTimeout(200); const n = await page.locator('.kd-code').count(); ok(n >= 1 && n <= 3, 'code block links: ' + n);
+    const lastId = await page.evaluate(async () => { const m = window.MargaApp.MOD.kubernetes; return m.lessons[m.lessons.length - 1]; }); await go(page, '/lesson/' + lastId); await page.waitForSelector('.kd-box'); ok(/finished this skill/.test(await page.textContent('.kd-box')), 'last lesson prompt');
+    const firstId = await page.evaluate(() => window.MargaApp.MOD.kubernetes.lessons[0]); await go(page, '/lesson/' + firstId); await page.waitForSelector('#prose'); await page.waitForTimeout(200); eq(await page.locator('.kd-box').count(), 0, 'not on first lesson');
+    await go(page, '/learning-tracks/platform-engineering'); await page.waitForTimeout(200); ok(await page.locator('.trk-st .kd-code').count() >= 1, 'track stage links');
+    await ctx.close();
+  });
+  await test('round 64: KubeDrill placements fit a phone and pass axe in both themes', async () => {
+    for (const theme of ['light', 'dark']) {
+      const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, dark: theme === 'dark' });
+      await go(page, '/'); await setProgress(page, allDone());
+      for (const r of ['/', '/module/kubernetes', '/learning-tracks/platform-engineering', L64]) {
+        await go(page, r); await page.waitForTimeout(300);
+        const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); ok(w <= 1, r + ' overflows by ' + w);
+        await page.evaluate(AXE + '\n;0'); const v = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id + ' ' + x.nodes[0].target.join(' ')))); eq(v.length, 0, theme + ' ' + r + ': ' + v.join('; '));
+      }
+      await ctx.close();
+    }
+  });
+  await test('round 64: skill and path pages lay out lesson lists at a readable width (no class collisions)', async () => {
+    const { ctx, page } = await open(); await go(page, '/');
+    for (const r of ['/module/kubernetes', '/module/docker', '/module/linux', '/paths']) {
+      await go(page, r); await page.waitForTimeout(250);
+      const m = await page.evaluate(() => { const rs = [...document.querySelectorAll('.jobs .job-body, .stage .job-body, .stage-body')]; const wmin = rs.length ? Math.min(...rs.map((x) => x.getBoundingClientRect().width)) : 999; return { n: rs.length, wmin: wmin, h: document.documentElement.scrollHeight }; });
+      ok(m.wmin > 200, r + ': list text column is ' + m.wmin + ' px wide'); ok(m.h < 9000, r + ': page is ' + m.h + ' px tall');
+    }
+    await ctx.close();
   });

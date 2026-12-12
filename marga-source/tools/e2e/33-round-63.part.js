@@ -92,7 +92,7 @@
   });
   await test('round 63: tracks: two tracks, stages, progress follows the skills', async () => {
     const { ctx, page } = await open(); await go(page, '/learning-tracks');
-    eq(await page.locator('article.row').count(), 3, 'three tracks');
+    eq(await page.locator('article.row').count(), 5, 'five tracks');
     await go(page, '/learning-tracks/platform-engineering'); eq(await page.locator('.trk-st').count(), 9, 'nine stages'); ok(await page.locator('.trk-st.next').count() === 1, 'one next stage');
     ok(await page.locator('.trk-b a[href^="#/module/"]').count() === 9, 'each stage links to its skill');
     await go(page, '/'); await setProgress(page, allDone()); await go(page, '/learning-tracks/ai-serving');
@@ -132,7 +132,7 @@
       for (const r of ['/fixit', '/logs', '/cmd', '/weekly', '/speed', '/runbooks', '/runbooks/disk-is-full', '/versus/helm-vs-kustomize', '/learning-tracks/ai-serving']) {
         await go(page, r); await page.waitForTimeout(150);
         const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); ok(w <= 1, r + ' overflows by ' + w + ' px');
-        await page.addScriptTag({ content: AXE }); const v = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => ({ id: x.id, nodes: [{ target: x.nodes[0].target }] })))); eq(v.length, 0, theme + ' ' + r + ': ' + v.map((x) => x.id + ' ' + (x.nodes[0] && x.nodes[0].target)).join('; '));
+        await page.evaluate(AXE + '\n;0'); const v = (await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => ({ id: x.id, nodes: [{ target: x.nodes[0].target }] })))); eq(v.length, 0, theme + ' ' + r + ': ' + v.map((x) => x.id + ' ' + (x.nodes[0] && x.nodes[0].target)).join('; '));
       }
       eq(issues.length, 0, issues.slice(0, 3).join(' | ')); await ctx.close();
     }

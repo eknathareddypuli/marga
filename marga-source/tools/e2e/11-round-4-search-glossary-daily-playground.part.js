@@ -99,7 +99,7 @@
       await page.click('.dg-flow-btn'); eq(await page.locator('.dg .dg-dot').count(), 0, 'flow dots removed');
       await page.locator('.dg-node').first().click(); await page.waitForTimeout(80);
       ok(await page.locator('.dg g.dg-e.hot').count() >= 1, 'edges of the selected component are highlighted');
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const res = await page.evaluate(async () => (await window.axe.run(document.querySelector('.dg'), { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ' ' + v.nodes.length));
       eq(res.length, 0, 'axe ' + (dark ? 'dark' : 'light') + ' ' + res.join(' | '));
       await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(250);
@@ -114,7 +114,7 @@
       const { ctx, page, issues } = await open({ dark, viewport: { width: 1100, height: 900 } }); await go(page, '/'); await setProgress(page, allDone());
       const ids = await page.evaluate(async () => { await window.MargaApp.loadAll(); return Object.keys(window.ACADEMY.lessons).filter((id) => /class="dg"/.test(window.ACADEMY.lessons[id].html)); });
       ok(ids.length >= 40, 'lessons with diagrams: ' + ids.length);
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const bad = [];
       for (const id of ids) {
         await nav(page, '/practice'); await nav(page, '/lesson/' + id); await page.waitForSelector('.dg svg.dg-drawn', { timeout: 5000 }).catch(() => bad.push(id + ' not drawn'));
@@ -143,7 +143,7 @@
         const after = await cnt();
         eq(after, 0, 'clear removes ticks');
       }
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       for (const r of ['/plans', '/plan/kubernetes-30', '/plan/devops-100', '/plan/sre-100', '/plan/sre-60', '/plan/devops-60']) {
         await nav(page, '/practice'); await nav(page, r); await page.waitForSelector('.plan-card, .plan-day');
         const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id));
@@ -168,7 +168,7 @@
       ok(await page.evaluate(() => parseFloat(document.getElementById('rail-fill').style.width) > 50), 'progress bar fills');
       eq(await page.locator('.lrail li.on').count(), 1, 'one current step');
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id + ' ' + x.nodes.map((n) => n.html.slice(0, 120) + ' ' + (n.any[0] && n.any[0].message)).slice(0, 2).join(';')));
       eq(v.length, 0, (dark ? 'dark ' : 'light ') + v.join(','));
       if (!dark) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150); ok(await page.evaluate(() => document.documentElement.scrollWidth <= 391), 'no sideways scroll at 390px'); }
@@ -194,7 +194,7 @@
       const v0 = await page.evaluate(() => document.querySelector('[data-i="burst"]').value); const h2 = await page.evaluate(() => location.hash);
       await nav(page, '/practice'); await page.evaluate((h) => { location.hash = h; }, h2); await page.waitForSelector('[data-i="burst"]');
       eq(await page.evaluate(() => document.querySelector('[data-i="burst"]').value), v0, 'link restores the slider');
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id));
       eq(v.length, 0, (dark ? 'dark ' : 'light ') + v.join(','));
       if (!dark) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150); ok(await page.evaluate(() => document.documentElement.scrollWidth <= 391), 'no sideways scroll at 390px'); }
@@ -278,7 +278,7 @@
       await page.evaluate(() => { const s = MargaApp.state(); const m = MargaApp.MODS[0]; m.lessons.forEach((id) => { s.lessons[id] = { done: true, best: 100, at: Date.now(), attempts: 1 }; }); MargaApp.save(); MargaApp.route(); });
       await page.waitForTimeout(200); ok((await page.locator('.pf-stats').textContent()).includes('Skills completed'), 'stats');
       ok(await page.evaluate(() => /complete/.test(document.querySelector('.pf-skills li').textContent)), 'finished skill shows complete');
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       for (const r of ['/portfolio', '/replay/aws-s3-us-east-1-2017', '/replay']) {
         await nav(page, '/practice'); await nav(page, r); await page.waitForSelector('main, #main');
         const v = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id));

@@ -49,7 +49,7 @@
     const { ctx, page } = await open(); await go(page, '/compare'); await page.waitForSelector('.cmp-table');
     for (const th of ['light', 'dark']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), th);
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const r = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes[0].target.join(' ')));
       eq(r.length, 0, th + ' axe: ' + r.join(' | '));
     }

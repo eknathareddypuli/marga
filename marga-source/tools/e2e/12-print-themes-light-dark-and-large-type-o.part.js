@@ -123,7 +123,7 @@
       const { ctx, page } = await open({ dark }); await go(page, '/'); await setProgress(page, allDone());
       for (const r of ['/linux', '/linux/disk-full', '/challenges', '/lesson/kubernetes/pods-and-deployments', '/workshop', '/embed', '/interview-lab', '/interview-lab/round/linux', '/roadmap', '/roadmap/sre']) {
         await nav(page, r); await page.waitForSelector('#main h1'); await page.waitForTimeout(150);
-        await page.addScriptTag({ content: AXE });
+        await page.evaluate(AXE + '\n;0');
         const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'], rules: { 'color-contrast': { enabled: true } } })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0].target.join(' ')} :: ${v.nodes[0].html.slice(0, 100)}`));
         for (const v of res) problems.push(`${dark ? 'dark' : 'light'} ${r}: ${v}`);
       }
@@ -190,7 +190,7 @@
       const c = await open({ dark }); const pg = c.page;
       for (const id of sample) {
         await go(pg, '/practice'); await go(pg, '/widget/' + id); await pg.waitForSelector('#wd-dia svg.wd');
-        await pg.addScriptTag({ content: AXE });
+        await pg.evaluate(AXE + '\n;0');
         const res = await pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ' ' + v.nodes.length).slice(0, 4));
         eq(res.length, 0, 'axe ' + id + ' ' + (dark ? 'dark' : 'light') + ' ' + res.join(' | '));
       }
@@ -216,7 +216,7 @@
       await page.click('.sd-ch[data-ch="0"] .cf-opt[data-j="2"]'); ok(/Not quite/.test(await page.textContent('.sd-ch[data-ch="0"] .sd-fb')), 'wrong answer explained'); ok(/What the organisation changed/.test(await page.textContent('.sd-ch[data-ch="0"] .sd-fb')), 'after changes shown');
       ok(await page.locator('.sd-ch[data-ch="0"] a[href^="#/case-file/"]').count() === 1, 'case file link');
       eq(await page.locator('.sd-ch').count(), 8, 'eight challenges');
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes[0].target.join(' ')));
       eq(res.length, 0, 'axe ' + (dark ? 'dark' : 'light') + ' ' + res.join(' | '));
       await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
@@ -243,7 +243,7 @@
     ok(/67 percent/.test(await page.textContent('#sdi')), 'history shows the last session');
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll at 390px');
-    await page.addScriptTag({ content: AXE });
+    await page.evaluate(AXE + '\n;0');
     const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes[0].target.join(' ')));
     eq(res.length, 0, 'axe ' + res.join(' | '));
     eq(issues.length, 0, 'console: ' + issues.join(' | '));
@@ -396,7 +396,7 @@
   await test('failure and recovery explainers: one filter, 85 stories, every skill has two, each linked to a lesson and its paths', async () => {
     const { ctx, page, issues } = await open();
     await go(page, '/explainers?kind=failure'); await page.waitForSelector('.exf-chip');
-    eq(await page.locator('#exf-list li:not([hidden])').count(), 246, 'failure stories shown');
+    eq(await page.locator('#exf-list li:not([hidden])').count(), 268, 'failure stories shown');
     eq(await page.isChecked('#exf-fail'), true, 'filter checked from the URL');
     eq(await page.locator('#exf-list .exf-g:not([hidden])').count(), data.modules.length, 'every skill has failure stories');
     for (const g of await page.locator('#exf-list .exf-g:not([hidden])').all()) ok((await g.locator('li:not([hidden])').count()) >= 2, 'two or more per skill');

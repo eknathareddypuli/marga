@@ -62,7 +62,7 @@
       await page.goto(BASE + '/'); await page.waitForSelector('#me-dlg .me-card');
       const sw = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       ok(sw[0] <= sw[1] + 1, 'no sideways scroll at 360px, ' + theme);
-      await page.addScriptTag({ content: AXE }); const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')); eq(res.length, 0, 'axe gate ' + theme + ': ' + JSON.stringify(res.map((v) => v.id)));
+      await page.evaluate(AXE + '\n;0'); const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')); eq(res.length, 0, 'axe gate ' + theme + ': ' + JSON.stringify(res.map((v) => v.id)));
       await page.fill('#me-name', 'Venkata Subrahmanyam Reddy'); await page.click('[data-me=save]'); await page.waitForSelector('#me-dlg', { state: 'detached' });
       const hh = await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height);
       ok(hh < 90, 'header stays one row with a long name, ' + theme + ': ' + hh);

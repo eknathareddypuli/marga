@@ -11,7 +11,7 @@
         await nav(page, r);
         await page.waitForSelector('#main h1');
         if (r.startsWith('/lesson/linux/04')) { await page.click('#qstart'); }
-        await page.addScriptTag({ content: AXE });
+        await page.evaluate(AXE + '\n;0');
         const res = await page.evaluate(async () => {
           const out = await window.axe.run(document, { resultTypes: ['violations'], rules: { 'color-contrast': { enabled: true } } });
           return out.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].html.slice(0, 120), target: v.nodes[0].target.join(' ') }));
@@ -20,7 +20,7 @@
       }
       // standalone cheat sheet page
       await page.goto(`${BASE}/cheatsheets/aws.html`);
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0].target.join(' ')}`));
       for (const v of res) problems.push(`${dark ? 'dark' : 'light'} cheatsheets/aws.html: ${v}`);
       await ctx.close();

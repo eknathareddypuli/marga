@@ -200,7 +200,7 @@
       for (const id of sample) {
         await go(m.page, '/case-file/' + id);
         ok(await m.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), id + ' no sideways scroll' + (dark ? ' (dark)' : ''));
-        await m.page.addScriptTag({ content: AXE });
+        await m.page.evaluate(AXE + '\n;0');
         const res = await m.page.evaluate(async () => (await axe.run('#main', { runOnly: ['wcag2a', 'wcag2aa'] })).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(',')));
         eq(res.length, 0, id + ' axe: ' + res.join(' | '));
       }
@@ -216,7 +216,7 @@
     if (await page.locator('.menu-btn').isVisible()) await page.click('.menu-btn');
     await page.click('.nav-more-btn'); ok(await page.locator('#nav-more-menu').isVisible(), 'Elsewhere opens');
     eq(await page.getAttribute('.nav-more-btn', 'aria-expanded'), 'true', 'aria-expanded true');
-    eq(await page.locator('#nav-more-menu a').count(), 22, 'twenty-two links in the grouped Explore menu'); eq(await page.locator('#nav-more-menu h3').count(), 4, 'four intent groups');
+    eq(await page.locator('#nav-more-menu a').count(), 31, 'thirty links in the grouped Explore menu'); eq(await page.locator('#nav-more-menu h3').count(), 4, 'four intent groups');
     await page.keyboard.press('Escape'); ok(await page.locator('#nav-more-menu').isHidden(), 'Escape closes it');
     eq(await page.locator('.goal-list a, .gs-list a').count() >= 5, true, 'home links to five goals');
     await go(page, '/find-my-path');

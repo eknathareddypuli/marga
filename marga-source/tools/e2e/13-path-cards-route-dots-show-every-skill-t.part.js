@@ -292,7 +292,7 @@
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       ok(ov <= 2, 'overflow ' + ov);
       await page.evaluate(() => { MargaA11y.set('fs', '100'); });
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const res = await page.evaluate(async () => (await axe.run('#main', { runOnly: ['wcag2a', 'wcag2aa'] })).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(' ')));
       eq(res.length, 0, 'axe: ' + res.join(' | '));
       await ctx.close();
@@ -338,7 +338,7 @@
       const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, dark }); await go(page, '/practice'); await page.waitForSelector('.pr-cmd');
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       ok(ov <= 2, 'overflow ' + ov);
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE + '\n;0');
       const res = await page.evaluate(async () => (await axe.run('#main', { runOnly: ['wcag2a', 'wcag2aa'] })).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(' ')));
       eq(res.length, 0, 'axe: ' + res.join(' | '));
       await ctx.close();

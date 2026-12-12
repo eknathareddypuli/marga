@@ -228,7 +228,7 @@
       const { ctx, page } = await open({ dark });
       await earnAnsible(page);
       const run = async (label) => {
-        await page.addScriptTag({ content: AXE });
+        await page.evaluate(AXE + '\n;0');
         const res = await page.evaluate(async (scope) => (await window.axe.run(scope ? document.querySelector(scope) : document, { resultTypes: ['violations'] })).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} ${v.nodes[0].target.join(' ')}`), label === 'dialog' ? '#badge-dlg' : null);
         for (const v of res) problems.push(`${dark ? 'dark' : 'light'} ${label}: ${v}`);
       };

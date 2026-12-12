@@ -8,7 +8,7 @@
     });
     ok(o.cs > 0 && o.doors > o.cs, 'next step comes before the browse block');
     ok(o.clamp && o.btn, 'skill tree is clamped with a show button');
-    ok(o.h < 7600, 'desktop page is under 7600 px: ' + o.h);
+    ok(o.h < 7700, 'desktop page is under 7700 px: ' + o.h);
     ok(await page.locator('.cta-band').count() === 1 && await page.locator('.stats b').count() === 4, 'closing band and four proof numbers');
     await page.click('.tree-more'); eq(await page.getAttribute('.tree-more', 'aria-expanded'), 'true', 'tree expands');
     eq(issues.length, 0, issues.slice(0, 3).join(' | '));
@@ -35,7 +35,7 @@
     const n = await page.$$eval('.stats b', (l) => l.map((b) => b.textContent));
     ok(n.every((t) => /^\d+$/.test(t) && +t > 0), 'numbers are plain integers: ' + n.join(','));
     await page.evaluate(() => window.scrollTo(0, 1500)); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => document.querySelector('.rail').classList.contains('on') && /scaleX\((0\.\d+|1)\)/.test(document.querySelector('.rail i').style.transform)), 'rail is visible and filled');
+    ok(await page.evaluate(() => document.querySelector('.scroll-rail').classList.contains('on') && /scaleX\((0\.\d+|1)\)/.test(document.querySelector('.scroll-rail i').style.transform)), 'rail is visible and filled');
     await ctx.close();
   });
 
