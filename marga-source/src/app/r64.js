@@ -211,4 +211,35 @@ window.MargaR64 = function (A) {
     ['Welcome back warm-up', 'Three recall cards and one question after a break', '#/warmup', 'warm up refresh recall return']);
   PJ.forEach(function (p) { A.extraIndex.push([p.title, 'Build-along project, ' + p.time, '#/build-along/' + p.id, 'build along project ' + p.module]); });
   RL.forEach(function (r) { A.extraIndex.push([r.title, 'Reading list: ' + r.why, '#/reading-list', 'book reading ' + r.by]); });
+  /* ---- KubeDrill placements ---- */
+  var KD = 'https://kubedrill.eknathalabs.com';
+  var K8S = ['kubernetes', 'k8s-ops', 'k8s-exam', 'k8s-resources', 'k8s-control-plane', 'k8s-lifecycle', 'k8s-network', 'k8s-security', 'k8s-supply-chain', 'ai-serving-k8s', 'k8s-autoscaling', 'k8s-dr', 'k8s-databases', 'policy-as-code'];
+  function kdLink(text, cls) { return '<a class="' + (cls || 'kd-link') + '" href="' + KD + '" target="_blank" rel="noopener">' + e(text) + '<span class="sr"> (opens in a new tab)</span></a>'; }
+  function kdBox(h, p) { var w = document.createElement('div'); w.className = 'wrap kd-wrap'; var s = document.createElement('section'); s.className = 'kd-box'; w.appendChild(s); s.setAttribute('aria-label', 'Practice in KubeDrill'); s.innerHTML = '<div><h2>' + e(h) + '</h2><p>' + e(p) + '</p></div><p class="actions">' + kdLink('Open KubeDrill', 'btn btn-quiet') + '</p>'; return w; }
+  function kdHome() {
+    var band = $('.practice-today .wrap'); if (!band || $('.kd-door', band)) return;
+    var d = document.createElement('aside'); d.className = 'kd-door'; d.setAttribute('aria-labelledby', 'kd-h');
+    d.innerHTML = '<div class="kd-term" aria-hidden="true"><span>$ kubectl get pods</span><span class="kd-bad">web-6c8d   0/1   CrashLoopBackOff</span><span>$ kubectl logs web-6c8d</span></div><div><h3 id="kd-h">Break and fix a real cluster in KubeDrill</h3><p>Hands-on Kubernetes faults to diagnose and repair. Free, runs offline, no sign-up.</p><p class="actions">' + kdLink('Open KubeDrill', 'btn btn-quiet') + '</p></div>';
+    band.appendChild(d);
+  }
+  function kdModule(id) {
+    if (K8S.indexOf(id) < 0 || $('.kd-box')) return;
+    var h = $('.page-head'); if (!h) return;
+    var b = kdBox('Practise this skill hands-on', 'KubeDrill gives you broken clusters to diagnose with real kubectl commands. Free and offline.'); h.parentNode.insertBefore(b, h.nextSibling);
+  }
+  function kdLesson(mid, id) {
+    if (K8S.indexOf(mid) < 0) return;
+    var pre = $$('#prose pre').filter(function (p) { return /\bkubectl\b|\bapiVersion:/.test(p.textContent); }).slice(0, 3);
+    pre.forEach(function (p0) { var p = p0.closest('[data-lang]') || p0; if (p.nextElementSibling && p.nextElementSibling.classList.contains('kd-code')) return; var n = document.createElement('p'); n.className = 'kd-code small'; n.innerHTML = 'Want to run this against a broken cluster? ' + kdLink('Practise in KubeDrill'); p.parentNode.insertBefore(n, p.nextSibling); });
+    var m = A.MOD[mid]; if (m && m.lessons[m.lessons.length - 1] === id && !$('.kd-box')) { var c = $('#cards'); if (c) c.parentNode.insertBefore(kdBox('You finished this skill. Now practise it.', 'Reading is the start. KubeDrill lets you fix real Kubernetes faults, free and offline.'), c.nextSibling); }
+  }
+  function kdTrack() {
+    $$('.trk-st').forEach(function (li) { var a = $('a[href^="#/module/"]', li); if (!a || $('.kd-code', li)) return; var mid = a.getAttribute('href').replace('#/module/', ''); if (K8S.indexOf(mid) < 0) return; var n = document.createElement('p'); n.className = 'kd-code small'; n.innerHTML = 'Practise it: ' + kdLink('KubeDrill'); $('.trk-b', li).appendChild(n); });
+  }
+  A.afterRoute(function (h) {
+    var m = /^\/module\/([\w-]+)$/.exec(h); if (m) kdModule(m[1]);
+    var l = /^\/lesson\/([\w-]+)\/([\w-]+)/.exec(h); if (l) setTimeout(function () { kdLesson(l[1], l[1] + '/' + l[2]); }, 0);
+    if (/^\/learning-tracks\/[\w-]+/.test(h)) kdTrack();
+    if (h === '/') kdHome();
+  });
 };

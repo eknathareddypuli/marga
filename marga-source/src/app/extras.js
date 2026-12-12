@@ -367,7 +367,7 @@ function mockView() {
 A.addRoute(/^\/interview\/mock$/, mockView);
 function mockSetup() {
   var roles = [['all', 'All topics']].concat(A.D.paths.live.map(function (p) { return [p.id, p.title]; }));
-  $('#mock-root').innerHTML = '<form class="mock-setup" id="mock-form" onsubmit="return false">' +
+  $('#mock-root').innerHTML = '<form class="mock-setup" id="mock-form">' +
     sel('mk-role', 'Role', roles, 'all') +
     sel('mk-level', 'Level', [['', 'Any level'], ['junior', 'Junior'], ['mid', 'Mid-level'], ['senior', 'Senior']], '') +
     sel('mk-n', 'Questions', [[5, '5 questions'], [10, '10 questions'], [15, '15 questions'], [20, '20 questions']], 10) +
@@ -475,7 +475,7 @@ function flashView() {
 A.addRoute(/^\/flashcards$/, flashView);
 function fcSetup() {
   var fc = bag('fc'), known = Object.keys(fc).filter(function (k) { return fc[k] === 'k'; }).length;
-  $('#fc-root').innerHTML = '<form class="mock-setup" onsubmit="return false">' +
+  $('#fc-root').innerHTML = '<form class="mock-setup">' +
     sel('fc-deck', 'Deck', [['all', 'All lessons'], ['interview', 'Interview questions']].concat(MODS.map(function (m) { return [m.id, m.title]; })), 'all') +
     sel('fc-order', 'Order', [['shuffle', 'Shuffled'], ['order', 'In lesson order']], 'shuffle') +
     sel('fc-only', 'Show', [['all', 'All cards'], ['unknown', 'Skip cards I know']], 'all') +
@@ -546,3 +546,6 @@ document.addEventListener('keydown', function (ev) {
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); fcGo(-1); }
 });
 };
+
+/* forms on the setup screens never submit (replaces inline onsubmit so a strict Content Security Policy works) */
+document.addEventListener('submit', function (ev) { if (ev.target && ev.target.classList && ev.target.classList.contains('mock-setup')) ev.preventDefault(); });

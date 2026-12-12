@@ -5,7 +5,7 @@ window.MargaR62 = function (A) {
   function calm() { return (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.getAttribute('data-a-motion') === 'reduce'; }
 
   /* scroll rail */
-  var rail = document.createElement('div'); rail.className = 'rail'; rail.setAttribute('aria-hidden', 'true'); rail.innerHTML = '<i></i>'; document.body.appendChild(rail);
+  var rail = document.createElement('div'); rail.className = 'scroll-rail'; rail.setAttribute('aria-hidden', 'true'); rail.innerHTML = '<i></i>'; document.body.appendChild(rail);
   var tick = 0;
   function paintRail() { tick = 0; var h = document.documentElement, max = h.scrollHeight - h.clientHeight, p = max > 0 ? Math.min(1, h.scrollTop / max) : 0; rail.firstChild.style.transform = 'scaleX(' + p.toFixed(4) + ')'; rail.classList.toggle('on', max > 400 && h.scrollTop > 20); }
   window.addEventListener('scroll', function () { if (!tick) tick = requestAnimationFrame(paintRail); }, { passive: true });
