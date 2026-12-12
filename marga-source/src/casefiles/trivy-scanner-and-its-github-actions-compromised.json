@@ -1,0 +1,380 @@
+{
+ "id": "trivy-scanner-and-its-github-actions-compromised",
+ "checked": "6 December 2026",
+ "summary": "On 19 March 2026 an attacker published a malicious Trivy release and moved 76 of the 77 version tags of the trivy-action GitHub Action to code that stole credentials from CI jobs. Workflows pinned to a full commit SHA were not affected.",
+ "overview": {
+  "background": "Trivy is a widely used open source security scanner. Many pipelines run it through the aquasecurity/trivy-action GitHub Action, referenced by a version tag.",
+  "systems": [
+   "Trivy release binaries",
+   "The trivy-action and setup-trivy GitHub Actions",
+   "Docker Hub image tags",
+   "CI jobs that ran them with secrets"
+  ],
+  "impact": "Jobs that ran the moved tags exposed every secret they could read. Affected users had to rotate those secrets.",
+  "severity": "A supply chain compromise of a security tool, with a follow-up on 22 March involving two malicious Docker Hub tags.",
+  "gaps": "This file follows Aqua Security's advisory. It gives no count of affected organizations, so none is shown."
+ },
+ "archNote": "Components and the chain of events are from the advisory. The layout is ours.",
+ "diagrams": [
+  {
+   "id": "before",
+   "section": "arch",
+   "kind": "verified",
+   "title": "A moved tag runs attacker code in CI",
+   "caption": "The attacker rewrote version tags, so pipelines that trusted the tag ran stolen-credential code with the job's secrets.",
+   "nodes": [
+    {
+     "id": "tok",
+     "label": "Credentials left over from the 1 March incident",
+     "row": 0,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "tag",
+     "label": "76 of 77 trivy-action tags moved",
+     "row": 1,
+     "col": 1,
+     "state": "fail"
+    },
+    {
+     "id": "job",
+     "label": "CI jobs run the action by tag",
+     "row": 2,
+     "col": 0,
+     "state": "hit"
+    },
+    {
+     "id": "sha",
+     "label": "Jobs pinned to a commit SHA",
+     "row": 2,
+     "col": 2,
+     "state": "ok"
+    },
+    {
+     "id": "sec",
+     "label": "Job secrets exposed",
+     "row": 3,
+     "col": 0,
+     "state": "hit"
+    }
+   ],
+   "edges": [
+    {
+     "f": "tok",
+     "t": "tag",
+     "state": "fail"
+    },
+    {
+     "f": "tag",
+     "t": "job",
+     "state": "fail"
+    },
+    {
+     "f": "job",
+     "t": "sec",
+     "state": "hit"
+    },
+    {
+     "f": "tag",
+     "t": "sha",
+     "label": "no effect"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "section": "after",
+   "kind": "conceptual",
+   "title": "Pinned actions and least privilege (conceptual)",
+   "caption": "General controls: pin third-party actions to a full SHA, limit what each job can read, and revoke every credential at once after an incident.",
+   "nodes": [
+    {
+     "id": "pin",
+     "label": "Actions pinned to a full commit SHA",
+     "row": 0,
+     "col": 1,
+     "state": "new"
+    },
+    {
+     "id": "lp",
+     "label": "Least-privilege tokens per job",
+     "row": 1,
+     "col": 0,
+     "state": "new"
+    },
+    {
+     "id": "rot",
+     "label": "Revoke all credentials together",
+     "row": 1,
+     "col": 2,
+     "state": "new"
+    },
+    {
+     "id": "imm",
+     "label": "Prefer immutable releases",
+     "row": 2,
+     "col": 1,
+     "state": "new"
+    }
+   ],
+   "edges": [
+    {
+     "f": "pin",
+     "t": "lp",
+     "state": "new"
+    },
+    {
+     "f": "pin",
+     "t": "rot",
+     "state": "new"
+    },
+    {
+     "f": "lp",
+     "t": "imm",
+     "state": "new"
+    }
+   ]
+  }
+ ],
+ "afterChanges": [
+  "Third-party actions cannot be moved under you.",
+  "Each job reads only the secrets it needs.",
+  "Incident rotation leaves no live token."
+ ],
+ "afterNote": "The after picture shows the lessons in the advisory and general good practice. It is conceptual unless the source says otherwise.",
+ "timelineNote": "Dates are as published by Aqua Security. Entries without a clock time are given in order only.",
+ "timeline": [
+  {
+   "t": "1 March 2026",
+   "phase": "change",
+   "e": "An earlier incident exposes credentials. They are rotated, but not all at once."
+  },
+  {
+   "t": "19 March 2026",
+   "phase": "trigger",
+   "e": "The attacker publishes a malicious Trivy v0.69.4 and force-pushes 76 of the 77 trivy-action tags and all setup-trivy tags."
+  },
+  {
+   "t": "19 March 2026",
+   "phase": "detect",
+   "e": "Aqua Security identifies the malicious artifacts."
+  },
+  {
+   "t": "Within hours",
+   "phase": "mitigate",
+   "e": "Aqua removes the malicious artifacts and publishes safe versions and indicators of compromise."
+  },
+  {
+   "t": "22 March 2026",
+   "phase": "investigate",
+   "e": "Two malicious Docker Hub image tags appear, and Aqua responds again."
+  },
+  {
+   "t": "After the response",
+   "phase": "recover",
+   "e": "Affected users rotate every secret their jobs could read and move to pinned references."
+  }
+ ],
+ "rootCause": {
+  "trigger": "A token that survived an incomplete rotation let the attacker rewrite release tags.",
+  "underlying": "Version tags are movable labels, so pipelines that trusted them ran whatever the tag pointed to.",
+  "contributing": [
+   "Credentials rotated in more than one step",
+   "Jobs ran with broad secrets"
+  ],
+  "propagation": [
+   "Tags are rewritten.",
+   "Pipelines pull the new code.",
+   "Secrets are read and sent out."
+  ]
+ },
+ "evidence": [
+  {
+   "label": "Scope of the tag rewrite",
+   "kind": "quoted",
+   "lang": "text",
+   "body": "76 of the 77 version tags of aquasecurity/trivy-action were force-pushed",
+   "note": "As reported in Aqua Security's advisory."
+  },
+  {
+   "label": "What protected users",
+   "kind": "quoted",
+   "lang": "text",
+   "body": "Workflows pinned to a full commit SHA were not affected.",
+   "note": "From the same advisory, restated here."
+  }
+ ],
+ "fix": {
+  "simulated": true,
+  "diagnose": [
+   {
+    "step": "List every workflow that references the action by tag.",
+    "why": "Those ran the moved code."
+   },
+   {
+    "step": "Check job logs from 19 to 22 March for the action.",
+    "why": "Shows which runs were exposed."
+   },
+   {
+    "step": "Check which secrets each run could read.",
+    "why": "Sets the rotation scope."
+   }
+  ],
+  "correct": [
+   {
+    "step": "Rotate every exposed secret at the same moment.",
+    "why": "A staggered rotation is how the first incident persisted."
+   },
+   {
+    "step": "Move to a safe, published version.",
+    "why": "Aqua published clean releases."
+   }
+  ],
+  "verify": [
+   {
+    "step": "Search workflow files for tag references.",
+    "why": "Confirms none remain."
+   },
+   {
+    "step": "Confirm old tokens no longer authenticate.",
+    "why": "Proves revocation."
+   }
+  ],
+  "prevent": [
+   {
+    "step": "Pin third-party actions to a full commit SHA.",
+    "why": "A SHA cannot be moved."
+   },
+   {
+    "step": "Give each job least-privilege tokens.",
+    "why": "Limits what a bad action can read."
+   },
+   {
+    "step": "Use immutable releases where offered.",
+    "why": "The one protected release stayed clean."
+   }
+  ],
+  "safety": "Rotate in a planned order and test pipelines afterwards. Revoking a token that deploys production can itself stop a release."
+ },
+ "activities": {
+  "troubleshoot": {
+   "scenario": "A scanner action in your pipeline is reported as compromised and your workflows use a version tag.",
+   "clues": [
+    "Referenced by tag",
+    "Jobs hold deploy secrets",
+    "Runs happened during the window"
+   ],
+   "question": "What do you do?",
+   "hints": [
+    "What did the runs read?",
+    "How do you revoke safely?",
+    "How do you stop a repeat?"
+   ],
+   "answer": "List affected runs, rotate all exposed secrets together, move to a safe version pinned by SHA and limit job permissions."
+  },
+  "rootcause": {
+   "q": "Why did pinning to a commit SHA protect users?",
+   "options": [
+    "A tag can be moved but a SHA cannot",
+    "SHAs are encrypted",
+    "Pinned actions run offline",
+    "SHAs expire"
+   ],
+   "answer": 0,
+   "why": "The attacker could rewrite tags only."
+  },
+  "remediation": [
+   {
+    "task": "Pin every third-party action.",
+    "answer": "Use full commit SHAs and let a dependency bot propose updates."
+   },
+   {
+    "task": "Plan a one-step rotation.",
+    "answer": "Revoke all related credentials at the same time."
+   },
+   {
+    "task": "Reduce job secrets.",
+    "answer": "Use short-lived tokens scoped to one job."
+   }
+  ],
+  "design": {
+   "prompt": "Design CI so a compromised scanner cannot leak production credentials.",
+   "constraints": [
+    "Many pipelines",
+    "Shared secrets today",
+    "Scanner needs registry read access"
+   ],
+   "answer": "Run the scanner in a job with only read-scoped, short-lived credentials, pin it by SHA, and keep deploy secrets in a separate job."
+  },
+  "checks": [
+   {
+    "q": "When were the tags rewritten?",
+    "options": [
+     "19 March 2026",
+     "1 January 2025",
+     "30 June 2026",
+     "Unknown"
+    ],
+    "answer": 0,
+    "why": "Per Aqua Security's advisory."
+   },
+   {
+    "q": "How many trivy-action tags were moved?",
+    "options": [
+     "76 of 77",
+     "All 77",
+     "3 of 77",
+     "None"
+    ],
+    "answer": 0,
+    "why": "Per Aqua Security's advisory."
+   },
+   {
+    "q": "What protected pipelines?",
+    "options": [
+     "Pinning to a full commit SHA",
+     "Using latest",
+     "Running weekly",
+     "Nothing did"
+    ],
+    "answer": 0,
+    "why": "Per Aqua Security's advisory."
+   },
+   {
+    "q": "What went wrong in the earlier rotation?",
+    "options": [
+     "It was not done all at once",
+     "Nothing was rotated",
+     "It was too fast",
+     "It used weak passwords"
+    ],
+    "answer": 0,
+    "why": "Per Aqua Security's advisory."
+   }
+  ]
+ },
+ "lessons": {
+  "preventive": [
+   "Pin actions to a full SHA",
+   "Least-privilege job tokens"
+  ],
+  "monitoring": [
+   "Alert on workflow changes and unexpected egress"
+  ],
+  "recovery": [
+   "Rotate every credential together"
+  ],
+  "practices": [
+   "Treat CI tools as privileged code"
+  ]
+ },
+ "sources": [
+  {
+   "title": "Aqua Security: Trivy supply chain attack, what you need to know",
+   "url": "https://www.aquasec.com/blog/trivy-supply-chain-attack-what-you-need-to-know/",
+   "used": "dates, scope, cause, response"
+  }
+ ],
+ "verification": "Facts were read on 6 December 2026 from Aqua Security's advisory. Counts of affected organizations are not given there."
+}
