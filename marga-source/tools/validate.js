@@ -19,6 +19,8 @@ const DOMAIN = 'marga.eknathalabs.com';
 const errors = [];
 { const fr = require('child_process').spawnSync('node', [path.join(__dirname, 'freshness.js')], { encoding: 'utf8' }); if (fr.status !== 0) { console.error(fr.stderr); process.exitCode = 1; } }
 const warnings = [];
+let reasonGap = 0;
+const NEW_REASON = /^(ai-observability\/|backup-recovery\/|k3s-edge\/|caching\/|policy-as-code\/exceptions-audit|k8s-autoscaling\/why-scale-up|k8s-dr\/rebuilding|devsecops-pipeline\/secure-ci|k8s-databases\/monitoring|cloud-networking\/load-balancers|linux-perf\/proving)/;
 const stats = {};
 const err = (area, msg) => errors.push(`[${area}] ${msg}`);
 const warn = (area, msg) => warnings.push(`[${area}] ${msg}`);
@@ -107,6 +109,7 @@ function checkSchema() {
         if (q.options.some((o) => !o.trim())) err('quiz', `${where}: empty option`);
       }
       if (!q.why || q.why.length < 15) err('quiz', `${where}: missing explanation`);
+      (q.options || []).forEach((o, oi) => { if (oi !== q.answer && (!q.ox || !q.ox[oi] || String(q.ox[oi]).trim().length < 15)) { reasonGap++; if (NEW_REASON.test(id)) err('quiz', `${where}: wrong option ${oi + 1} needs a specific reason of at least 15 characters`); } });
     });
     // answer position balance is reported below as a warning
 
@@ -420,6 +423,50 @@ print(json.dumps(res))
   }
 }
 
+
+// ---------------------------------------------------------------- 4b. snippet audit (tools/snippets.py)
+function checkDays() {
+  /* day in the life: six roles, five scenes each, three options, one best, every lesson link real */
+  const days = JSON.parse(fs.readFileSync(path.join(SRC, 'r63', 'days.json'), 'utf8'));
+  if (days.length < 6) err('days', 'need at least 6 roles');
+  const pathIds = new Set((JSON.parse(fs.readFileSync(path.join(SRC, 'content', 'paths.json'), 'utf8')).live || []).map((p) => p.id));
+  const seen = new Set(); let scenes = 0;
+  for (const r of days) {
+    if (!/^[a-z0-9-]+$/.test(r.id || '') || seen.has(r.id)) err('days', 'bad or duplicate role id ' + r.id); seen.add(r.id);
+    if (!pathIds.has(r.id)) err('days', r.id + ': no path with this id');
+    if (!r.title || !r.blurb) err('days', r.id + ': missing title or blurb');
+    if ((r.scenes || []).length < 5) err('days', r.id + ': need 5 scenes');
+    for (const s of r.scenes || []) {
+      scenes++; const w = r.id + ' ' + s.t;
+      if (!/^\d{2}:\d{2}$/.test(s.t || '')) err('days', w + ': bad time');
+      if (!s.title || (s.sit || '').length < 50) err('days', w + ': missing title or situation');
+      if ((s.opts || []).length !== 3) err('days', w + ': need exactly 3 options');
+      if (!(s.best >= 0 && s.best < 3)) err('days', w + ': bad best index');
+      for (const o of s.opts || []) if ((o.x || '').length < 10 || (o.why || '').length < 20) err('days', w + ': option or explanation too short');
+      if (!lessons[s.lesson]) err('days', w + ': lesson ' + s.lesson + ' does not exist');
+      if (/\bgit(ops|leaks|ea)/i.test(JSON.stringify(s)) || /[\u{1F300}-\u{1FAFF}\u2190-\u21FF]/u.test(JSON.stringify(s))) err('days', w + ': forbidden word, emoji or arrow');
+    }
+  }
+  stats['day in the life scenes'] = scenes;
+}
+function checkCrossLinks() {
+  /* links to other EknathaLabs sites must use a known subdomain, so a typo cannot ship */
+  const OK = new Set(['marga', 'interviewhub', 'kubedrill', 'aatakode', 'arch', 'bimba', 'chaoslab', 'hopbyhop', 'resumelytics', 'frameryx', 'drishvana', 'certs', 'db', 'www']);
+  const dir = path.join(SRC, 'app');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js') || x.endsWith('.html'))) {
+    const t = fs.readFileSync(path.join(dir, f), 'utf8'); let m; const re = /https?:\/\/([a-z0-9-]+)\.eknathalabs\.com/g;
+    while ((m = re.exec(t))) if (!OK.has(m[1])) err('cross links', 'app/' + f + ': unknown EknathaLabs site "' + m[1] + '"');
+  }
+}
+function checkSnippets() {
+  const r = spawnSync('python3', [path.join(__dirname, 'snippets.py'), '--json'], { encoding: 'utf8' });
+  if (!r.stdout) { warn('snippets', 'tools/snippets.py could not run: ' + (r.stderr || '').slice(0, 120)); return; }
+  const j = JSON.parse(r.stdout);
+  for (const [k, v] of Object.entries(j.counts)) count('audited ' + k, v);
+  j.errors.forEach((m) => err('snippets', m));
+  j.warnings.forEach((m) => warn('snippets', m));
+}
+
 // ---------------------------------------------------------------- 5. lesson structure
 function checkLessonStructure() {
   const files = walk(path.join(SRC, 'content'), (p) => p.endsWith('.md'));
@@ -502,6 +549,10 @@ function checkBudgets() {
   const data = fs.statSync(path.join(DIST, 'assets/data.js')).size;
   stats['data.js KB'] = Math.round(data / 1024);
   if (data > 5 * 1024 * 1024) warn('budget', `data.js is ${Math.round(data / 1024)} KB`);
+  /* performance budget on what a first visit downloads (compressed, as GitHub Pages sends it). Raise a limit on purpose, never by accident. */
+  const gz = (p) => require('zlib').gzipSync(fs.readFileSync(path.join(DIST, p))).length;
+  const budget = { 'assets/data.js': 2.9, 'assets/bundle.js': 0.95, 'assets/app.css': 0.07 };
+  for (const [p, mb] of Object.entries(budget)) { const sz = gz(p); stats[p + ' gzip KB'] = Math.round(sz / 1024); if (sz > mb * 1024 * 1024) err('budget', `${p} is ${(sz / 1048576).toFixed(2)} MB compressed, over the ${mb} MB budget`); }
   const fonts = walk(path.join(DIST, 'assets'), (p) => /\.woff2?$/.test(p)).reduce((n, f) => n + fs.statSync(f).size, 0);
   stats['fonts KB'] = Math.round(fonts / 1024);
   if (fonts > 1200 * 1024) warn('budget', `fonts total ${Math.round(fonts / 1024)} KB`);
@@ -509,7 +560,7 @@ function checkBudgets() {
 
 
 // ---------------------------------------------------------------- 8. references, interview, promise, voice, print
-const REF_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(tigera\.io|smb\.com|nvmexpress\.org|ibm\.com|canonical\.com|maas\.io|ipxe\.org|syslinux\.org|tftp-hpa\.org|intel\.com|supermicro\.com|dell\.com|opencomputeproject\.org|gateway-api\.sigs\.k8s\.io|linkerd\.io|smartmontools\.org|dmtf\.org|kubernetes\.io|docker\.com|hashicorp\.com|terraform\.io|aws\.amazon\.com|microsoft\.com|azure\.com|prometheus\.io|sre\.google|python\.org|man7\.org|rfc-editor\.org|opentelemetry\.io|grafana\.com|helm\.sh|kernel\.org|gnu\.org|redhat\.com|ubuntu\.com|debian\.org|nginx\.org|nginx\.com|protobuf\.dev|haproxy\.org|rabbitmq\.com|traefik\.io|caddyserver\.com|confluent\.io|opentofu\.org|openssh\.com|argoproj\.github\.io|cncf\.io|opencontainers\.org|github\.com|tekton\.dev|knative\.dev|cloud\.google\.com|cloudflare\.com|iptables\.org|netfilter\.org|systemd\.io|freedesktop\.org|kubectl\.docs\.kubernetes\.io|kustomize\.io|pypa\.io|pytest\.org|readthedocs\.io|postgresql\.org|jenkins\.io|semver\.org|owasp\.org|nist\.gov|slsa\.dev|sigstore\.dev|open-policy-agent\.org|aquasec\.com|trivy\.dev|podman\.io|buildah\.io|etcd\.io|cni\.dev|istio\.io|envoyproxy\.io|linuxfoundation\.org|cisecurity\.org|google\.com|w3\.org|ietf\.org|letsencrypt\.org|github\.io|gitlab\.com|hashicorp\.github\.io|opengroup\.org|jq\.dev|jqlang\.github\.io|curl\.se|openssl\.org|lvm2\.sourceware\.org|sourceware\.org|kernel\.dk|brendangregg\.com|netflix\.github\.io|principlesofchaos\.org|litmuschaos\.io|chaos-mesh\.org|pagerduty\.com|atlassian\.com|dora\.dev|12factor\.net|martinfowler\.com|apache\.org|elastic\.co|fluentbit\.io|fluentd\.org|vector\.dev|jaegertracing\.io|loki\.io|thanos\.io|victoriametrics\.com|containerd\.io|continuousdelivery\.com|keepachangelog\.com|fluxcd\.io|keda\.sh|karpenter\.sh|cilium\.io|openfeature\.dev|selinuxproject\.org|shellcheck\.net|everything\.curl\.dev|jqlang\.org|amazonaws\.com|mozilla\.org|tcpdump\.org|wireshark\.org|wireguard\.com|nftables\.org|cisa\.gov|oauth\.net|openpolicyagent\.org|kyverno\.io|mitre\.org|opengroup\.org|sigstore\.dev|ansible\.com|redis\.io|mysql\.com|mongodb\.com|pgbouncer\.org|pgbackrest\.org|use-the-index-luke\.com|git-scm\.com|go\.dev|golang\.org|conventionalcommits\.org|trunkbaseddevelopment\.com|anthropic\.com|claude\.com|modelcontextprotocol\.io|json-schema\.org|mlflow\.org|kubeflow\.org|evidentlyai\.com|libvirt\.org|qemu\.org|linux-kvm\.org|openvswitch\.org|ceph\.com|openstack\.org|kubevirt\.io|rook\.io|velero\.io|libguestfs\.org|ceph\.io|openbao\.org|proxmox\.com|nvidia\.com|huggingface\.co|vllm\.ai|xfs\.org|backstage\.io|crossplane\.io|falco\.org|gvisor\.dev|kubebuilder\.io|kubestr\.io|kubescape\.io|sysdig\.com|platformengineering\.org|teamtopologies\.com|ebpf\.io|tetragon\.io|llm-d\.ai|sigs\.k8s\.io|dagger\.io|tilt\.dev|skaffold\.dev|renovatebot\.com|goharbor\.io|score\.dev|kratix\.io|finops\.org|opencost\.io)(\/|$)/;
+const REF_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(cisa\.gov|nccoe\.nist\.gov|k3s\.io|etcd\.io|redis\.io|tigera\.io|smb\.com|nvmexpress\.org|ibm\.com|canonical\.com|maas\.io|ipxe\.org|syslinux\.org|tftp-hpa\.org|intel\.com|supermicro\.com|dell\.com|opencomputeproject\.org|gateway-api\.sigs\.k8s\.io|linkerd\.io|smartmontools\.org|dmtf\.org|kubernetes\.io|docker\.com|hashicorp\.com|terraform\.io|aws\.amazon\.com|microsoft\.com|azure\.com|prometheus\.io|sre\.google|python\.org|man7\.org|rfc-editor\.org|opentelemetry\.io|grafana\.com|helm\.sh|kernel\.org|gnu\.org|redhat\.com|ubuntu\.com|debian\.org|nginx\.org|nginx\.com|protobuf\.dev|haproxy\.org|rabbitmq\.com|traefik\.io|caddyserver\.com|confluent\.io|opentofu\.org|openssh\.com|argoproj\.github\.io|cncf\.io|opencontainers\.org|github\.com|tekton\.dev|knative\.dev|cloud\.google\.com|cloudflare\.com|iptables\.org|netfilter\.org|systemd\.io|freedesktop\.org|kubectl\.docs\.kubernetes\.io|kustomize\.io|pypa\.io|pytest\.org|readthedocs\.io|postgresql\.org|jenkins\.io|semver\.org|owasp\.org|nist\.gov|slsa\.dev|sigstore\.dev|open-policy-agent\.org|openpolicyagent\.org|conftest\.dev|kyverno\.io|velero\.io|spdx\.dev|cyclonedx\.org|semgrep\.dev|zaproxy\.org|cloudnative-pg\.io|pgbouncer\.org|aquasec\.com|trivy\.dev|podman\.io|buildah\.io|etcd\.io|cni\.dev|istio\.io|envoyproxy\.io|linuxfoundation\.org|cisecurity\.org|google\.com|w3\.org|ietf\.org|letsencrypt\.org|github\.io|gitlab\.com|hashicorp\.github\.io|opengroup\.org|jq\.dev|jqlang\.github\.io|curl\.se|openssl\.org|lvm2\.sourceware\.org|sourceware\.org|kernel\.dk|brendangregg\.com|netflix\.github\.io|principlesofchaos\.org|litmuschaos\.io|chaos-mesh\.org|pagerduty\.com|atlassian\.com|dora\.dev|12factor\.net|martinfowler\.com|apache\.org|elastic\.co|fluentbit\.io|fluentd\.org|vector\.dev|jaegertracing\.io|loki\.io|thanos\.io|victoriametrics\.com|containerd\.io|continuousdelivery\.com|keepachangelog\.com|fluxcd\.io|keda\.sh|karpenter\.sh|cilium\.io|openfeature\.dev|selinuxproject\.org|shellcheck\.net|everything\.curl\.dev|jqlang\.org|amazonaws\.com|mozilla\.org|tcpdump\.org|wireshark\.org|wireguard\.com|nftables\.org|cisa\.gov|oauth\.net|openpolicyagent\.org|kyverno\.io|mitre\.org|opengroup\.org|sigstore\.dev|ansible\.com|redis\.io|mysql\.com|mongodb\.com|pgbouncer\.org|pgbackrest\.org|use-the-index-luke\.com|git-scm\.com|go\.dev|golang\.org|conventionalcommits\.org|trunkbaseddevelopment\.com|anthropic\.com|claude\.com|modelcontextprotocol\.io|json-schema\.org|mlflow\.org|kubeflow\.org|evidentlyai\.com|libvirt\.org|qemu\.org|linux-kvm\.org|openvswitch\.org|ceph\.com|openstack\.org|kubevirt\.io|rook\.io|velero\.io|libguestfs\.org|ceph\.io|openbao\.org|proxmox\.com|nvidia\.com|huggingface\.co|vllm\.ai|xfs\.org|backstage\.io|crossplane\.io|falco\.org|gvisor\.dev|kubebuilder\.io|kubestr\.io|kubescape\.io|sysdig\.com|platformengineering\.org|teamtopologies\.com|ebpf\.io|tetragon\.io|llm-d\.ai|sigs\.k8s\.io|dagger\.io|tilt\.dev|skaffold\.dev|renovatebot\.com|goharbor\.io|score\.dev|kratix\.io|finops\.org|opencost\.io)(\/|$)/;
 function checkExtras() {
   // official references on every lesson, module and sheet
   const checkRefs = (what, refs) => {
@@ -1029,8 +1080,33 @@ function checkRound63() {
   fx.forEach((p) => { clean(p.id, p); if (!(p.bug >= 0 && p.bug < p.lines.length) || p.lines.length < 3) err('fixit', p.id + ': bad lines or bug'); if (p.opts.length !== 3 || new Set(p.opts).size !== 3 || !(p.ans >= 0 && p.ans < 3)) err('fixit', p.id + ': options must be 3 distinct with a valid answer'); if (p.why.length < 40) err('fixit', p.id + ': explanation too short'); if (p.opts[p.ans] === p.lines[p.bug]) err('fixit', p.id + ': the answer equals the broken line'); });
   const lg = rd('logs'); if (lg.length < 14) err('logs', 'need at least 14');
   lg.forEach((p) => { clean(p.id, p); if (!(p.sus >= 0 && p.sus < p.lines.length) || p.lines.length < 3) err('logs', p.id + ': bad lines or index'); if (p.opts.length !== 3 || new Set(p.opts).size !== 3 || !(p.ans >= 0 && p.ans < 3)) err('logs', p.id + ': options'); if (p.why.length < 40 || !p.fix) err('logs', p.id + ': incomplete'); });
+  /* content tests that read every lesson: placeholders, fences, headings and internal links */
+  {
+    const LES = new Set(); const files = [];
+    for (const m of fs.readdirSync(path.join(SRC, 'content'))) { const d = path.join(SRC, 'content', m); if (!fs.statSync(d).isDirectory()) continue; for (const fn of fs.readdirSync(d)) if (/^\d+-.*\.md$/.test(fn)) { LES.add(m + '/' + fn.replace(/^\d+-|\.md$/g, '')); files.push([m, fn, path.join(d, fn)]); } }
+    for (const [m, fn, p] of files) {
+      const t0 = read(p), id = m + '/' + fn.replace(/^\d+-|\.md$/g, ''); let inF = false; const t = t0.split('\n').filter((l) => { if (/^```/.test(l)) { inF = !inF; return false; } return !inF; }).join('\n');
+      if (/\b(TODO|FIXME|TBD|lorem ipsum)\b/i.test(t)) err('lesson text', id + ': contains a placeholder word (TODO, FIXME, TBD)');
+      const fences = t0.split('\n').filter((l) => /^```/.test(l)).length; if (fences % 2) err('lesson text', id + ': a code fence is not closed');
+      if (/\n#{1,6} *\n/.test(t)) err('lesson text', id + ': an empty heading');
+      const h2 = (t.match(/^## .+$/gm) || []).map((x) => x.toLowerCase()); if (new Set(h2).size !== h2.length) err('lesson text', id + ': the same section heading appears twice');
+      t.replace(/\]\(#\/lesson\/([\w-]+)\/([\w-]+)\)/g, (all, a, b) => { if (!LES.has(a + '/' + b)) err('lesson text', id + ': link to a lesson that does not exist: ' + a + '/' + b); return all; });
+    }
+  }
+  const isim = rd('incsim'); if (isim.length < 8) err('incsim', 'need at least 8 incident scenarios'); const isIds = new Set();
+  isim.forEach((p) => {
+    clean(p.id, p); if (isIds.has(p.id)) err('incsim', 'duplicate ' + p.id); isIds.add(p.id);
+    if (p.actions.length < 5 || p.actions.filter((a) => a.key).length < 2 || new Set(p.actions.map((a) => a.id)).size !== p.actions.length) err('incsim', p.id + ': need at least 5 checks with at least 2 that matter and unique ids');
+    if (p.actions.some((a) => a.out.length < 20 || a.label.length < 8)) err('incsim', p.id + ': a check has too little text');
+    if (p.causes.length < 3 || p.causes.filter((c) => c.ok).length !== 1) err('incsim', p.id + ': need 3 or more causes with exactly one right');
+    if (p.fixes.length < 3 || p.fixes.filter((c) => c.ok).length !== 1 || p.fixes.some((f) => f.why.length < 40)) err('incsim', p.id + ': need 3 or more fixes, exactly one right, each explained');
+    if (p.debrief.length < 60 || p.brief.length < 30 || p.alert.length < 2) err('incsim', p.id + ': brief, alert or debrief too short');
+    if (p.lesson) lessonOk(p.lesson, 'incsim ' + p.id); modOk(p.module, 'incsim ' + p.id);
+  });
   const cm = rd('cmds'); if (cm.length < 40) err('cmds', 'need at least 40');
   cm.forEach((c) => { clean(c.id, c); let re; try { re = new RegExp(c.rx); } catch (x) { err('cmds', c.id + ': bad pattern'); return; } if (!re.test(c.ex)) err('cmds', c.id + ': the example answer does not match its own pattern'); if (c.uses.length !== 3) err('cmds', c.id + ': needs 3 uses'); });
+  const td = rd('typedrill'); if (td.length < 50) err('typedrill', 'need at least 50'); const tdi = new Set();
+  td.forEach((c) => { clean(c.id, c); if (tdi.has(c.id)) err('typedrill', 'duplicate ' + c.id); tdi.add(c.id); let re; try { re = new RegExp(c.rx); } catch (x) { err('typedrill', c.id + ': bad pattern'); return; } if (!re.test(c.ex)) err('typedrill', c.id + ': the example answer does not match its own pattern'); if (re.test('')) err('typedrill', c.id + ': pattern accepts an empty answer'); });
   const rb = rd('runbooks'); if (rb.length < 36) err('runbooks', 'need at least 36'); const ids = new Set();
   rb.forEach((r) => { clean(r.id, r); if (ids.has(r.id)) err('runbooks', 'duplicate ' + r.id); ids.add(r.id); if (r.checks.length < 3 || r.fix.length < 3 || r.prevent.length < 2 || r.symptom.length < 20) err('runbooks', r.id + ': incomplete'); });
   const wk = rd('weekly'); if (wk.length < 8) err('weekly', 'need at least 8');
@@ -1061,7 +1137,7 @@ function checkWidgets() {
   if (!fs.existsSync(dir)) return;
   const modules = new Set(JSON.parse(read(path.join(SRC, 'content/modules.json'))).map((m) => m.id));
   const lessonIds = new Set(); for (const m of modules) { const d = path.join(SRC, 'content', m); if (fs.existsSync(d)) for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.md'))) lessonIds.add(m + '/' + f.replace(/^\d+-/, '').replace(/\.md$/, '')); }
-  const WE = (() => { const sandbox = { window: {}, document: {}, Math, console }; vm.createContext(sandbox); vm.runInContext(read(path.join(SRC, 'app/widgets.js')), sandbox); return sandbox.window.MargaWE; })();
+  const WE = (() => { const sandbox = { window: {}, document: {}, Math, console }; vm.createContext(sandbox); vm.runInContext(read(path.join(SRC, 'app/safeexpr.js')), sandbox); vm.runInContext(read(path.join(SRC, 'app/widgets.js')), sandbox); return sandbox.window.MargaWE; })();
   const bad = /\bgit(ops|leaks|ea)/i; const glyph = /[←-⇿☀-➿\u{1F300}-\u{1FAFF}]/u; const junk = /\bundefined\b|\bNaN\b|\[object Object\]|\bTODO\b|\bFIXME\b|lorem ipsum/;
   const ids = new Set(); const perModule = {}; let n = 0;
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
@@ -1294,7 +1370,7 @@ function checkI18n() {
   }
   const built = ['te', 'hi', 'ta', 'kn', 'ml', 'bn', 'es', 'de', 'fr', 'pt', 'mr', 'id', 'gu', 'ru'].map((l) => path.join(DIST, 'assets', 'i18n', l + '.js'));
   for (const f of built) if (!fs.existsSync(f)) err('i18n', `${path.relative(ROOT, f)} was not built`);
-  if (!/assets\/i18n\.js/.test(read(path.join(DIST, 'index.html')))) err('i18n', 'index.html does not load assets/i18n.js');
+  if (!/assets\/(i18n|bundle)\.js/.test(read(path.join(DIST, 'index.html')))) err('i18n', 'index.html does not load assets/i18n.js');
 }
 
 function checkStudio() {
@@ -1335,6 +1411,9 @@ const steps = [
   ['role paths', checkPaths],
   ['forbidden strings and domain', checkStrings],
   ['code-block syntax', checkCode],
+  ['snippet audit', checkSnippets],
+  ['cross links', checkCrossLinks],
+  ['day in the life', checkDays],
   ['lesson structure', checkLessonStructure],
   ['links and assets', checkLinks],
   ['size budgets', checkBudgets],
@@ -1364,4 +1443,5 @@ if (errors.length) {
   errors.slice(0, 120).forEach((e) => console.log('  ' + e));
   process.exit(1);
 }
+if (reasonGap) console.log('note: ' + reasonGap + ' wrong quiz options still have a placeholder reason of under 15 characters. The app hides those. New lessons must have none.');
 console.log('\nAll static checks passed.');

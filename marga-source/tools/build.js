@@ -18,7 +18,7 @@ const SRC = path.join(ROOT, 'src');
 const DIST = path.join(ROOT, 'dist');
 const DOMAIN = 'marga.eknathalabs.com';
 // GoatCounter site code for the visitor count (https://CODE.goatcounter.com). Empty string disables it.
-const EXTRA = ['i18n.js', 'voice.js', 'counter.js', 'calc.js', 'a11y.js', 'extras.js', 'net.js', 'search.js', 'yaml.js', 'explainers.js', 'lab.js', 'more.js', 'placement.js', 'tracks.js', 'broken.js', 'labs-ui.js', 'termlabs-ui.js', 'features.js', 'badges.js', 'choose.js', 'compare.js', 'skilllab.js', 'casefile.js', 'sdlab.js', 'widgets.js', 'diagrams.js', 'plans.js', 'replay.js', 'portfolio.js', 'guided.js', 'handbook.js', 'share.js', 'vmlinux.js', 'challenge-core.js', 'challenge.js', 'workshop.js', 'interviewlab.js', 'roadmap.js', 'searchpage.js', 'guide.js', 'explain-out.js', 'designs.js', 'crosslinks.js', 'cloudcompare.js', 'learn.js', 'tour.js', 'motion.js', 'studio.js', 'guru.js', 'journey.js', 'home.js', 'polish.js', 'r60.js', 'r61.js', 'r62.js', 'r63.js', 'r64.js'];
+const EXTRA = ['i18n.js', 'voice.js', 'counter.js', 'calc.js', 'a11y.js', 'extras.js', 'net.js', 'search.js', 'yaml.js', 'explainers.js', 'lab.js', 'more.js', 'placement.js', 'tracks.js', 'broken.js', 'labs-ui.js', 'termlabs-ui.js', 'features.js', 'badges.js', 'choose.js', 'compare.js', 'skilllab.js', 'casefile.js', 'sdlab.js', 'safeexpr.js', 'widgets.js', 'diagrams.js', 'plans.js', 'replay.js', 'portfolio.js', 'guided.js', 'handbook.js', 'share.js', 'vmlinux.js', 'challenge-core.js', 'challenge.js', 'workshop.js', 'interviewlab.js', 'roadmap.js', 'searchpage.js', 'guide.js', 'explain-out.js', 'designs.js', 'crosslinks.js', 'cloudcompare.js', 'learn.js', 'tour.js', 'motion.js', 'studio.js', 'guru.js', 'journey.js', 'home.js', 'polish.js', 'r60.js', 'r61.js', 'r62.js', 'r63.js', 'r64.js', 'r65.js', 'r66.js', 'r67.js', 'r68.js'];
 // terminal lab engine: loaded only when a terminal lab is opened, but cached for offline use
 const ENGINE = ['term-fs.js', 'term-parse.js', 'term-exec.js', 'term-cmds.js', 'term-text.js', 'term-awk.js', 'term-jq.js', 'term-sys.js', 'term-net.js', 'term-k8s.js', 'term-docker.js', 'term-cloud.js', 'term-iac.js', 'term-helm.js', 'term-infra.js', 'term-hw.js', 'term-labs.js'];
 const COUNTER = process.env.MARGA_COUNTER !== undefined ? process.env.MARGA_COUNTER : 'marga-eknathalabs';
@@ -589,9 +589,27 @@ function readApp(f) {
   const all = [].concat(...extra);
   return base + '\nwindow.MARGA_EXPLAINERS.push.apply(window.MARGA_EXPLAINERS, ' + JSON.stringify(all) + ');\n';
 }
+/* Content Security Policy for every generated page. GitHub Pages cannot send headers, so it goes in a meta tag.
+   Inline scripts are allowed only by their SHA-256 hash; there is no unsafe-eval (set CSP_EVAL=1 to add it if a CDN tool needs it).
+   Pyodide (Python playground) comes from cdn.jsdelivr.net, the Go playground posts to go.dev, counters use goatcounter and abacus. */
+function cspFor(html) {
+  const hashes = [];
+  html.replace(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g, (all, attrs, body) => {
+    if (/type="application\/ld\+json"/.test(attrs)) return all;
+    hashes.push("'sha256-" + crypto.createHash('sha256').update(body).digest('base64') + "'"); return all;
+  });
+  const script = ["'self'", "'wasm-unsafe-eval'", process.env.CSP_EVAL ? "'unsafe-eval'" : '', 'https://cdn.jsdelivr.net'].concat(hashes).filter(Boolean).join(' ');
+  return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.goatcounter.com; font-src 'self' data:; " +
+    "connect-src 'self' https://*.goatcounter.com https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; " +
+    "worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+}
 function write(p, content) {
   const full = path.join(DIST, p);
   fs.mkdirSync(path.dirname(full), { recursive: true });
+  if (/\.html$/.test(p) && typeof content === 'string' && /<head[ >]/.test(content) && !/Content-Security-Policy/.test(content)) {
+    const meta = '<meta http-equiv="Content-Security-Policy" content="' + cspFor(content) + '">\n<meta name="referrer" content="strict-origin-when-cross-origin">\n';
+    content = content.replace(/(<head[^>]*>\s*)/, '$1' + meta);
+  }
   fs.writeFileSync(full, content);
 }
 
@@ -662,7 +680,7 @@ function main() {
   }
   const esc = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const chunkJs = {}; for (const [m, c] of Object.entries(chunks)) chunkJs[m] = '(function(m,c){var L=window.ACADEMY.lessons;for(var id in c){Object.assign(L[id],c[id]);}(window.ACADEMY_LOADED=window.ACADEMY_LOADED||{})[m]=1;})(' + JSON.stringify(m) + ',' + esc(c) + ');';
-  const dataJs = 'window.ACADEMY=' + JSON.stringify({ domain: DOMAIN, counter: COUNTER, puzzles: JSON.parse(fs.readFileSync(path.join(SRC, 'puzzles.json'), 'utf8')), series: JSON.parse(fs.readFileSync(path.join(SRC, 'series.json'), 'utf8')), ...Object.fromEntries(['weekly', 'fixit', 'logs', 'cmds', 'runbooks', 'versus', 'ltracks', 'analogies', 'bterms', 'rlist', 'bprojects'].map((k) => [k, JSON.parse(fs.readFileSync(path.join(SRC, 'r63', k + '.json'), 'utf8'))])), fresh: (({ reviewed, changes }) => ({ reviewed, changes }))(JSON.parse(fs.readFileSync(path.join(SRC, 'freshness.json'), 'utf8'))), ...data, lessons: slim }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';';
+  const dataJs = 'window.ACADEMY=' + JSON.stringify({ domain: DOMAIN, counter: COUNTER, puzzles: JSON.parse(fs.readFileSync(path.join(SRC, 'puzzles.json'), 'utf8')), series: JSON.parse(fs.readFileSync(path.join(SRC, 'series.json'), 'utf8')), ...Object.fromEntries(['weekly', 'fixit', 'logs', 'cmds', 'runbooks', 'versus', 'ltracks', 'analogies', 'bterms', 'rlist', 'bprojects', 'days', 'typedrill', 'incsim'].map((k) => [k, JSON.parse(fs.readFileSync(path.join(SRC, 'r63', k + '.json'), 'utf8'))])), fresh: (({ reviewed, changes }) => ({ reviewed, changes }))(JSON.parse(fs.readFileSync(path.join(SRC, 'freshness.json'), 'utf8'))), ...data, lessons: slim }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';';
   const i18n = require('./i18n').build(data, SRC);
   const ver = crypto.createHash('sha1').update(read('app/shell.html') + fs.readFileSync(path.join(SRC, 'vm/initrd.gz')).length + css + js + dataJs + Object.values(i18n.out).join('') + Object.values(chunkJs).join('') + EXTRA.concat(ENGINE).map((f) => readApp(f)).join('')).digest('hex').slice(0, 8);
 
@@ -687,7 +705,14 @@ function main() {
     .replace(/{{N_MODULES}}/g, data.modules.length).replace(/{{N_LESSONS}}/g, Object.keys(data.lessons).length).replace(/{{N_VMLABS}}/g, data.vmlabs.length)
     .replace(/{{N_TERM}}/g, data.termlabs.length).replace(/{{N_QUIZ}}/g, nQz.toLocaleString('en-US')).replace(/{{N_CARDS}}/g, nCd.toLocaleString('en-US')).replace(/{{N_SHEETS}}/g, Object.keys(data.sheets).length).replace(/{{N_LANGS}}/g, 14)
     .replace(/{{VER}}/g, ver).replace(/{{SITE}}/g, SITE).replace(/{{DOMAIN}}/g, DOMAIN);
-  write('index.html', shell);
+  // one request instead of about sixty: every script after data.js, in the order the page lists them, joined into assets/bundle.js
+  // (the single files stay in dist too, so tools and older caches keep working)
+  const tagRe = /<script src="assets\/([a-z0-9-]+\.js)\?v=[^"]*"><\/script>\n?/g;
+  const afterData = shell.slice(shell.indexOf('assets/data.js'));
+  const bundled = []; let m2; while ((m2 = tagRe.exec(afterData))) { if (m2[1] !== 'data.js') bundled.push(m2[1]); }
+  write('assets/bundle.js', ';\n' + bundled.map((f) => '/* ' + f + ' */\n' + fs.readFileSync(path.join(DIST, 'assets', f), 'utf8')).join('\n;\n'));
+  const shellBundled = shell.slice(0, shell.indexOf('<script src="assets/voice.js')) + '<script src="assets/bundle.js?v=' + ver + '"></script>\n<!-- bundle.js contains, in order: ' + bundled.map((f) => 'assets/' + f).join(' ') + ' -->\n' + shell.slice(shell.indexOf('<script src="assets/app.js')).replace(/^<script src="assets\/app\.js[^\n]*\n?/, '');
+  write('index.html', shellBundled);
   const guruSvg = (read('app/guru.js').match(/\/\*SVG\*\/'(.*)'\/\*END\*\//) || [])[1] || '';
   const guruCss = read('app/guru.css').replace(/\/\*[\s\S]*?\*\//g, '');
   write('404.html', read('app/404.html').replace(/{{VER}}/g, ver).replace('{{GURU}}', '<div class="guru" data-mood="concerned" aria-hidden="true">' + guruSvg + '</div>').replace('{{GURUCSS}}', guruCss));
@@ -727,12 +752,25 @@ function main() {
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   write('manifest.webmanifest', JSON.stringify({
     name: 'MARGA by EknathaLabs', short_name: 'MARGA', start_url: './', scope: './', display: 'standalone',
+    id: './', lang: 'en', description: 'Free, offline DevOps, cloud and SRE training. No sign-up.', categories: ['education', 'productivity'], orientation: 'any',
     background_color: '#F4F6FA', theme_color: '#0B2B2E',
-    icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }]
+    icons: [
+      { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+    ],
+    shortcuts: [
+      { name: 'Revise 5', short_name: 'Revise', url: './#/revise', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] },
+      { name: 'Five minute mode', short_name: 'Five minutes', url: './#/five', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] },
+      { name: 'Terminal labs', short_name: 'Labs', url: './#/terminal-labs', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] },
+      { name: 'Interview a skill', short_name: 'Interview', url: './#/interview-mode', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }
+    ]
   }, null, 2));
   write('icon.svg', read('app/icon.svg'));
+  ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'].forEach((n) => fs.copyFileSync(path.join(SRC, 'app', n), path.join(DIST, n)));
 
-  const precache = ['./', 'index.html', 'assets/app.css', 'assets/app.js', 'assets/data.js', ...Object.keys(i18n.out).map((l) => 'assets/i18n/' + l + '.js'), ...Object.keys(chunkJs).map((m) => 'assets/lessons/' + m + '.js'), ...EXTRA.concat(ENGINE).map((f) => 'assets/' + f), 'icon.svg', 'manifest.webmanifest', 'cheatsheets/', ...fs.readdirSync(path.join(SRC, 'app/shots')).map((f) => 'shots/' + f)]
+  const precache = ['./', 'index.html', 'icon-192.png', 'apple-touch-icon.png', 'assets/app.css', 'assets/bundle.js', 'assets/app.js', 'assets/data.js', ...Object.keys(i18n.out).map((l) => 'assets/i18n/' + l + '.js'), ...Object.keys(chunkJs).map((m) => 'assets/lessons/' + m + '.js'), ...EXTRA.concat(ENGINE).map((f) => 'assets/' + f), 'icon.svg', 'manifest.webmanifest', 'cheatsheets/', ...fs.readdirSync(path.join(SRC, 'app/shots')).map((f) => 'shots/' + f)]
     .concat(Object.keys(fonts).map((f) => 'assets/fonts/' + f))
     .concat(list.map((s) => `cheatsheets/${s.id}.html`));
   write('sw.js', read('app/sw.js').replace('{{VER}}', ver).replace('{{FILES}}', JSON.stringify(precache)));
