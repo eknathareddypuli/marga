@@ -131,31 +131,31 @@ docker run --cap-drop ALL --cap-add NET_BIND_SERVICE myapp
 
 ```quiz
 Q: A container shows Exited (137) and OOMKilled=true. What happened?
-- It exited normally
+- It exited normally :: An exit with OOMKilled set is not a normal exit, because the kernel ended the process.
 + The kernel killed it with SIGKILL because it exceeded its memory limit
-- Docker could not find the image
-- The application called exit(137) deliberately
+- Docker could not find the image :: The image was found, since the container started and ran before it was killed.
+- The application called exit(137) deliberately :: The code 137 is 128 plus signal 9, which the kernel sent, not something the application chose.
 > 137 is 128 plus signal 9. OOMKilled=true confirms the kernel enforced the memory limit.
 
 Q: Which flag set reduces the privileges of a container the most among these?
-- --privileged
+- --privileged :: --privileged does the opposite and gives the container almost all capabilities and devices.
 + --cap-drop ALL --security-opt no-new-privileges --read-only
-- -p 8080:80
-- --restart always
+- -p 8080:80 :: -p only publishes a port and does not reduce any privilege.
+- --restart always :: --restart always controls restarts and has nothing to do with privileges.
 > Dropping capabilities, blocking privilege escalation and a read-only filesystem all remove ways an attacker could act.
 
 Q: Why is mounting /var/run/docker.sock into a container dangerous?
-- It slows down networking
+- It slows down networking :: Network speed is not affected by mounting the socket.
 + Access to the Docker API allows starting privileged containers, which gives control of the host
-- It deletes images
-- It disables logging
+- It deletes images :: The socket does not delete images, it gives control of the daemon, which is the danger.
+- It disables logging :: Logging is not switched off, which is why this is a control problem rather than a logging one.
 > Whoever can talk to the Docker daemon can effectively act as root on the host.
 
 Q: What does exit code 127 usually mean?
-- The container ran out of memory
-- The process was stopped normally
+- The container ran out of memory :: Running out of memory gives 137 from SIGKILL, not 127.
+- The process was stopped normally :: A normal stop returns 0, or 143 when ended by SIGTERM, so it is not 127.
 + The command was not found, such as a wrong path or a missing binary in the image
-- The network was down
+- The network was down :: A down network would cause connection errors in the application, not a not found status from the shell.
 > 127 is the shell's "command not found" status.
 ```
 

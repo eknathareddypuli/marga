@@ -78,7 +78,7 @@ tmp/
 A build needs compilers and tools that the running application does not. A multi-stage build compiles in one stage and copies only the result into a small final stage.
 
 ```dockerfile
-FROM golang:1.23 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -150,14 +150,14 @@ No. It remains in the earlier layer and can be extracted.
 ```wrongpath
 @goal Build an image fast: copy everything then install.
 @wrong
-FROM node:20
+FROM node:24
 COPY . /app
 RUN npm ci
 @result
 Step 3/3: RUN npm ci   (4 min, every build)
 @why Copying the whole tree first means any source change invalidates the cache before the install, so dependencies reinstall on every build.
 @right
-FROM node:20
+FROM node:24
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -175,31 +175,31 @@ COPY . .
 
 ```quiz
 Q: In a Dockerfile, why copy requirements.txt and install dependencies before copying the rest of the source?
-- It makes the image smaller
+- It makes the image smaller :: Layer order does not change size much.
 + So the dependency layer stays cached when only source files change
-- Docker requires this order
-- It runs the install twice
+- Docker requires this order :: Docker does not require this order.
+- It runs the install twice :: It does not run twice.
 > A changed layer invalidates all later layers. Copying rarely changing files first preserves the cache.
 
 Q: What is the main benefit of a multi-stage build?
-- It makes builds run in parallel on many hosts
+- It makes builds run in parallel on many hosts :: Parallel builds are not the benefit.
 + The final image contains only what is needed at runtime, not the build tools
-- It encrypts the image
-- It removes the need for a Dockerfile
+- It encrypts the image :: It does not encrypt.
+- It removes the need for a Dockerfile :: A Dockerfile is still needed.
 > Build tools stay in earlier stages. Only the files you copy forward end up in the final image.
 
 Q: Why is the exec form of CMD (a JSON array) preferred?
-- It is the only valid form
+- It is the only valid form :: The shell form is also valid.
 + The program runs as PID 1 and receives stop signals directly
-- It runs faster
-- It hides environment variables
+- It runs faster :: Speed is not the reason.
+- It hides environment variables :: Environment variables stay visible.
 > The shell form wraps your command in /bin/sh, which often does not forward signals, so graceful shutdown fails.
 
 Q: You COPY .env into an image and delete it in a later RUN step. Is the secret safe?
-- Yes, deleted files are gone
+- Yes, deleted files are gone :: Deleted files remain in the lower layer.
 + No, the file remains readable in the earlier layer
-- Yes, if the image is private
-- Only if the tag is latest
+- Yes, if the image is private :: A private image can still be pulled and read.
+- Only if the tag is latest :: The tag does not matter.
 > Layers are immutable. Deleting a file in a later layer hides it but does not remove it from the earlier one.
 ```
 

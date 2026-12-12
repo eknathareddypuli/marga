@@ -25,7 +25,7 @@ metadata:
   namespace: rook-ceph
 spec:
   cephVersion:
-    image: quay.io/ceph/ceph:v18
+    image: quay.io/ceph/ceph:v20
   dataDirHostPath: /var/lib/rook
   mon:
     count: 3

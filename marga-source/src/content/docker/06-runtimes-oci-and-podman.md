@@ -42,7 +42,7 @@ $ docker inspect shop-api:1.8.2 --format '{{.Config.Entrypoint}} {{.Config.Cmd}}
 Podman runs containers without a long-running daemon, and can do so as a normal user (**rootless**). Its commands are deliberately compatible with Docker's.
 
 ```console
-$ podman run --rm -it docker.io/library/alpine:3.20 uname -a
+$ podman run --rm -it docker.io/library/alpine:3.24 uname -a
 $ podman build -t shop-api:dev .
 $ podman ps
 $ podman generate systemd --new --name shop-api > shop-api.service
@@ -107,31 +107,31 @@ The real cause is an expired registry credential. Refresh the image pull secret,
 
 ```quiz
 Q: What actually creates a container's isolation on Linux?
-- The Docker CLI
+- The Docker CLI :: The CLI is only a client that asks a runtime to do the work, it does not isolate anything itself.
 + Namespaces and cgroups, set up by a low-level runtime such as runc
-- The registry
-- The Dockerfile
+- The registry :: A registry stores and serves images and takes no part in how a running container is isolated.
+- The Dockerfile :: A Dockerfile is a build recipe, it describes the image and does not create isolation at run time.
 > A container is a process with restricted views and resource limits.
 
 Q: Why can an image built with Docker run on containerd or Podman?
 + Both follow the OCI image and runtime specifications
-- They share one binary
-- Docker converts it at runtime
-- They do not; images are tied to Docker
+- They share one binary :: Docker and containerd or Podman do not share a binary, they share open specifications for images and runtimes.
+- Docker converts it at runtime :: Docker does not convert images when they are run elsewhere, the image format is already standard.
+- They do not; images are tied to Docker :: Images built to the OCI format are portable, so they are not tied to Docker.
 > Open standards make images portable between runtimes.
 
 Q: What is a main benefit of rootless containers?
-- Faster builds
+- Faster builds :: Rootless containers do not change how fast an image builds.
 + Escaping the container lands the attacker as an unprivileged user
-- No need for images
-- Better networking
+- No need for images :: Rootless containers still use images, only the user they run as is different.
+- Better networking :: Rootless setups usually have more networking limits, not better networking.
 > Rootless mode limits the impact of a runtime or kernel escape.
 
 Q: Which tool inspects containers on a containerd-based Kubernetes node?
-- docker ps
+- docker ps :: A containerd based node has no Docker daemon, so docker ps would show nothing useful there.
 + crictl ps
-- podman ps
-- kubectl exec
+- podman ps :: podman is a separate engine that the node does not use, so it would not show the node's containers.
+- kubectl exec :: kubectl exec runs a command inside one Pod and does not list containers on the node.
 > crictl speaks the CRI to whichever runtime the kubelet uses.
 ```
 

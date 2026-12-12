@@ -35,7 +35,7 @@ services:
       - backend
 
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: app
       POSTGRES_DB: appdb
@@ -78,7 +78,7 @@ $ docker compose up -d --build
 $ docker compose ps
 NAME            IMAGE           COMMAND                  SERVICE   STATUS                    PORTS
 shop-app-1      shop-app        "/server"                app       Up 12 seconds             0.0.0.0:8080->8080/tcp
-shop-db-1       postgres:16...  "docker-entrypoint.s…"   db        Up 17 seconds (healthy)   5432/tcp
+shop-db-1       postgres:17...  "docker-entrypoint.s…"   db        Up 17 seconds (healthy)   5432/tcp
 $ docker compose logs -f --tail 20 app
 $ docker compose exec db psql -U app -d appdb -c 'select 1'
 $ docker compose down            # stops and removes containers and networks, keeps volumes
@@ -140,31 +140,31 @@ app Up 8 seconds
 
 ```quiz
 Q: What does depends_on with condition: service_healthy wait for?
-- The dependency container to be created
+- The dependency container to be created :: Creation is service_started.
 + The dependency's health check to pass
-- The dependency to be removed
-- The dependency image to be pulled
+- The dependency to be removed :: Removal is not waited on.
+- The dependency image to be pulled :: Pulling is not what health means.
 > Without the condition, Compose only waits for the dependency to start. The health check proves it is ready.
 
 Q: Which command stops the stack but keeps named volumes?
-- docker compose down -v
+- docker compose down -v :: The -v flag on down also removes named volumes, which is exactly what this question wants to keep.
 + docker compose down
-- docker compose rm -v
-- docker compose prune
+- docker compose rm -v :: docker compose rm -v removes stopped containers and their anonymous volumes, and does not stop a running stack cleanly.
+- docker compose prune :: There is no prune subcommand in docker compose, so this command would fail.
 > Plain down removes containers and networks. Adding -v also removes volumes and their data.
 
 Q: Why mount a password as a secret file rather than an environment variable?
 + It does not appear in docker inspect output or the image, and it is easy to restrict
-- Files are encrypted by default
-- Environment variables cannot hold passwords
-- Compose requires it
+- Files are encrypted by default :: Files are not encrypted by default, so the benefit is that the value is not in the inspect output and can be locked down with file permissions.
+- Environment variables cannot hold passwords :: Environment variables can hold any string including passwords, the problem is that they leak easily, not that they cannot hold them.
+- Compose requires it :: Compose does not require file based secrets, it supports both, and the file form is a good practice rather than a rule.
 > Environment variables are visible in inspect output and often in logs. A mounted file is not part of the container's configuration.
 
 Q: How do services reach each other in Compose?
-- By IP address only
+- By IP address only :: Container IP addresses change whenever a container is recreated, so services use names that the project network resolves.
 + By service name on the project network
-- Through the host's published ports only
-- Through a shared environment file
+- Through the host's published ports only :: Published ports are for the host and outside clients, while services on the same network talk to each other directly by name and container port.
+- Through a shared environment file :: An env file only supplies variables, it does not make one container able to find another.
 > Compose creates a network with DNS entries for each service name.
 ```
 

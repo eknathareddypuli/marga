@@ -118,31 +118,31 @@ Publish every build under a unique tag, enable tag immutability in the registry,
 
 ```quiz
 Q: What is the difference between a tag and a digest?
-- They are the same thing
+- They are the same thing :: A tag and a digest are different, because a tag is a human friendly label that can be pointed elsewhere and a digest names exact content.
 + A tag is a movable label; a digest is an immutable hash of the content
-- A digest can be changed by pushing again
-- Tags are only for private registries
+- A digest can be changed by pushing again :: A digest is a hash of the content, so pushing again produces a different digest instead of changing the old one.
+- Tags are only for private registries :: Tags work in every registry, public or private, so this is not a difference between them.
 > Digests identify exact content, so they are the safest reference for production.
 
 Q: Why avoid deploying the latest tag?
-- It is slower to pull
+- It is slower to pull :: Pull speed depends on image size and layers, not on the name of the tag.
 + It can point to different content over time, so nodes may run different code
-- It is not supported by Kubernetes
-- It disables caching
+- It is not supported by Kubernetes :: Kubernetes supports the latest tag fine, the problem is that its content can change without anyone noticing.
+- It disables caching :: The tag does not turn caching off, but nodes may keep an older copy, which is part of the risk.
 > Use unique version tags or digests so every node runs the same image.
 
 Q: What is an SBOM?
-- A signed Dockerfile
+- A signed Dockerfile :: An SBOM is an inventory of components, not a Dockerfile, and it is not a signed build recipe.
 + A list of all packages and components inside an image
-- A kind of registry
-- A vulnerability database
+- A kind of registry :: A registry stores and serves images, while an SBOM is a document about what is inside one image.
+- A vulnerability database :: A vulnerability database lists known flaws, and you compare an SBOM against it, but it is not the SBOM itself.
 > It lets you quickly find which images contain an affected component.
 
 Q: Why is image signing not enough by itself?
 + Something must verify signatures at deploy time, such as an admission policy
-- Signatures expire immediately
-- Signing deletes the tag
-- Signed images cannot be scanned
+- Signatures expire immediately :: Signatures do not expire the moment they are made, they stay valid until the key or policy says otherwise.
+- Signing deletes the tag :: Signing attaches proof to an image and does not remove or change tags.
+- Signed images cannot be scanned :: Signed images can be scanned like any other image, so signing does not prevent scanning.
 > Enforcement turns a signature into a control.
 ```
 

@@ -31,7 +31,7 @@ Alpine is small but uses a different C library, and some Python wheels then have
 Build tools are needed to create the program, not to run it. A multi-stage Dockerfile builds in one stage and copies only the result into a small final stage.
 
 ```dockerfile
-FROM golang:1.22 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

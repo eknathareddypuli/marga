@@ -40,7 +40,7 @@ Copying the dependency list first means a code change does not reinstall the dep
 Never use `ARG` or `ENV` for a secret, or `COPY` a credentials file: they stay in image layers and history. Use a build secret, which is mounted only during one `RUN`:
 
 ```dockerfile
-FROM node:20-slim
+FROM node:24-slim
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
 ```
 

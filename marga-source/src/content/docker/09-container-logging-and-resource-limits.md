@@ -29,7 +29,7 @@ in `/etc/docker/daemon.json`, or per container with `--log-opt max-size=10m --lo
 ## Health checks
 
 ```dockerfile
-FROM alpine:3.20
+FROM alpine:3.24
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 ```

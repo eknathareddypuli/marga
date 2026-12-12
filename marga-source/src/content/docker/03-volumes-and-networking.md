@@ -23,15 +23,19 @@ A container's writable layer is deleted with the container. Use one of these ins
 | **Bind mount** | `-v /srv/config:/etc/app:ro` | A host path you choose | Config files, local development code |
 | **tmpfs** | `--tmpfs /tmp` | Memory only | Scratch data that must not touch disk |
 
+Images and containers are stored separately from volumes. On a fresh install of Docker Engine 29 or later, images are kept in the containerd image store by default, so their data can live under `/var/lib/containerd` as well as `/var/lib/docker`. When you hunt for disk usage on a new host, check both, and use `docker system df`.
+
 ```console
 $ docker volume create pgdata
-$ docker run -d --name db -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:16-alpine
+$ docker run -d --name db -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:17-alpine
 $ docker rm -f db
-$ docker run -d --name db2 -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:16-alpine
+$ docker run -d --name db2 -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:17-alpine
 $ docker volume ls
 DRIVER    VOLUME NAME
 local     pgdata
 ```
+
+> **Note:** These examples use PostgreSQL 17. From PostgreSQL 18 the official image keeps its data in a folder named for the major version under `/var/lib/postgresql`, and the volume is declared there. If you move to 18 or later, mount the volume at `/var/lib/postgresql` and read the image page first, or your data may land in an anonymous volume.
 
 The second database starts with the first one's data because the volume outlived the container. Back up a volume by running a throwaway container that mounts it and archives the contents, and **test restores**, as you learned in the scripting module.
 
@@ -43,8 +47,8 @@ Containers on the same **network** can reach each other. Docker creates a defaul
 
 ```console
 $ docker network create backend
-$ docker run -d --name db --network backend -e POSTGRES_PASSWORD=change-me postgres:16-alpine
-$ docker run --rm --network backend postgres:16-alpine pg_isready -h db
+$ docker run -d --name db --network backend -e POSTGRES_PASSWORD=change-me postgres:17-alpine
+$ docker run --rm --network backend postgres:17-alpine pg_isready -h db
 db:5432 - accepting connections
 ```
 
@@ -62,7 +66,7 @@ Containers are reachable from other containers on their network without publishi
 
 ```bash
 docker run -d -p 8080:80 nginx:1.27                 # all host interfaces
-docker run -d -p 127.0.0.1:5432:5432 postgres:16    # localhost only
+docker run -d -p 127.0.0.1:5432:5432 postgres:17    # localhost only
 ```
 
 > **Warning:** `-p 5432:5432` makes the database reachable from every network interface of the host. Docker also edits firewall rules itself, which can bypass a host firewall you thought was protecting you. Bind to `127.0.0.1` or do not publish the port at all.
@@ -128,31 +132,31 @@ docker run -d --network appnet -e DB_HOST=db myapp
 
 ```quiz
 Q: Which storage type is best for a database's data directory?
-- tmpfs
+- tmpfs :: tmpfs is lost on stop.
 + A named volume
-- The container's writable layer
-- An unmounted directory in the image
+- The container's writable layer :: The writable layer is deleted with the container.
+- An unmounted directory in the image :: Unmounted data is lost.
 > Named volumes are managed by Docker and outlive the container.
 
 Q: Two containers are on the default bridge network. Can one reach the other by container name?
-- Yes, always
+- Yes, always :: Names work only on user-defined networks.
 + No, automatic name resolution is only available on user-defined networks
-- Yes, but only for databases
-- Only if both use -p
+- Yes, but only for databases :: The default bridge has no automatic names.
+- Only if both use -p :: It is not limited to databases.
 > The default bridge has no embedded DNS for container names. Use a user-defined network.
 
 Q: How do you publish a container port only on the host's loopback interface?
-- -p 5432
-- --expose 5432
+- -p 5432 :: -p 5432 publishes on all interfaces.
+- --expose 5432 :: --expose only documents a port.
 + -p 127.0.0.1:5432:5432
-- --network host
+- --network host :: host networking removes isolation.
 > Prefixing the host address restricts which host interface the port is bound to.
 
 Q: What does the :ro suffix on a bind mount do?
-- Makes the mount faster
+- Makes the mount faster :: ro is not about speed.
 + Mounts it read-only inside the container
-- Removes root access
-- Encrypts the data
+- Removes root access :: It does not remove root.
+- Encrypts the data :: It does not encrypt.
 > :ro prevents the container from modifying the mounted path.
 ```
 

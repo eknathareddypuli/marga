@@ -114,31 +114,31 @@ Have your pipeline tag each build with a version or commit identifier, deploy by
 
 ```quiz
 Q: What is a container?
-- A lightweight virtual machine with its own kernel
+- A lightweight virtual machine with its own kernel :: A VM has its own kernel, a container does not.
 + An isolated process that shares the host kernel, limited by namespaces and cgroups
-- A compressed file archive
-- A separate physical server
+- A compressed file archive :: A container is not just a file archive.
+- A separate physical server :: A container does not need its own server.
 > Containers are processes isolated by kernel features. They do not run their own kernel.
 
 Q: What happens to data written inside a container's writable layer when you run docker rm?
-- It is saved to the image
+- It is saved to the image :: Images are read only, running does not change them.
 + It is deleted with the container
-- It moves to /var/lib
-- It stays until the next reboot
+- It moves to /var/lib :: The writable layer is not moved.
+- It stays until the next reboot :: A reboot is not needed to delete it.
 > The writable layer belongs to the container. Persistent data belongs in a volume.
 
 Q: Why is deploying myapp:latest in production risky?
-- latest images are always larger
+- latest images are always larger :: Size is not the problem.
 + The tag can move, so different hosts may run different content
-- Docker blocks the tag
-- It cannot be pulled over HTTPS
+- Docker blocks the tag :: Docker allows the tag.
+- It cannot be pulled over HTTPS :: Pulling over HTTPS works.
 > A tag is a mutable label. Hosts that pulled it at different times can hold different images.
 
 Q: What does docker run -p 8080:80 do?
-- Opens port 80 on the host to the container's port 8080
+- Opens port 80 on the host to the container's port 8080 :: The format is host:container, not the other way.
 + Publishes container port 80 on host port 8080
-- Limits the container to 80 MB
-- Runs 8080 copies
+- Limits the container to 80 MB :: Memory limits use -m.
+- Runs 8080 copies :: Copies come from scaling.
 > The format is HOST_PORT:CONTAINER_PORT.
 ```
 
