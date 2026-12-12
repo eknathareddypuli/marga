@@ -619,3 +619,98 @@ for n in www.example.org api.example.org old.example.org mail.example.org; do ip
 cat ~/dns-report.txt
 @@ explain
 An empty answer is information too. A report that lists missing names explicitly is easier to act on than one that silently skips them, and it records exactly what you checked.
+
+## Quick: which host is down
+id: q-net-which-down
+module: networking
+level: Beginner
+minutes: 5
+lesson: networking/troubleshooting-toolkit
+engine: Simulated network and shell
+summary: A five minute task. Test three hosts and report the one that does not answer.
+@@ story
+Three servers should answer on the network: 10.0.0.21, 10.0.0.22 and 10.0.0.23. One is down. Find it and write its address to a file for the ticket.
+@@ goals
+- Test each address with ping.
+- Write the address that does not answer to `~/down.txt`.
+@@ hints
+- `ping -c 1 10.0.0.21` sends a single test packet.
+- A host that is down shows 100% packet loss or no reply.
+- `echo ADDRESS > ~/down.txt` saves the answer.
+@@ world
+{"net": {"iface": {"ip": "10.0.0.15", "prefix": 24}, "gateway": "10.0.0.1", "hosts": {"10.0.0.21": {"up": true, "rtt": 1}, "10.0.0.22": {"up": false}, "10.0.0.23": {"up": true, "rtt": 2}}}}
+@@ checks
+[
+ {"t":"equals","path":"/home/user/down.txt","text":"10.0.0.22","label":"down.txt holds 10.0.0.22"}
+]
+@@ solution
+ping -c 1 10.0.0.21
+ping -c 1 10.0.0.22
+ping -c 1 10.0.0.23
+echo 10.0.0.22 > ~/down.txt
+@@ explain
+Ping tells you whether a host answers at the network layer. It does not prove the service works, but a silent host rules out everything above it. Test the cheapest layer first.
+
+## Quick: name a host in /etc/hosts
+id: q-net-hosts-name
+module: networking
+level: Beginner
+minutes: 5
+lesson: networking/dns
+engine: Simulated network and shell
+summary: A five minute task. Make a name resolve with one line in a local file.
+@@ story
+The intranet server answers at 10.0.0.60, but nobody has added a DNS record for `intranet.local`. Until they do, make the name work on this machine only.
+@@ goals
+- `intranet.local` resolves to 10.0.0.60 on this machine.
+- `curl -s http://intranet.local/` prints the intranet page.
+@@ hints
+- `curl -s http://10.0.0.60/` works by address, so the server is fine.
+- `/etc/hosts` maps names to addresses before DNS is asked.
+- `echo '10.0.0.60 intranet.local' | sudo tee -a /etc/hosts` appends a line.
+@@ world
+{"net": {"iface": {"ip": "10.0.0.15", "prefix": 24}, "gateway": "10.0.0.1", "dns": {"10.0.0.2": {"up": true, "records": {}}}, "hosts": {"10.0.0.60": {"up": true, "rtt": 2, "ports": {"80": "open"}, "http": {"/": {"status": 200, "body": "Intranet home\n"}}}}}}
+@@ file /etc/resolv.conf mode=644 owner=root
+nameserver 10.0.0.2
+@@ checks
+[
+ {"t":"contains","path":"/etc/hosts","re":"10\\.0\\.0\\.60\\s+intranet\\.local","label":"hosts has the intranet line"},
+ {"t":"cmd","run":"curl -s http://intranet.local/","code":0,"out":"Intranet home","label":"curl reaches the intranet by name"}
+]
+@@ solution
+curl -s http://10.0.0.60/
+echo '10.0.0.60 intranet.local' | sudo tee -a /etc/hosts
+curl -s http://intranet.local/
+@@ explain
+A local hosts entry is a quick, private fix and a trap if forgotten. It hides a missing DNS record from everyone else. Use it to unblock yourself, then ask for the real record.
+
+## Quick: which page returns an error
+id: q-net-bad-path
+module: networking
+level: Beginner
+minutes: 5
+lesson: networking/http-and-tls
+engine: Simulated network and shell
+summary: A five minute task. Test three URLs and find the one that fails.
+@@ story
+The server at 10.0.0.70 serves `/`, `/health` and `/api`. Users report errors. One of them returns an error status. Find it and write its path to a file.
+@@ goals
+- Request each path with curl and read the status.
+- Write the failing path, such as /health, to `~/bad.txt`.
+@@ hints
+- `curl -s -i http://10.0.0.70/ | head -1` shows the status line.
+- Status 200 is success. 500 means the server failed.
+- `echo /path > ~/bad.txt` saves the answer.
+@@ world
+{"net": {"iface": {"ip": "10.0.0.15", "prefix": 24}, "gateway": "10.0.0.1", "hosts": {"10.0.0.70": {"up": true, "rtt": 2, "ports": {"80": "open"}, "http": {"/": {"status": 200, "body": "home\n"}, "/health": {"status": 200, "body": "ok\n"}, "/api": {"status": 500, "body": "internal error\n"}}}}}}
+@@ checks
+[
+ {"t":"equals","path":"/home/user/bad.txt","text":"/api","label":"bad.txt holds /api"}
+]
+@@ solution
+curl -s -i http://10.0.0.70/
+curl -s -i http://10.0.0.70/health
+curl -s -i http://10.0.0.70/api
+echo /api > ~/bad.txt
+@@ explain
+The first digit of an HTTP status is the quick read: 2 worked, 4 means the request was wrong, 5 means the server failed. A health page that passes does not prove every path works.

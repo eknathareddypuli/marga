@@ -935,3 +935,687 @@ cat pgbouncer.ini
 sed -i 's#server_lifetime = 0#server_lifetime = 600#; s#server_check_query =#server_check_query = select 1#' pgbouncer.ini
 cat app.env
 
+
+## Capstone ticket OPS-4412: the nightly backup stopped
+id: cap-ticket-backup
+module: multi
+level: Advanced
+minutes: 40
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: A ticket, four faults across a script, its schedule, its config and a permission, and one decoy that must stay untouched.
+@@ story
+Ticket OPS-4412, opened Monday: the nightly backup has not produced an archive since Thursday and nobody was alerted. Read the ticket and the notes the previous owner left, find every reason, and fix them. Two people already tried and changed nothing useful, so read before you edit. One file in the folder looks suspicious but is correct, and changing it will fail the check.
+@@ goals
+- backup.sh can be run by its owner
+- the schedule points at the real script path and runs at 02:30
+- the config sends archives to /srv/backups, the folder that exists
+- the retention setting keeps 14 days, as the ticket requires
+- notes.md was left alone
+@@ hints
+- Read ticket.md first, then list the folder with ls -l. The ticket gives the order: can it run, is it scheduled, where does it write, how long does it keep.
+- Compare the path in schedule.txt with the real location of backup.sh, and compare the destination in backup.conf with the directories that exist under /srv.
+- The retention line is a number of days. notes.md explains an old value, but the ticket sets the new one. Do not edit notes.md.
+- Set the mode with chmod u+x backup.sh. Use sed -i on backup.conf and schedule.txt, then run cat on both to confirm.
+@@ world
+{"cwd": "/home/user/cap-ticket-backup"}
+@@ file /home/user/cap-ticket-backup/ticket.md
+# OPS-4412
+Nightly backup has not produced an archive since Thursday.
+Requirements from the owner:
+- runs every night at 02:30
+- archives go to /srv/backups
+- keep 14 days of archives
+- no alert was sent, so also check the script can be run at all
+
+@@ file /home/user/cap-ticket-backup/notes.md
+# Notes from the previous owner
+Retention used to be 7 days. That was fine when disks were small.
+The archive folder was /srv/old-backups before the disk move.
+This file is only history. Nothing here needs to change.
+
+@@ file /home/user/cap-ticket-backup/backup.sh mode=644
+#!/bin/sh
+. /home/user/cap-ticket-backup/backup.conf
+echo "backing up to $DEST, keeping $KEEP_DAYS days"
+
+@@ file /home/user/cap-ticket-backup/backup.conf
+DEST=/srv/old-backups
+KEEP_DAYS=7
+
+@@ file /home/user/cap-ticket-backup/schedule.txt
+30 3 * * * /home/user/backups/backup.sh
+
+@@ checks
+[
+ {
+  "t": "mode",
+  "path": "/home/user/cap-ticket-backup/backup.sh",
+  "mode": "744",
+  "label": "backup.sh can be run by its owner (mode 744)"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-backup/schedule.txt",
+  "label": "schedule runs at 02:30 on the real script path",
+  "re": "^30 2 \\* \\* \\* /home/user/cap-ticket-backup/backup\\.sh"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-backup/backup.conf",
+  "label": "archives go to /srv/backups",
+  "re": "DEST=/srv/backups\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-backup/backup.conf",
+  "label": "retention is 14 days",
+  "re": "KEEP_DAYS=14\\b"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-backup/notes.md",
+  "label": "notes.md was left alone"
+ }
+]
+@@ explain
+Four separate faults hid behind one symptom, and a silent failure is the worst kind because nothing says which stage broke. Work down the ticket in the order the job runs: can it start, is it scheduled, where does it write, how long does it keep. The decoy matters too: notes.md describes history, and editing it changes nothing but your risk. Real tickets are like this, so read first, change only what the requirement names, and confirm each change with cat.
+@@ solution
+cat ticket.md
+ls -l
+chmod 744 backup.sh
+sed -i 's#/home/user/backups/backup.sh#/home/user/cap-ticket-backup/backup.sh#' schedule.txt
+sed -i 's#^30 3 #30 2 #' schedule.txt
+sed -i 's#DEST=/srv/old-backups#DEST=/srv/backups#' backup.conf
+sed -i 's#KEEP_DAYS=7#KEEP_DAYS=14#' backup.conf
+cat schedule.txt backup.conf
+
+
+## Capstone ticket OPS-5107: the shop stack will not come up
+id: cap-ticket-compose
+module: multi
+level: Advanced
+minutes: 45
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: A Compose file, an env file and a proxy config disagree. Four faults, one decoy, hints locked until you have tried.
+@@ story
+Ticket OPS-5107: after the weekend release the shop stack starts but the site shows a gateway error. The stack has a web container, an api container and a proxy in front. The previous change touched ports, a variable name, the start order and a health check. Read the ticket, trace one request from the proxy inwards, and fix every fault. The file README.md is correct and must not be changed.
+@@ goals
+- the proxy forwards to the api on port 8080
+- the api reads the variable name DATABASE_URL that the code expects
+- the api waits for the database before it starts
+- the health check calls /health, the real path
+- README.md was left alone
+@@ hints
+- Trace one request in order: proxy.conf names the upstream, compose.yml names the ports, api.env names the settings the code reads.
+- The code reads DATABASE_URL (see app-notes.txt). Compare that with the name in api.env.
+- depends_on belongs in the api service and must name db. The health check path must match the one in app-notes.txt.
+- Use sed -i for each fix, then cat the three files and read them as one request path.
+@@ world
+{"cwd": "/home/user/cap-ticket-compose"}
+@@ file /home/user/cap-ticket-compose/ticket.md
+# OPS-5107
+Site shows 502 after the weekend release.
+Path: browser -> proxy -> api -> db
+Fix every layer. Do not change the README.
+
+@@ file /home/user/cap-ticket-compose/README.md
+# Shop stack
+The api listens on 8080. The database is the service called db.
+This file is documentation and is correct.
+
+@@ file /home/user/cap-ticket-compose/app-notes.txt
+The api reads DATABASE_URL.
+The health endpoint is /health.
+
+@@ file /home/user/cap-ticket-compose/proxy.conf
+upstream api { server api:8000; }
+server { listen 80; location / { proxy_pass http://api; } }
+
+@@ file /home/user/cap-ticket-compose/api.env
+DB_URL=postgres://db:5432/shop
+
+@@ file /home/user/cap-ticket-compose/compose.yml
+services:
+  api:
+    image: shop-api:2.4
+    env_file: api.env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
+  db:
+    image: postgres:17
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-compose/proxy.conf",
+  "label": "the proxy forwards to api on 8080",
+  "re": "server api:8080"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-compose/api.env",
+  "label": "api.env uses DATABASE_URL",
+  "re": "^DATABASE_URL="
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-compose/api.env",
+  "label": "DB_URL",
+  "re": "^DB_URL=",
+  "not": true
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-compose/compose.yml",
+  "label": "the api waits for db",
+  "re": "depends_on:\\s*\\n\\s+- db"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-compose/compose.yml",
+  "label": "health check calls /health",
+  "re": "localhost:8080/health\\\""
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-compose/README.md",
+  "label": "README.md was left alone"
+ }
+]
+@@ explain
+A request crosses three files, and each file is right on its own terms. The proxy pointed at a port the api does not use, the env file named a variable the code never reads, the start order was missing, and the health check asked for a path that does not exist. None of these shows in the others, so trace one request from the edge inwards and check each hand-off. The README is the decoy: it was correct, and a fix that rewrites documentation to match a bug is a fix in the wrong place.
+@@ solution
+cat ticket.md
+cat proxy.conf api.env compose.yml
+sed -i 's#api:8000#api:8080#' proxy.conf
+sed -i 's#^DB_URL=#DATABASE_URL=#' api.env
+sed -i 's#/healthz#/health#' compose.yml
+sed -i 's#    env_file: api.env#    env_file: api.env\n    depends_on:\n      - db#' compose.yml
+cat compose.yml
+
+
+## Capstone ticket OPS-6230: the plan wants to destroy production
+id: cap-ticket-terraform
+module: multi
+level: Advanced
+minutes: 40
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: Four faults in a small Terraform folder, one of which would delete a database. A decoy file must stay as it is.
+@@ story
+Ticket OPS-6230: the weekly plan shows one resource being destroyed and recreated, a tag policy failing, and a variable with no default. The destroy is the dangerous one. Read the ticket, find out why Terraform thinks the database is new, and fix all four faults without touching the file called versions.lock.txt, which pins the provider and is correct.
+@@ goals
+- the database resource keeps its old name so it is not recreated
+- every resource carries the Owner tag
+- the variable region has a default of eu-west-1
+- the instance count matches the ticket (3)
+- versions.lock.txt was left alone
+@@ hints
+- Terraform tracks a resource by its address. Compare the resource name in main.tf with the name listed in state.txt.
+- The tag policy in ticket.md names the required tag. Add it where the tags block is missing it.
+- A variable without a default prompts for a value. Add the default line inside the variable block.
+- Fix with sed -i. Remember that renaming a resource without a moved block looks like a destroy and create.
+@@ world
+{"cwd": "/home/user/cap-ticket-terraform"}
+@@ file /home/user/cap-ticket-terraform/ticket.md
+# OPS-6230
+Plan shows: aws_db_instance.main_db will be destroyed, aws_db_instance.primary will be created.
+Policy: every resource must carry the tag Owner = "platform".
+Capacity: web fleet is 3 instances.
+variable region must default to eu-west-1.
+
+@@ file /home/user/cap-ticket-terraform/state.txt
+Resources in state:
+  aws_db_instance.main_db
+  aws_instance.web
+
+@@ file /home/user/cap-ticket-terraform/versions.lock.txt
+provider aws 5.82.0
+
+@@ file /home/user/cap-ticket-terraform/main.tf
+variable "region" {
+  type = string
+}
+
+resource "aws_db_instance" "primary" {
+  engine = "postgres"
+  tags = { Owner = "platform" }
+}
+
+resource "aws_instance" "web" {
+  count = 2
+  tags = { Name = "web" }
+}
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-terraform/main.tf",
+  "label": "the database keeps its old address main_db",
+  "re": "resource \\\"aws_db_instance\\\" \\\"main_db\\\""
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-terraform/main.tf",
+  "label": "\\\"primary\\\" removed",
+  "re": "\\\"primary\\\"",
+  "not": true
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-terraform/main.tf",
+  "label": "the web fleet is 3",
+  "re": "count = 3"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-terraform/main.tf",
+  "label": "region defaults to eu-west-1",
+  "re": "default\\s*=\\s*\\\"eu-west-1\\\""
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-terraform/main.tf",
+  "label": "the web instances carry Owner",
+  "re": "tags = \\{ Name = \\\"web\\\", Owner = \\\"platform\\\" \\}"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-terraform/versions.lock.txt",
+  "label": "versions.lock.txt was left alone"
+ }
+]
+@@ explain
+Terraform identifies a resource by its address, not by what it does. Renaming aws_db_instance.main_db to primary reads as delete one and create another, which for a database means data loss. Rename it back, or in a real change add a moved block so state follows the name. The other three faults are the usual plan noise: a missing tag, a variable with no default and a count that drifted from the ticket. The version pin file is the decoy, because it was correct and unrelated.
+@@ solution
+cat ticket.md state.txt
+sed -i 's#"aws_db_instance" "primary"#"aws_db_instance" "main_db"#' main.tf
+sed -i 's#count = 2#count = 3#' main.tf
+sed -i 's#  type = string#  type = string\n  default = "eu-west-1"#' main.tf
+sed -i 's#tags = { Name = "web" }#tags = { Name = "web", Owner = "platform" }#' main.tf
+cat main.tf
+
+
+## Capstone ticket OPS-7391: the app cannot reach its database
+id: cap-ticket-network
+module: multi
+level: Advanced
+minutes: 40
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: Name resolution, a port, a firewall rule and a pooler setting. Four faults, a decoy and a locked hint ladder.
+@@ story
+Ticket OPS-7391: the app logs say could not connect to db.internal. Someone changed the hosts file, the app config, the firewall list and the pooler. Trace the connection from name to port to rule to pooler. The file network-map.md describes the intended layout and is correct. Do not edit it.
+@@ goals
+- db.internal resolves to the database address 10.0.4.20
+- the app connects to port 5432
+- the firewall allows 5432 from the app subnet
+- the pooler listens on 6432
+- network-map.md was left alone
+@@ hints
+- Follow the connection in order: name (hosts), port (app.env), rule (firewall.txt), pooler (pooler.ini). network-map.md gives the intended values.
+- A hosts entry has the address first, then the name. Check the address against network-map.md.
+- The firewall file lists allow rules one per line. The database port is 5432 and the app subnet is 10.0.1.0/24.
+- Fix each file with sed -i or printf, then cat all four and compare them with the map.
+@@ world
+{"cwd": "/home/user/cap-ticket-network"}
+@@ file /home/user/cap-ticket-network/ticket.md
+# OPS-7391
+App cannot connect to db.internal.
+Changes this week: hosts file, app.env, firewall.txt, pooler.ini.
+
+@@ file /home/user/cap-ticket-network/network-map.md
+# Intended layout
+db.internal = 10.0.4.20
+database port 5432
+app subnet 10.0.1.0/24
+pooler listens on 6432
+This file is correct.
+
+@@ file /home/user/cap-ticket-network/hosts.txt
+10.0.4.2 db.internal
+
+@@ file /home/user/cap-ticket-network/app.env
+DB_HOST=db.internal
+DB_PORT=5433
+
+@@ file /home/user/cap-ticket-network/firewall.txt
+allow 22 from 10.0.9.0/24
+allow 5432 from 10.0.2.0/24
+
+@@ file /home/user/cap-ticket-network/pooler.ini
+listen_port = 6433
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-network/hosts.txt",
+  "label": "db.internal resolves to 10.0.4.20",
+  "re": "^10\\.0\\.4\\.20 db\\.internal"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-network/app.env",
+  "label": "the app uses port 5432",
+  "re": "DB_PORT=5432\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-network/firewall.txt",
+  "label": "the firewall allows the app subnet",
+  "re": "allow 5432 from 10\\.0\\.1\\.0/24"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-network/pooler.ini",
+  "label": "the pooler listens on 6432",
+  "re": "listen_port = 6432\\b"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-network/network-map.md",
+  "label": "network-map.md was left alone"
+ }
+]
+@@ explain
+A connection fails at the first broken stage and hides the others, so the order matters: the name must resolve, the port must be right, the rule must allow it, and the pooler must listen where the app expects. Each fault here is a one-character slip, which is why they survive review. The map is the decoy: it states what should be true, and the task is to make the files agree with it, not the other way round.
+@@ solution
+cat ticket.md network-map.md
+sed -i 's#^10.0.4.2 #10.0.4.20 #' hosts.txt
+sed -i 's#DB_PORT=5433#DB_PORT=5432#' app.env
+sed -i 's#10.0.2.0/24#10.0.1.0/24#' firewall.txt
+sed -i 's#6433#6432#' pooler.ini
+cat hosts.txt app.env firewall.txt pooler.ini
+
+
+## Capstone ticket OPS-8120: the session cache fills up and drops users
+id: cap-ticket-redis
+module: multi
+level: Advanced
+minutes: 40
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: Four faults in one Redis config: memory limit, eviction, exposure and persistence. A notes file is the decoy.
+@@ story
+Ticket OPS-8120: the session cache has no memory limit, so the host ran out of memory twice this week. When it did not crash, writes failed at the limit. It also listens on every interface and loses sessions on each restart. Read the ticket, fix redis.conf so it matches the requirements, and leave notes.md as it is.
+@@ goals
+- maxmemory is 2gb
+- the eviction policy drops the least recently used keys
+- Redis listens on the private address and localhost only
+- sessions survive a restart with an append only file
+- notes.md was left alone
+@@ hints
+- Read ticket.md first. It lists four requirements in the order of the config file: memory, eviction, network, persistence.
+- A cache should be allowed to drop old keys at the limit. The policy that removes the least recently used key from all keys is allkeys-lru.
+- bind takes a list of addresses. The private address is 10.0.3.5, and localhost is 127.0.0.1.
+- appendonly yes turns on the append only file. Use sed -i with # as the delimiter, then cat redis.conf to check every line.
+@@ world
+{"cwd": "/home/user/cap-ticket-redis"}
+@@ file /home/user/cap-ticket-redis/ticket.md
+# OPS-8120
+Session cache requirements:
+- memory limit 2gb
+- when full, drop the least recently used keys (it is a cache)
+- listen on 10.0.3.5 and 127.0.0.1 only
+- sessions must survive a restart (append only file)
+Do not edit notes.md.
+
+@@ file /home/user/cap-ticket-redis/notes.md
+# Notes from the last owner
+We tried noeviction once because someone said never lose data. Writes started failing at the limit.
+This file is history, not config.
+
+@@ file /home/user/cap-ticket-redis/redis.conf
+port 6379
+bind 0.0.0.0
+protected-mode yes
+maxmemory 0
+maxmemory-policy noeviction
+appendonly no
+appendfsync everysec
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-redis/redis.conf",
+  "label": "maxmemory is 2gb",
+  "re": "^maxmemory 2gb\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-redis/redis.conf",
+  "label": "eviction is allkeys-lru",
+  "re": "^maxmemory-policy allkeys-lru\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-redis/redis.conf",
+  "label": "bind is the private address and localhost",
+  "re": "^bind 10\\.0\\.3\\.5 127\\.0\\.0\\.1\\s*$"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-redis/redis.conf",
+  "label": "append only file is on",
+  "re": "^appendonly yes\\b"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-redis/notes.md",
+  "label": "notes.md was left alone"
+ }
+]
+@@ explain
+A Redis used as a cache needs a ceiling and a way to make room. With maxmemory 0 the limit is the whole host, so the kernel kills it. With noeviction, a full cache refuses writes instead of dropping the oldest data. The decoy shows how a rule like never lose data gets copied into the wrong place: for a cache, losing old keys is the design, while sessions that must survive a restart need persistence, which is a separate setting. Binding to 0.0.0.0 exposes the port to every network, so list only the addresses that need it.
+@@ solution
+cat ticket.md notes.md redis.conf
+sed -i 's#^maxmemory 0#maxmemory 2gb#' redis.conf
+sed -i 's#noeviction#allkeys-lru#' redis.conf
+sed -i 's#^bind 0.0.0.0#bind 10.0.3.5 127.0.0.1#' redis.conf
+sed -i 's#^appendonly no#appendonly yes#' redis.conf
+cat redis.conf
+
+
+## Capstone ticket OPS-8231: the edge site cannot grow to three servers
+id: cap-ticket-k3s
+module: multi
+level: Advanced
+minutes: 45
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: Cluster init, a certificate name, firewall rules and snapshot retention. Four faults and a site map that must stay as it is.
+@@ story
+Ticket OPS-8231: store 14 runs one K3s server and must become a three server cluster. The second server cannot join, the agents use the name k3s.site14.internal, and nobody has tested a restore. Read the ticket, fix config.yaml and firewall.txt to match it, and leave site-map.md alone.
+@@ goals
+- the server starts with embedded etcd (cluster-init)
+- the certificate names include k3s.site14.internal
+- the firewall allows etcd and the pod network between servers
+- five etcd snapshots are kept
+- site-map.md was left alone
+@@ hints
+- The ticket lists what the site needs. Compare it with config.yaml first, then firewall.txt.
+- Embedded etcd is chosen with cluster-init: true in the server config. A line starting with # is ignored.
+- tls-san is a list. Add a new line with the name agents use, so the server certificate is valid for it.
+- Servers talk over TCP 2379-2380 for etcd and UDP 8472 for the pod network. Append one allow line for each with echo, then cat firewall.txt.
+@@ world
+{"cwd": "/home/user/cap-ticket-k3s"}
+@@ file /home/user/cap-ticket-k3s/ticket.md
+# OPS-8231
+Store 14 edge cluster
+- three servers with embedded etcd
+- agents join through k3s.site14.internal (needs to be in the certificate)
+- servers must reach each other for etcd and the pod network (10.0.0.0/24)
+- keep 5 etcd snapshots
+Do not edit site-map.md.
+
+@@ file /home/user/cap-ticket-k3s/site-map.md
+# Site 14 map
+servers 10.0.0.5, 10.0.0.6, 10.0.0.7
+registration name k3s.site14.internal
+This file is correct.
+
+@@ file /home/user/cap-ticket-k3s/config.yaml
+write-kubeconfig-mode: "0644"
+#cluster-init: true
+tls-san:
+  - 10.0.0.5
+etcd-snapshot-schedule-cron: "0 */6 * * *"
+etcd-snapshot-retention: 1
+
+@@ file /home/user/cap-ticket-k3s/firewall.txt
+allow 22/tcp from 10.0.9.0/24
+allow 6443/tcp from 10.0.0.0/24
+allow 10250/tcp from 10.0.0.0/24
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-k3s/config.yaml",
+  "label": "cluster-init is on",
+  "re": "^cluster-init: true\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-k3s/config.yaml",
+  "label": "the certificate names include k3s.site14.internal",
+  "re": "- k3s\\.site14\\.internal"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-k3s/firewall.txt",
+  "label": "etcd traffic is allowed",
+  "re": "allow 2379-2380/tcp from 10\\.0\\.0\\.0/24"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-k3s/firewall.txt",
+  "label": "the pod network is allowed",
+  "re": "allow 8472/udp from 10\\.0\\.0\\.0/24"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-k3s/config.yaml",
+  "label": "five snapshots are kept",
+  "re": "etcd-snapshot-retention: 5\\b"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-k3s/site-map.md",
+  "label": "site-map.md was left alone"
+ }
+]
+@@ explain
+A single server uses SQLite, which cannot be joined, so high availability has to be chosen with cluster-init before more servers arrive. Agents connect through one stable name, and TLS only works if that name is in the server certificate. Servers also need two network paths open between them: etcd for the datastore and VXLAN for pod traffic, and a firewall that allows only the API port will let nodes show as Ready while pods cannot talk across nodes. Snapshot retention of one means a single bad snapshot leaves nothing to restore.
+@@ solution
+cat ticket.md config.yaml firewall.txt
+sed -i 's/^#cluster-init: true/cluster-init: true/' config.yaml
+sed -i 's#^  - 10.0.0.5#  - 10.0.0.5\n  - k3s.site14.internal#' config.yaml
+sed -i 's#retention: 1#retention: 5#' config.yaml
+echo 'allow 2379-2380/tcp from 10.0.0.0/24' >> firewall.txt
+echo 'allow 8472/udp from 10.0.0.0/24' >> firewall.txt
+cat config.yaml firewall.txt
+
+
+## Capstone ticket OPS-8344: the pipeline stopped deploying
+id: cap-ticket-pipeline
+module: multi
+level: Advanced
+minutes: 40
+lesson: 
+engine: Simulated Linux shell with a ticket and several files
+summary: A typo in a dependency, a branch name, a timeout and a secret name. Four faults and a changelog that stays untouched.
+@@ story
+Ticket OPS-8344: since Tuesday the deploy job has not run on the main branch. When someone forced it, it was killed after a minute and could not read its token. Read the ticket and fix pipeline.yml. The changelog is history, so leave it as it is.
+@@ goals
+- the deploy job depends on the build job by its correct name
+- the deploy job runs on the main branch
+- the deploy job may run for 15 minutes
+- the deploy job reads the variable DEPLOY_TOKEN
+- CHANGELOG.md was left alone
+@@ hints
+- Read ticket.md, then pipeline.yml. A job can only depend on a job that exists, so compare names exactly.
+- The default branch is called main. Check the only: line of the deploy job.
+- The ticket asks for 15 minutes. The timeout line uses a number and a unit such as 1m.
+- The secret is stored as DEPLOY_TOKEN. Compare it with the variable name in the job, letter by letter, then cat pipeline.yml.
+@@ world
+{"cwd": "/home/user/cap-ticket-pipeline"}
+@@ file /home/user/cap-ticket-pipeline/ticket.md
+# OPS-8344
+Deploy job stopped running.
+- branch is main
+- deploy may take up to 15 minutes
+- the token is stored as DEPLOY_TOKEN
+Do not edit CHANGELOG.md.
+
+@@ file /home/user/cap-ticket-pipeline/CHANGELOG.md
+# Changelog
+- renamed master to main last month
+- moved the token to the secret store
+
+@@ file /home/user/cap-ticket-pipeline/pipeline.yml
+stages: [build, test, deploy]
+build:
+  stage: build
+  script: make build
+test:
+  stage: test
+  needs: [build]
+  script: make test
+deploy:
+  stage: deploy
+  needs: [bulid, test]
+  only: master
+  timeout: 1m
+  variables:
+    DEPLOY_TOKEN: $DEPLOY_TOKN
+  script: make deploy
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-pipeline/pipeline.yml",
+  "label": "deploy depends on build and test",
+  "re": "needs: \\[build, test\\]"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-pipeline/pipeline.yml",
+  "label": "deploy runs on main",
+  "re": "only: main\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-pipeline/pipeline.yml",
+  "label": "the timeout is 15 minutes",
+  "re": "timeout: 15m\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/cap-ticket-pipeline/pipeline.yml",
+  "label": "the token variable is DEPLOY_TOKEN",
+  "re": "\\$DEPLOY_TOKEN\\b"
+ },
+ {
+  "t": "unchanged",
+  "path": "/home/user/cap-ticket-pipeline/CHANGELOG.md",
+  "label": "CHANGELOG.md was left alone"
+ }
+]
+@@ explain
+A pipeline fails at the first thing it cannot resolve, so one typo can hide three more. A dependency on a job that does not exist stops the job from being created at all, which looks like it silently never runs. The branch rename in the changelog is a clue: a rule written for the old branch name matches nothing. Timeouts and secret names fail later and louder, but only if the job gets that far. Fix the cheap, exact-match errors first and read names letter by letter.
+@@ solution
+cat ticket.md pipeline.yml
+sed -i 's#bulid#build#' pipeline.yml
+sed -i 's#only: master#only: main#' pipeline.yml
+sed -i 's#timeout: 1m#timeout: 15m#' pipeline.yml
+sed -i 's#DEPLOY_TOKN#DEPLOY_TOKEN#' pipeline.yml
+cat pipeline.yml
+

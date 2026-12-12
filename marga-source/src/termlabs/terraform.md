@@ -285,3 +285,101 @@ terraform state list
 terraform state rm aws_s3_bucket.legacy
 terraform plan
 
+
+## Quick: count what Terraform manages
+id: q-tf-state-count
+module: terraform
+level: Beginner
+minutes: 5
+lesson: terraform/state
+engine: Simulated Terraform in a project folder
+summary: A five minute task. List the resources in state and save the count.
+@@ story
+Before a migration someone asks how many resources Terraform manages here. Do not count by reading code. Ask the state.
+@@ goals
+- List the resources in state.
+- Write only the number of resources to `~/count.txt`.
+@@ hints
+- `terraform state list` prints one address per line.
+- `wc -l` counts lines.
+- `terraform state list | wc -l > ~/count.txt`
+@@ file /home/user/infra/main.tf
+terraform {
+  required_version = ">= 1.5"
+}
+
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "aws_instance" "web" {
+  ami           = "ami-0abc123"
+  instance_type = "t3.small"
+}
+
+resource "aws_instance" "worker" {
+  ami           = "ami-0abc123"
+  instance_type = "t3.small"
+}
+
+resource "aws_s3_bucket" "logs" {
+  bucket = "demo-logs"
+}
+@@ world
+{"cwd": "/home/user/infra", "more": {"tf": {"state": {"aws_instance.web": {"ami": "ami-0abc123", "instance_type": "t3.small"}, "aws_instance.worker": {"ami": "ami-0abc123", "instance_type": "t3.small"}, "aws_s3_bucket.logs": {"bucket": "demo-logs"}}, "real": {"aws_instance.web": {"instance_type": "t3.small"}, "aws_instance.worker": {"instance_type": "t3.small"}, "aws_s3_bucket.logs": {"bucket": "demo-logs"}}, "init": true}}}
+@@ checks
+[
+ {"t":"cmd","run":"cat /home/user/count.txt","code":0,"out":"^3$","label":"count.txt holds 3"}
+]
+@@ solution
+terraform state list
+terraform state list | wc -l > ~/count.txt
+cat ~/count.txt
+@@ explain
+State is Terraform's record of what it owns. It can differ from the code, for example after an import or a removed resource, so state is the honest answer to what is managed.
+
+## Quick: read an output
+id: q-tf-read-output
+module: terraform
+level: Beginner
+minutes: 5
+lesson: terraform/variables-and-outputs
+engine: Simulated Terraform in a project folder
+summary: A five minute task. Read an output value and save it for another tool.
+@@ story
+The project exposes the site address as an output called `site_url`. A script needs it. Read it with Terraform and save it to a file.
+@@ goals
+- Read the output site_url.
+- Save a line that contains the address to `~/url.txt`.
+@@ hints
+- `terraform output` lists outputs. `terraform output site_url` shows one.
+- Redirect with `>` to save it.
+- Check with `cat ~/url.txt`.
+@@ file /home/user/infra/main.tf
+terraform {
+  required_version = ">= 1.5"
+}
+
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "aws_s3_bucket" "site" {
+  bucket = "demo-site"
+}
+
+output "site_url" {
+  value = "https://shop.example.com"
+}
+@@ world
+{"cwd": "/home/user/infra", "more": {"tf": {"state": {"aws_s3_bucket.site": {"bucket": "demo-site"}}, "real": {"aws_s3_bucket.site": {"bucket": "demo-site"}}, "init": true}}}
+@@ checks
+[
+ {"t":"contains","path":"/home/user/url.txt","re":"https://shop\\.example\\.com","label":"url.txt holds the address"}
+]
+@@ solution
+terraform output
+terraform output site_url > ~/url.txt
+cat ~/url.txt
+@@ explain
+Outputs are the supported way to hand values from one stack to another or to a script. Reading them from Terraform avoids copying addresses by hand.

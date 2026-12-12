@@ -641,3 +641,95 @@ docker ps -a
 @@ explain
 Stopped containers keep their layer on disk until you remove them. Filters let you act on a group safely. Always list what the filter returns before you pass it to a delete command. In production, tools such as docker system prune do the same with extra options.
 
+
+## Quick: run a site on port 8080
+id: q-dk-run-site
+module: docker
+level: Beginner
+minutes: 5
+lesson: docker/containers-and-images
+engine: Simulated Docker engine and shell
+summary: A five minute task. Start a named container and publish a port.
+@@ story
+The image `nginx:1.25` is already on this machine. Start a container from it called `web`, in the background, so that the site answers on port 8080 of the host.
+@@ goals
+- A container named web is running from nginx:1.25.
+- `curl -s localhost:8080` prints the welcome page.
+@@ hints
+- `docker run -d` runs in the background. `--name web` names it.
+- `-p 8080:80` publishes container port 80 on host port 8080.
+- Check with `docker ps` and `curl -s localhost:8080`.
+@@ world
+{"docker": {"registry": {"nginx:1.25": {"port": 80, "body": "Welcome to nginx", "size": 190, "log": ["nginx started", "listening on port 80"]}}, "local": ["nginx:1.25"], "containers": []}}
+@@ checks
+[
+ {"t":"cmd","run":"docker ps","code":0,"out":"web","label":"web is running"},
+ {"t":"cmd","run":"curl -s localhost:8080","code":0,"out":"Welcome to nginx","label":"the site answers on 8080"}
+]
+@@ solution
+docker run -d --name web -p 8080:80 nginx:1.25
+docker ps
+curl -s localhost:8080
+@@ explain
+Three flags cover most first runs: detach, name and publish. The first number in the port pair is the host side, which is what other machines connect to. The second is the port the program listens on inside the container.
+
+## Quick: remove an old container
+id: q-dk-remove-old
+module: docker
+level: Beginner
+minutes: 5
+lesson: docker/containers-and-images
+engine: Simulated Docker engine and shell
+summary: A five minute task. Stop a running container and remove it.
+@@ story
+A container called `old` still runs the retired version of the site. It must be gone, not just stopped, so that nobody starts it again by mistake.
+@@ goals
+- The container old is stopped.
+- The container old no longer appears, even in the list of stopped containers.
+@@ hints
+- `docker ps` lists running containers. `docker ps -a` lists stopped ones too.
+- `docker stop old` stops it.
+- `docker rm old` removes it. Check again with `docker ps -a`.
+@@ world
+{"docker": {"registry": {"legacy:1": {"port": 80, "body": "Legacy app", "size": 120}}, "local": ["legacy:1"], "containers": [{"name": "old", "image": "legacy:1", "ports": {"8080": 80}}]}}
+@@ checks
+[
+ {"t":"cmd","run":"docker ps -a","code":0,"notOut":"old","label":"old is gone from the full list"}
+]
+@@ solution
+docker stop old
+docker rm old
+docker ps -a
+@@ explain
+Stopping keeps the container and its files, so it can be started again. Removing deletes it. Cleaning up stopped containers matters because they keep disk space and hold names you may want to reuse.
+
+## Quick: find why a container is unhappy
+id: q-dk-read-logs
+module: docker
+level: Beginner
+minutes: 5
+lesson: docker/debugging-containers
+engine: Simulated Docker engine and shell
+summary: A five minute task. Read container logs and save the error line.
+@@ story
+The container `api` is up, but requests fail. Its logs hold the reason. Find the line that starts with ERROR and save it to a file so you can paste it into the ticket.
+@@ goals
+- Read the logs of the container api.
+- Save the ERROR line to `~/why.txt`.
+@@ hints
+- `docker logs api` prints what the container wrote.
+- `grep ERROR` keeps only matching lines.
+- Combine them: `docker logs api | grep ERROR > ~/why.txt`.
+@@ world
+{"docker": {"registry": {"shop-api:1": {"port": 8080, "size": 150, "log": ["api started", "ERROR: cannot reach redis at cache:6379", "retrying in 5s"]}}, "local": ["shop-api:1"], "containers": [{"name": "api", "image": "shop-api:1"}]}}
+@@ checks
+[
+ {"t":"contains","path":"/home/user/why.txt","re":"ERROR: cannot reach redis","label":"why.txt holds the ERROR line"},
+ {"t":"contains","path":"/home/user/why.txt","re":"api started","not":true,"label":"only the error line was saved"}
+]
+@@ solution
+docker logs api
+docker logs api | grep ERROR > ~/why.txt
+cat ~/why.txt
+@@ explain
+Logs are the first place to look and the cheapest. Filtering them down to the one line that matters makes a clear ticket and shows you read the evidence before changing anything.

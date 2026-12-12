@@ -795,3 +795,169 @@ ss -ltn
 systemctl status shop
 @@ explain
 Stopping and disabling are different. A stopped but enabled service comes back at the next reboot, which is how forgotten services reappear. Removing what you do not use is the cheapest security control.
+
+## Quick: find the biggest log
+id: q-linux-biggest-log
+module: linux
+level: Beginner
+minutes: 5
+lesson: linux/filesystem-and-navigation
+engine: Simulated Linux shell
+summary: A five minute task. Find the largest log file and write its path to a file.
+@@ story
+The disk is filling up and you need to know which log to look at first. Three application logs live in `/var/log/app`. One of them is far bigger than the others.
+@@ goals
+- Find the largest file in /var/log/app.
+- Write its full path, on one line, to `~/biggest.txt`.
+@@ hints
+- `ls -lS /var/log/app` lists files with the biggest first.
+- `ls -lh` shows sizes people can read.
+- `echo /full/path > ~/biggest.txt` writes one line to a file.
+@@ world
+{"dirs": [{"p": "/var/log/app", "m": "755", "o": "root", "g": "root"}]}
+@@ file /var/log/app/api.log mode=644 owner=root size=12M
+@@ file /var/log/app/payments.log mode=644 owner=root size=900M
+@@ file /var/log/app/worker.log mode=644 owner=root size=40M
+@@ checks
+[
+ {"t":"equals","path":"/home/user/biggest.txt","text":"/var/log/app/payments.log","label":"biggest.txt holds the path of the largest log"}
+]
+@@ solution
+ls -lS /var/log/app
+echo /var/log/app/payments.log > ~/biggest.txt
+@@ explain
+Sorting by size turns "which file is the problem" into a one second answer. On a real server you would follow it with `du -sh /var/log/*` to see whole directories, then decide whether to rotate, compress or delete.
+
+## Quick: make a script runnable
+id: q-linux-run-script
+module: linux
+level: Beginner
+minutes: 5
+lesson: linux/users-groups-permissions
+engine: Simulated Linux shell
+summary: A five minute task. A script says permission denied. Fix the mode, not the script.
+@@ story
+`~/bin/backup.sh` was copied from a colleague. Running it prints `Permission denied`. The script itself is fine.
+@@ goals
+- `~/bin/backup.sh` can be run by you as `~/bin/backup.sh`.
+- The file is not writable by group or others.
+@@ hints
+- `ls -l ~/bin` shows the mode. A script needs the `x` bit.
+- `chmod u+x FILE` adds execute for the owner only.
+- Test it by running `~/bin/backup.sh`.
+@@ world
+{"dirs": [{"p": "/home/user/bin", "m": "755", "o": "user", "g": "user"}]}
+@@ file /home/user/bin/backup.sh mode=644 owner=user
+#!/bin/bash
+echo "backup ok"
+@@ checks
+[
+ {"t":"cmd","run":"/home/user/bin/backup.sh","code":0,"out":"backup ok","label":"backup.sh runs and prints backup ok"},
+ {"t":"cmd","run":"ls -l /home/user/bin/backup.sh","out":"^-rwx","notOut":"^-rwx.w|^-rwx.{3}w","label":"only the owner can write the file"}
+]
+@@ solution
+chmod u+x ~/bin/backup.sh
+~/bin/backup.sh
+@@ explain
+Linux checks the execute bit before it runs a file. Adding it for the owner is the smallest change. Using `chmod 777` would also work and is a bad habit, because it lets every user edit the script.
+
+## Quick: count the errors
+id: q-linux-count-errors
+module: linux
+level: Beginner
+minutes: 5
+lesson: linux/logs-and-troubleshooting
+engine: Simulated Linux shell
+summary: A five minute task. Count error lines in a log and save the number.
+@@ story
+The on-call handover asks how many ERROR lines are in `/var/log/app.log`. Do not count by eye.
+@@ goals
+- Count the lines that contain the word ERROR in /var/log/app.log.
+- Write only that number to `~/errors.txt`.
+@@ hints
+- `grep -c ERROR FILE` prints the number of matching lines.
+- Redirect with `>` to save it.
+- Check the file with `cat ~/errors.txt`.
+@@ world
+{}
+@@ file /var/log/app.log mode=644 owner=root
+10:00 INFO started
+10:01 ERROR db timeout
+10:02 INFO served
+10:03 ERROR db timeout
+10:04 WARN slow request
+10:05 ERROR cache miss storm
+10:06 INFO served
+@@ checks
+[
+ {"t":"equals","path":"/home/user/errors.txt","text":"3","label":"errors.txt holds 3"}
+]
+@@ solution
+grep -c ERROR /var/log/app.log > ~/errors.txt
+cat ~/errors.txt
+@@ explain
+`grep -c` counts matching lines, not matches, which is what a handover wants. Saving the number to a file makes the answer repeatable and easy to paste into a ticket.
+
+## Quick: point a symlink at the new release
+id: q-linux-symlink
+module: linux
+level: Beginner
+minutes: 5
+lesson: linux/filesystem-and-navigation
+engine: Simulated Linux shell
+summary: A five minute task. Switch a current link to a new release folder.
+@@ story
+Releases live in `/opt/app/releases`. The link `/opt/app/current` points to `v1`. Version `v2` is ready and should go live.
+@@ goals
+- `/opt/app/current` points to `/opt/app/releases/v2`.
+- Both release folders still exist.
+@@ hints
+- `ls -l /opt/app` shows where the link points.
+- `ln -sfn TARGET LINK` replaces an existing link. Add `sudo` if the folder is not yours.
+- `readlink /opt/app/current` prints where a link points.
+@@ world
+{"dirs": [{"p": "/opt/app", "m": "755", "o": "user", "g": "user"}, {"p": "/opt/app/releases/v1", "m": "755", "o": "user", "g": "user"}, {"p": "/opt/app/releases/v2", "m": "755", "o": "user", "g": "user"}], "links": [{"path": "/opt/app/current", "to": "/opt/app/releases/v1"}]}
+@@ checks
+[
+ {"t":"cmd","run":"readlink /opt/app/current","out":"/opt/app/releases/v2$","label":"current points to v2"},
+ {"t":"file","path":"/opt/app/releases/v1","label":"v1 is kept for rollback"}
+]
+@@ solution
+ln -sfn /opt/app/releases/v2 /opt/app/current
+readlink /opt/app/current
+@@ explain
+Switching a link is a one step release and a one step rollback. Keeping the old folder is what makes the rollback possible.
+
+## Quick: schedule a nightly job
+id: q-linux-cron-add
+module: linux
+level: Beginner
+minutes: 5
+lesson: linux/cron-and-timers
+engine: Simulated Linux shell
+summary: A five minute task. Add a cron entry for a backup script.
+@@ story
+`~/backup.sh` works when you run it by hand. It should run every night at 01:15 as you.
+@@ goals
+- Add a cron entry to your crontab.
+- It runs ~/backup.sh at 01:15 every day.
+@@ hints
+- `crontab -l` shows your current entries. It may be empty.
+- The fields are minute, hour, day of month, month, day of week.
+- Write the line to a file, then install it: `echo "15 1 * * * /home/user/backup.sh" > ~/jobs.txt` and `crontab ~/jobs.txt`.
+@@ world
+{}
+@@ file /home/user/backup.sh mode=755 owner=user
+#!/bin/bash
+echo "backup done"
+@@ checks
+[
+ {"t":"cron","re":"^15 1 \\* \\* \\* .*backup\\.sh","label":"crontab runs backup.sh at 01:15 every day"}
+]
+@@ solution
+crontab -l
+echo "15 1 * * * /home/user/backup.sh" > ~/jobs.txt
+crontab ~/jobs.txt
+crontab -l
+@@ explain
+Cron reads five time fields and then a command. Use full paths, because cron runs with a small environment and not your login shell. Log the output somewhere, or failures will be silent.

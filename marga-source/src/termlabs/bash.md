@@ -882,3 +882,159 @@ jq -r '.[] | select(.status == "failed") | "\(.service) \(.version)"' ~/deploys.
 cat ~/failed.txt
 @@ explain
 jq lets you treat JSON as data instead of text. The pattern select, then format is the same one you will use on cloud and Kubernetes output, and -r removes the quotes so the lines are plain text.
+
+## Quick: greet with a default
+id: q-sh-greet
+module: bash
+level: Beginner
+minutes: 5
+lesson: bash/script-basics
+engine: Simulated Linux shell
+summary: A five minute task. Write a script that uses an argument and falls back to a default.
+@@ story
+Write `~/greet.sh`. With a name it prints `Hello, NAME`. With no name it prints `Hello, world`.
+@@ goals
+- `./greet.sh Asha` prints `Hello, Asha`.
+- `./greet.sh` prints `Hello, world`.
+@@ hints
+- `$1` is the first argument.
+- `${1:-world}` means use `$1`, or `world` if it is empty.
+- `chmod +x greet.sh` makes it runnable.
+@@ world
+{}
+@@ checks
+[
+ {"t":"cmd","run":"./greet.sh Asha","code":0,"out":"^Hello, Asha$","label":"a name is used"},
+ {"t":"cmd","run":"./greet.sh","code":0,"out":"^Hello, world$","label":"no name uses the default"}
+]
+@@ solution
+cat > greet.sh <<'EOF2'
+#!/bin/bash
+echo "Hello, ${1:-world}"
+EOF2
+chmod +x greet.sh
+./greet.sh Asha
+./greet.sh
+@@ explain
+A default value keeps a script useful when someone forgets an argument, without turning a missing value into a silent bug. Use it where a sensible default exists and fail loudly where it does not.
+
+## Quick: add up the arguments
+id: q-sh-sum
+module: bash
+level: Beginner
+minutes: 5
+lesson: bash/control-flow-and-functions
+engine: Simulated Linux shell
+summary: A five minute task. Loop over arguments and print a total.
+@@ story
+Write `~/sum.sh`. It adds up every number given on the command line and prints the total.
+@@ goals
+- `./sum.sh 1 2 3` prints `6`.
+- `./sum.sh` prints `0`.
+@@ hints
+- `for n in "$@"; do ... done` loops over every argument.
+- `total=$((total + n))` adds in shell arithmetic.
+- Start with `total=0`.
+@@ world
+{}
+@@ checks
+[
+ {"t":"cmd","run":"./sum.sh 1 2 3","code":0,"out":"^6$","label":"1 2 3 adds up to 6"},
+ {"t":"cmd","run":"./sum.sh 10 20","code":0,"out":"^30$","label":"10 20 adds up to 30"},
+ {"t":"cmd","run":"./sum.sh","code":0,"out":"^0$","label":"no arguments gives 0"}
+]
+@@ solution
+cat > sum.sh <<'EOF2'
+#!/bin/bash
+total=0
+for n in "$@"; do
+  total=$((total + n))
+done
+echo "$total"
+EOF2
+chmod +x sum.sh
+./sum.sh 1 2 3
+@@ explain
+Quoting `"$@"` keeps each argument as one word. Starting `total` at 0 is what makes the empty case print 0 and not an empty line.
+
+## Quick: top three visitors
+id: q-sh-top-ips
+module: bash
+level: Beginner
+minutes: 5
+lesson: bash/log-analysis-one-liners-and-pipelines
+engine: Simulated Linux shell
+summary: A five minute task. Build a pipeline that ranks the busiest clients.
+@@ story
+`~/access.log` has one request per line and the client address is the first word. Find the three busiest clients and save the result.
+@@ goals
+- Count requests per client address.
+- Save the top three, busiest first, as `COUNT ADDRESS`, to `~/top3.txt`.
+@@ hints
+- `cut -d' ' -f1 access.log` takes the first word.
+- `sort | uniq -c | sort -rn | head -3` counts and ranks.
+- `uniq -c` pads the count with spaces. `awk '{print $1, $2}'` tidies that.
+@@ world
+{}
+@@ file /home/user/access.log mode=644 owner=user
+10.0.0.5 GET /
+10.0.0.5 GET /a
+10.0.0.9 GET /
+10.0.0.5 GET /b
+10.0.0.9 GET /c
+10.0.0.7 GET /
+10.0.0.5 GET /d
+10.0.0.9 GET /e
+10.0.0.3 GET /
+10.0.0.3 GET /f
+@@ checks
+[
+ {"t":"equals","path":"/home/user/top3.txt","text":"4 10.0.0.5\n3 10.0.0.9\n2 10.0.0.3","label":"top3.txt lists the three busiest clients"}
+]
+@@ solution
+cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -3 | awk '{print $1, $2}' > top3.txt
+cat top3.txt
+@@ explain
+Sort, count, sort again, take the top: this four step shape answers most "who is the loudest" questions on a log. It scales from ten lines to ten million.
+
+## Quick: exit codes that mean something
+id: q-sh-exit-code
+module: bash
+level: Beginner
+minutes: 5
+lesson: bash/safe-automation
+engine: Simulated Linux shell
+summary: A five minute task. Make a check script that other tools can trust.
+@@ story
+Write `~/check.sh FILE`. It exits 0 when the file exists and prints `ok`. When the file is missing it prints `missing` and exits 1.
+@@ goals
+- `./check.sh notes.txt` prints `ok` and exits 0.
+- `./check.sh nope.txt` prints `missing` and exits 1.
+@@ hints
+- `[ -e "$1" ]` tests that a path exists.
+- `exit 1` sets the status.
+- `echo "exit=$?"` shows the last status.
+@@ world
+{}
+@@ file /home/user/notes.txt mode=644 owner=user
+hello
+@@ checks
+[
+ {"t":"cmd","run":"./check.sh notes.txt","code":0,"out":"^ok$","label":"an existing file gives ok and 0"},
+ {"t":"cmd","run":"./check.sh nope.txt","code":1,"out":"^missing$","label":"a missing file gives missing and 1"}
+]
+@@ solution
+cat > check.sh <<'EOF2'
+#!/bin/bash
+if [ -e "$1" ]; then
+  echo ok
+  exit 0
+fi
+echo missing
+exit 1
+EOF2
+chmod +x check.sh
+./check.sh notes.txt
+./check.sh nope.txt
+@@ explain
+Pipelines, CI jobs and other scripts read the exit status, not the words you print. A script that always exits 0 can pass a broken build.

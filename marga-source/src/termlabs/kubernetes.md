@@ -711,3 +711,95 @@ kubectl get deploy
 @@ explain
 Different statuses point at different layers. ImagePullBackOff is about the image, CrashLoopBackOff is about the program (read logs), and Running with 0/1 ready is about the probe. Reading status first saves you from trying the same fix on all three.
 
+
+## Quick: scale a deployment
+id: q-k8s-scale
+module: kubernetes
+level: Beginner
+minutes: 5
+lesson: kubernetes/pods-and-deployments
+engine: Simulated Kubernetes cluster and shell
+summary: A five minute task. Change the number of replicas.
+@@ story
+Traffic is rising and the `web` deployment runs two pods. Raise it to five.
+@@ goals
+- The web deployment has 5 replicas.
+- `kubectl get deploy web` shows 5/5 ready.
+@@ hints
+- `kubectl get deploy web` shows the current count.
+- `kubectl scale deployment/web --replicas=5` changes it.
+- Check again with `kubectl get deploy web`.
+@@ world
+{"k8s": {"images": {"nginx:1.25": {"port": 80, "health": "/", "body": "Welcome to nginx"}}, "deployments": [{"name": "web", "image": "nginx:1.25", "replicas": 2, "port": 80, "probe": "/"}], "services": []}}
+@@ checks
+[
+ {"t":"cmd","run":"kubectl get deploy web","code":0,"out":"5/5","label":"web shows 5/5"}
+]
+@@ solution
+kubectl get deploy web
+kubectl scale deployment/web --replicas=5
+kubectl get deploy web
+@@ explain
+Scaling changes the desired replica count and the controller creates the missing pods. In real clusters keep the number in your manifest too, or the next apply will set it back.
+
+## Quick: give a deployment a stable address
+id: q-k8s-expose
+module: kubernetes
+level: Beginner
+minutes: 5
+lesson: kubernetes/services-and-ingress
+engine: Simulated Kubernetes cluster and shell
+summary: A five minute task. Create a service in front of a deployment.
+@@ story
+The `web` deployment runs fine, but nothing gives it a stable name inside the cluster. Create a service called `web` on port 80.
+@@ goals
+- A service named web exists.
+- The service forwards port 80 to the web pods.
+@@ hints
+- `kubectl get svc` lists services. It is empty now.
+- `kubectl expose deployment web --port=80` creates a service from the deployment.
+- Check with `kubectl get svc`.
+@@ world
+{"k8s": {"images": {"nginx:1.25": {"port": 80, "health": "/", "body": "Welcome to nginx"}}, "deployments": [{"name": "web", "image": "nginx:1.25", "replicas": 2, "port": 80, "probe": "/"}], "services": []}}
+@@ checks
+[
+ {"t":"cmd","run":"kubectl get svc","code":0,"out":"web","label":"service web exists"}
+]
+@@ solution
+kubectl get svc
+kubectl expose deployment web --port=80
+kubectl get svc
+@@ explain
+Pods come and go and their addresses change. A service gives one stable name and address and spreads traffic over the pods that match its selector.
+
+## Quick: set a missing variable
+id: q-k8s-set-env
+module: kubernetes
+level: Beginner
+minutes: 5
+lesson: kubernetes/debugging-kubernetes-workloads
+engine: Simulated Kubernetes cluster and shell
+summary: A five minute task. A pod crashes because an environment variable is missing.
+@@ story
+The `api` deployment keeps restarting. The log of a pod names the cause. Fix it with the value `db.prod.svc`.
+@@ goals
+- Read the log of an api pod and find the missing variable.
+- Set it on the deployment so the pods run.
+@@ hints
+- `kubectl get pods` shows CrashLoopBackOff.
+- `kubectl logs deploy/api` or `kubectl logs POD` names the variable.
+- `kubectl set env deployment/api DB_HOST=db.prod.svc` sets it.
+@@ world
+{"k8s": {"images": {"shop-api:2.0": {"port": 8080, "needsEnv": ["DB_HOST"], "health": "/healthz", "body": "api ok", "crashLog": "FATAL: DB_HOST is not set. Cannot connect to database."}}, "deployments": [{"name": "api", "image": "shop-api:2.0", "replicas": 2, "port": 8080, "probe": "/healthz"}]}}
+@@ checks
+[
+ {"t":"cmd","run":"kubectl get pods","code":0,"notOut":"CrashLoopBackOff","label":"no pod is crash looping"},
+ {"t":"cmd","run":"kubectl get deploy api","code":0,"out":"2/2","label":"api shows 2/2"}
+]
+@@ solution
+kubectl get pods
+kubectl logs deploy/api
+kubectl set env deployment/api DB_HOST=db.prod.svc
+kubectl get deploy api
+@@ explain
+A crash loop is a symptom, not a cause. The previous container's log nearly always names the reason. Configuration passed in as environment variables is a common gap between a laptop and a cluster.
