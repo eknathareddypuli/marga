@@ -2,7 +2,7 @@
 company: Anthropic
 year: 2025
 area: AI systems
-modules: llm, prompting, mcp, mlops, aiops, gpu-serving, aiops-practice, ai-infra, agent-platforms
+modules: llm, prompting, mcp, mlops, aiops, gpu-serving, aiops-practice, ai-infra, agent-platforms, ai-observability
 source: Anthropic engineering post-mortem | https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues
 what: Between August and early September 2025 some Claude users saw lower quality answers, including odd characters in output, because of three separate infrastructure bugs that overlapped in time.
 cause: A routing error sent some requests to servers configured for a different context window, a misconfiguration on some accelerators corrupted token choice, and a compiler bug affected how top candidates were selected. Each bug hit a different share of traffic, so reports looked inconsistent and the checks in place did not catch the drops.
@@ -13,7 +13,7 @@ lesson: Model quality can fall because of ordinary infrastructure bugs, so run y
 company: OpenAI
 year: 2023
 area: AI systems
-modules: llm, python, gpu-serving, ai-infra, agent-platforms
+modules: llm, python, gpu-serving, ai-infra, agent-platforms, ai-observability
 source: OpenAI incident write-up | https://openai.com/index/march-20-chatgpt-outage/
 what: On 20 March 2023 ChatGPT was taken offline for a few hours after some users could see titles of other users' conversations, and a small share of paying subscribers could see limited payment details of others.
 cause: A bug in an open source Redis client library used by the service could leave a connection in a corrupted state when a request was cancelled at the wrong moment. The next user of that shared connection then received data meant for someone else.
@@ -24,7 +24,7 @@ lesson: AI products still depend on ordinary shared infrastructure; cancelled re
 company: Air Canada
 year: 2024
 area: AI systems
-modules: llm, prompting
+modules: llm, prompting, ai-observability
 source: Coverage of the tribunal decision | https://www.theguardian.com/world/2024/feb/16/air-canada-chatbot-lawsuit
 what: A customer who asked the airline's website chatbot about bereavement fares was told he could claim a discount after travel, which contradicted the airline's own policy page, and a Canadian tribunal in February 2024 ordered the airline to pay him the difference.
 cause: The chatbot gave a confident answer that was not grounded in the official policy text, and the company had no check that answers matched published rules. The airline argued the bot was a separate entity, which the tribunal rejected.

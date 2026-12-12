@@ -2,7 +2,7 @@
 company: Sentry
 year: 2015
 area: Databases
-modules: linux, observability, sre, databases, sql-ops
+modules: linux, observability, sre, databases, sql-ops, k8s-databases
 source: Sentry engineering blog | https://blog.sentry.io/transaction-id-wraparound-in-postgres
 what: On Monday 20 July 2015 the hosted Sentry service was down for most of the US working day because its main Postgres database stopped accepting writes.
 cause: Postgres uses a limited counter for transaction IDs and needs routine vacuuming to recycle them. A write-heavy workload and very large tables let autovacuum fall behind. When the counter neared its limit, Postgres halted writes on purpose to avoid corrupting data visibility. One autovacuum run also failed without a clear log message.
@@ -13,7 +13,7 @@ lesson: Monitor the age of transaction IDs and the progress of autovacuum before
 company: Mailchimp (Mandrill)
 year: 2019
 area: Databases
-modules: sre, observability, linux, databases, sql-ops, data-platform
+modules: sre, observability, linux, databases, sql-ops, data-platform, k8s-databases
 source: Mailchimp write-up | https://mailchimp.com/what-we-learned-from-the-recent-mandrill-outage/
 what: From 4 February 2019 Mandrill, the transactional email service of Mailchimp, was impaired for about 41 hours and queues took until 6 February to return to normal.
 cause: One database shard received more writes than the others because of uneven hashing. Autovacuum fell behind, so the shard hit the Postgres transaction ID limit and entered safety shutdown. The risk had been noted three months earlier but judged not urgent. Retried writes added load, queued jobs filled the disks of application servers, and the first error was buried in unrelated log noise.
@@ -24,7 +24,7 @@ lesson: A known and deferred risk is a scheduled outage; alert on it, and keep l
 company: Zalando
 year: 2019
 area: Kubernetes
-modules: kubernetes, networking, observability, k8s-ops, service-mesh, k8s-exam, k8s-control-plane, k8s-network, troubleshooting-scenarios, cilium-ebpf
+modules: kubernetes, networking, observability, k8s-ops, service-mesh, k8s-exam, k8s-control-plane, k8s-network, troubleshooting-scenarios, cilium-ebpf, k8s-autoscaling
 source: Zalando post-mortem | https://kubernetes-on-aws.readthedocs.io/en/latest/postmortems/jan-2019-dns-outage.html
 what: On 7 January 2019 product pages of the Zalando fashion store returned errors for more than an hour because DNS stopped working in one Kubernetes cluster.
 cause: The cluster DNS pods had a low memory limit. A burst of retries after a downstream timeout raised the number of DNS lookups, which were multiplied by the default search domain setting and by a service that did not cache lookups. The DNS pods ran out of memory, restarted and could not recover under the load. In-cluster monitoring also depended on DNS, so the on-call engineer was paged late.
@@ -57,7 +57,7 @@ lesson: Automation must refuse actions that cross failure domains, and the tools
 company: Google Cloud
 year: 2022
 area: Cloud infrastructure
-modules: cloud, sre, linux, virtualization, openstack, baremetal, ceph
+modules: cloud, sre, linux, virtualization, openstack, baremetal, ceph, k8s-dr
 source: Google Cloud incident report | https://status.cloud.google.com/incidents/fmEL9i2fArADKawkZAa2
 what: During a record heatwave on 19 July 2022 Google Cloud lost capacity in one zone of its London region. Most services recovered after about 18 hours, and some instances needed about 35 hours.
 cause: Several redundant cooling systems failed at the same time as extreme outside temperatures, so part of the zone was powered down to protect hardware. A routing change made during the response briefly isolated all three zones instead of one. About a third of the virtual machines and disks in the zone were affected, and some needed manual recovery.
@@ -156,7 +156,7 @@ lesson: Registry accounts and automated build tokens are part of your supply cha
 company: Maersk
 year: 2017
 area: Ransomware and recovery
-modules: security, sre, networking, kubevirt
+modules: security, sre, networking, kubevirt, backup-recovery
 source: iTnews report | https://www.itnews.com.au/news/maersk-had-to-reinstall-all-it-systems-after-notpetya-infection-481815
 what: In June 2017 the NotPetya malware crippled the global shipping company A.P. Moller-Maersk. It had to reinstall about 4,000 servers, 45,000 PCs and 2,500 applications.
 cause: The malware spread across the internal network by using stolen credentials and known flaws, and it wiped systems. All domain controllers were lost except one in Ghana, which had been offline because of a power cut and therefore held a clean copy.

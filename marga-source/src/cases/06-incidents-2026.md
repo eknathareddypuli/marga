@@ -63,3 +63,14 @@ what: From 12 to 14 November 2026 Microsoft 365 services including Outlook, Team
 cause: As reported from Microsoft's post incident report, a defect from a July 2026 update to the networking gateway servers sat unnoticed for months. When capacity was reduced and traffic rose, including a failover of a large service, the defect made gateway servers unresponsive under load, and the safety systems around them made the situation worse. Microsoft stated that it was not a cyberattack and not caused by AI tooling.
 fix: Microsoft restored capacity and published a preliminary report on the contributing factors. Check the primary report for remediation details, because this summary relies on press coverage of it.
 lesson: A defect can wait for months for the right load, so test failover and reduced capacity on purpose, and check that safety systems do not amplify load when capacity is lost.
+
+## Trivy scanner and its GitHub Actions compromised
+company: Aqua Security (Trivy)
+year: 2026
+area: Software supply chain and CI
+modules: security, cicd, k8s-supply-chain, delivery-tooling, secrets-pki, devsecops-pipeline
+source: Aqua Security advisory | https://www.aquasec.com/blog/trivy-supply-chain-attack-what-you-need-to-know/
+what: On 19 March 2026 an attacker published a malicious Trivy v0.69.4 and force-pushed 76 of the 77 version tags of the aquasecurity/trivy-action GitHub Action, plus all tags of setup-trivy, to commits that stole credentials from CI jobs. Two malicious Docker Hub image tags followed on 22 March.
+cause: Credentials taken in an earlier incident on 1 March were rotated, but not all at once, so the attacker kept a working token. Pipelines that referenced the action by a version tag, which can be moved, ran the attacker's code with the job's secrets.
+fix: Aqua removed the malicious artifacts within hours, published safe versions and indicators of compromise, and rotated credentials again. Teams that pinned the action to a full commit SHA were not affected, and the one release protected by GitHub immutable releases stayed clean. Affected users had to rotate every secret their jobs could read.
+lesson: A version tag is a label that can be moved, so pin third-party actions to a full commit SHA, give scanners and other CI tools the least access they need, and when you rotate credentials after an incident, revoke them all at the same moment.

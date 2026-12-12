@@ -13,7 +13,7 @@ lesson: Give destructive tools guard rails, practise full restarts of critical s
 company: Amazon Web Services
 year: 2020
 area: Cloud outage
-modules: cloud, linux, sre, system-design, messaging
+modules: cloud, linux, sre, system-design, messaging, k8s-autoscaling
 source: AWS post-event summary | https://aws.amazon.com/message/11201/
 what: A routine capacity addition to the front-end fleet of Kinesis in US-East-1 led to a long outage. Services built on Kinesis, such as CloudWatch and Cognito, were affected for many hours.
 cause: Every front-end server keeps a thread for each of the other servers. Adding servers pushed each machine past the operating system's thread limit, so servers could not build their view of the fleet.
@@ -35,7 +35,7 @@ lesson: Your monitoring and your recovery tools must not depend on the network t
 company: Amazon Web Services
 year: 2011
 area: Cloud outage
-modules: cloud, sre, system-design, storage, virtualization
+modules: cloud, sre, system-design, storage, virtualization, linux-perf
 source: AWS post-event summary | https://aws.amazon.com/message/65648/
 what: A network change during a capacity upgrade started a multi-day problem with EBS volumes in one US-East availability zone. Many customers lost access to volumes and could not create new ones.
 cause: Traffic was shifted onto a lower-capacity network. Storage nodes lost contact with their replicas and all tried to re-mirror at once, exhausting free capacity and overloading the control plane.
@@ -46,7 +46,7 @@ lesson: Automatic repair can become the outage. Rate-limit recovery actions and 
 company: Amazon Web Services
 year: 2015
 area: Cloud outage
-modules: cloud, sre, system-design
+modules: cloud, sre, system-design, k8s-autoscaling, caching
 source: AWS post-event summary | https://aws.amazon.com/message/5467D2/
 what: DynamoDB in US-East-1 had elevated errors for several hours on a Sunday morning, which also affected other AWS services that rely on it.
 cause: Storage servers ask a metadata service for their partition assignments. A brief network problem made requests time out, and the servers retried. A new feature had made the metadata responses larger, so the retries overloaded the metadata service.
@@ -156,7 +156,7 @@ lesson: Date arithmetic needs a real library and edge-case tests. Make failure h
 company: Cloudflare
 year: 2019
 area: Deployment and release
-modules: cloud, python, cicd, sre, go, argocd, system-design, proxies, rust-infra
+modules: cloud, python, cicd, sre, go, argocd, system-design, proxies, rust-infra, linux-perf
 source: Cloudflare blog | https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/
 what: In July 2019 Cloudflare's network returned errors for about half an hour. CPU use across its servers rose to the limit and web traffic stopped being served.
 cause: A new web application firewall rule contained a regular expression with catastrophic backtracking. It was deployed to every server at once, and there was no limit on the CPU time one rule could use.
@@ -167,7 +167,7 @@ lesson: Test patterns against hostile input, cap the resources any one rule can 
 company: Cloudflare
 year: 2020
 area: Configuration change
-modules: networking, cloud, sre, system-design
+modules: networking, cloud, sre, system-design, cloud-networking
 source: Cloudflare blog | https://blog.cloudflare.com/cloudflare-outage-on-july-17-2020/
 what: In July 2020 Cloudflare's network dropped a large share of traffic for roughly half an hour, and many sites became unreachable.
 cause: A change to backbone router configuration, meant to relieve congestion in one data center, caused that location to attract far more traffic than it could handle and the problem spread across the network.
@@ -222,7 +222,7 @@ lesson: Treat internally generated files like untrusted input. Validate their si
 company: Cloudflare
 year: 2017
 area: Time and dates
-modules: go, linux, networking, linux-internals
+modules: go, linux, networking, linux-internals, linux-perf
 source: Cloudflare blog | https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/
 what: When the leap second was added at the end of 2016, some Cloudflare DNS resolvers returned errors for a short time and a fraction of requests failed.
 cause: The software measured elapsed time by subtracting two readings of the wall clock. At the leap second the clock stepped back, producing a negative duration that the code did not expect, and it panicked.
@@ -266,7 +266,7 @@ lesson: Plan for the best case as well as the worst, test scaling limits and quo
 company: Toyota
 year: 2023
 area: Capacity and scaling
-modules: linux, cloud, sre, system-design, storage, ceph
+modules: linux, cloud, sre, system-design, storage, ceph, linux-perf
 source: Toyota newsroom | https://global.toyota/en/newsroom/
 what: In August 2023 Toyota halted all of its Japanese assembly lines for about a day because its system for ordering parts stopped working.
 cause: During maintenance, servers ran out of disk space. The backup system used the same data store and had the same limit, so failing over to it did not help.

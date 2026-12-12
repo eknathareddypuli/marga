@@ -2,7 +2,7 @@
 company: Facebook
 year: 2021
 area: Network and DNS
-modules: networking, cloud, sre, aiops, baremetal, aiops-practice
+modules: networking, cloud, sre, aiops, baremetal, aiops-practice, k8s-dr, cloud-networking
 source: Meta engineering | https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/
 what: In October 2021 Facebook, Instagram and WhatsApp were unreachable for about six hours. Even internal tools and badge access stopped working, which slowed recovery.
 cause: A maintenance command to assess backbone capacity unintentionally disconnected the data centers from each other. A bug in the audit tool failed to stop it. DNS servers saw that they could not reach the data centers and withdrew their BGP routes, so the outside world could no longer find Facebook.
@@ -13,7 +13,7 @@ lesson: Your recovery path must not depend on the network you broke, and a safet
 company: Fastly
 year: 2021
 area: Deployment and release
-modules: cloud, networking, sre, proxies
+modules: cloud, networking, sre, proxies, caching
 source: Fastly blog | https://www.fastly.com/blog/summary-of-june-8-outage
 what: In June 2021 a large part of Fastly's content delivery network returned errors for under an hour, and well-known sites such as news and retail sites went offline.
 cause: A software deployment weeks earlier contained a bug that was only triggered by a specific valid customer configuration. When a customer changed their settings, the bug caused errors across most of the network.
@@ -35,7 +35,7 @@ lesson: Understand the load profile of shared infrastructure, and keep observabi
 company: Atlassian
 year: 2022
 area: Human error
-modules: cloud, sre, bash, databases, db-ops
+modules: cloud, sre, bash, databases, db-ops, backup-recovery
 source: Atlassian post-incident review | https://www.atlassian.com/engineering/post-incident-review-april-2022-outage
 what: In April 2022 Atlassian accidentally deleted the cloud sites of around 400 customers. Some customers were without service for up to two weeks.
 cause: A maintenance script was given the wrong list of identifiers, and it used a permanent deletion method instead of marking items for deletion. Restoring individual sites was a manual process that had never been done at that scale.
@@ -46,7 +46,7 @@ lesson: Make deletion reversible, validate script input, and practise restoring 
 company: Knight Capital Group
 year: 2012
 area: Deployment and release
-modules: cicd, sre, ansible, argocd, aiops, aiops-practice, platform, leadership, reliability-practice
+modules: cicd, sre, ansible, argocd, aiops, aiops-practice, platform, leadership, reliability-practice, policy-as-code
 source: SEC administrative order | https://www.sec.gov/files/litigation/admin/2013/34-70694.pdf
 what: On 1 August 2012 a trading firm lost about 440 million dollars in roughly 45 minutes when its systems sent a flood of unintended orders.
 cause: A new feature was deployed by hand to eight servers, but one server was missed. A flag reused from older code activated unused code on that server. There was no kill switch, and alerts were not acted on.
@@ -57,7 +57,7 @@ lesson: Automate and verify deployments, remove dead code, and give operators a 
 company: CrowdStrike
 year: 2024
 area: Deployment and release
-modules: cicd, linux, sre, ansible, argocd, platform, reliability-practice, infra-design
+modules: cicd, linux, sre, ansible, argocd, platform, reliability-practice, infra-design, k3s-edge
 source: CrowdStrike root cause analysis | https://www.crowdstrike.com/wp-content/uploads/2024/08/Channel-File-291-Incident-Root-Cause-Analysis-08.06.2024.pdf
 what: On 19 July 2024 a security update caused millions of Windows computers to crash and fail to restart. Airlines, hospitals and banks were disrupted worldwide.
 cause: A content update defined a template with more input fields than the sensor code expected. The mismatch caused an out-of-bounds memory read in a kernel driver. The update went to all customers at once, and validation did not catch the mismatch.
@@ -101,7 +101,7 @@ lesson: Use safe string functions where you can, set time limits on regexes, and
 company: Instapaper
 year: 2017
 area: Database
-modules: linux, cloud, sre, databases, storage, sql-ops
+modules: linux, cloud, sre, databases, storage, sql-ops, k8s-databases
 source: Instapaper blog | https://medium.com/making-instapaper/instapaper-outage-cause-recovery-3c32a7e9cc5f
 what: In February 2017 Instapaper was unavailable for more than a day. Users could not read saved articles.
 cause: The main database reached the maximum file size of its file system, which was about 2 TB on the ext3 file system the instances were using. Writes then failed and could not be fixed in place.
@@ -112,7 +112,7 @@ lesson: Know the hard limits of your file system and database, alert on them, an
 company: UniSuper
 year: 2024
 area: Database
-modules: cloud, terraform, sre, cloud-iam, cfn-bicep, gcp, multi-cloud
+modules: cloud, terraform, sre, cloud-iam, cfn-bicep, gcp, multi-cloud, k8s-dr, backup-recovery
 source: UniSuper and Google Cloud joint statement | https://www.unisuper.com.au/about-us/media-centre/2024/a-joint-statement-from-unisuper-and-google-cloud
 what: In May 2024 a pension fund lost its cloud environment for about two weeks after the provider deleted its private cloud subscription. Members could not access their accounts.
 cause: A one-off misconfiguration during provisioning caused the deletion. The deletion also removed backups held in the same region. The fund had backups with another provider, which allowed recovery.
@@ -134,7 +134,7 @@ lesson: Dates stored as numbers are fragile. Use real date types and test across
 company: Docker
 year: 2020
 area: Containers
-modules: docker, cicd, kubernetes, infra-design
+modules: docker, cicd, kubernetes, infra-design, k3s-edge
 source: Docker rate limits | https://www.docker.com/increase-rate-limits/
 what: In November 2020 Docker introduced pull limits for anonymous and free accounts. CI pipelines and clusters that pulled images from Docker Hub began to fail with too-many-requests errors.
 cause: Many builds pulled base images straight from a public registry, often from shared addresses that count together, and had no cache or login.
@@ -189,7 +189,7 @@ lesson: Out-of-band access matters. If the tool you use to repair the network ne
 company: Cloudflare
 year: 2019
 area: Network and DNS
-modules: networking, cloud, sre
+modules: networking, cloud, sre, cloud-networking
 source: Cloudflare blog | https://blog.cloudflare.com/how-verizon-and-a-bgp-optimizer-lead-to-a-big-route-leak/
 what: In June 2019 a large part of internet traffic, including traffic to Cloudflare and Amazon, was routed through a small network and dropped. Services were hard to reach for about two hours.
 cause: A small ISP using a BGP optimizer leaked more specific routes to a large provider, which accepted and passed them on without filtering.
@@ -200,7 +200,7 @@ lesson: Filter what you accept from peers and customers, and sign your routes so
 company: Pakistan Telecom
 year: 2008
 area: Network and DNS
-modules: networking, sre
+modules: networking, sre, cloud-networking
 source: RIPE NCC case study | https://www.ripe.net/publications/news/industry-developments/youtube-hijacking-a-ripe-ncc-ripestat-case-study
 what: In February 2008 YouTube was unreachable for most of the world for about two hours.
 cause: Pakistan Telecom announced a more specific route for YouTube's address range to block the site inside Pakistan. The announcement leaked to its upstream provider and spread globally, so traffic went to Pakistan instead.

@@ -13,7 +13,7 @@ lesson: Keep an inventory so you know what to patch, patch quickly, and make sur
 company: Capital One
 year: 2019
 area: Security
-modules: cloud, networking, terraform, security, cloud-iam, k8s-security
+modules: cloud, networking, terraform, security, cloud-iam, k8s-security, policy-as-code
 source: Capital One statement | https://www.capitalone.com/digital/facts2019/
 what: In 2019 an attacker obtained data on about 100 million customers from storage buckets in the cloud.
 cause: A misconfigured web application firewall allowed a server-side request forgery attack. The attacker used it to reach the instance metadata service and obtain temporary credentials for a role that had much broader access than the application needed.
@@ -24,7 +24,7 @@ lesson: Give each workload the least privilege it needs, require the protected m
 company: SolarWinds
 year: 2020
 area: Supply chain
-modules: cicd, sre, cloud, security, k8s-supply-chain
+modules: cicd, sre, cloud, security, k8s-supply-chain, devsecops-pipeline
 source: US CISA advisory | https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-352a
 what: In 2020 attackers added a backdoor to a network management product, Orion, and the compromised update was delivered to thousands of customers, including government agencies.
 cause: The attackers broke into the build environment and altered the software during the build. The result was signed with the company's own certificate, so customers trusted it.
@@ -35,7 +35,7 @@ lesson: Your build system is a production system. Protect it, verify what comes 
 company: Apache Software Foundation
 year: 2021
 area: Supply chain
-modules: cicd, docker, sre, security, k8s-supply-chain
+modules: cicd, docker, sre, security, k8s-supply-chain, devsecops-pipeline
 source: US CISA guidance | https://www.cisa.gov/news-events/news/apache-log4j-vulnerability-guidance
 what: In December 2021 a critical flaw in the Log4j logging library let attackers run code on a server by getting it to log a specially crafted string. A huge number of applications were exposed.
 cause: Log4j looked up and expanded certain patterns, including remote lookups, in messages that it logged. Many teams did not know that they used the library, because it was inside other packages.
@@ -46,7 +46,7 @@ lesson: Know what is inside your software. A dependency inventory turns a week o
 company: Codecov
 year: 2021
 area: Supply chain
-modules: cicd, bash, sre, security, vault
+modules: cicd, bash, sre, security, vault, policy-as-code, devsecops-pipeline
 source: Codecov security update | https://about.codecov.io/security-update/
 what: In 2021 attackers changed a script that thousands of CI jobs downloaded and ran. For a couple of months it sent environment variables, which often hold secrets, to the attackers.
 cause: A mistake in how a Docker image was built exposed credentials. The attackers used them to edit the script that customers fetched on each run.
@@ -79,7 +79,7 @@ lesson: Cache or vendor dependencies, pin versions, and do not assume a registry
 company: xz project
 year: 2024
 area: Supply chain
-modules: linux, cicd, networking, security, git
+modules: linux, cicd, networking, security, git, devsecops-pipeline
 source: Openwall security announcement | https://www.openwall.com/lists/oss-security/2024/03/29/4
 what: In March 2024 a backdoor was found in the xz compression library. It was designed to let an attacker log in to SSH servers on some Linux distributions.
 cause: Someone gained trust as a maintainer over two years and then added hidden code to release tarballs. A developer noticed that SSH logins were about half a second slower than expected and investigated.
