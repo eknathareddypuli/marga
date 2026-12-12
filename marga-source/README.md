@@ -512,3 +512,61 @@ A language picker sits in the top bar. The interface, module titles and summarie
 - Reading list (`#/reading-list`): 13 items with summaries and take-aways (`rlist.json`). Module reading lists stay at `#/reading`.
 - Security basics track: third entry in `ltracks.json`.
 - Static pages: `/beginner-glossary/`, `/reading-list/`, `/build-along/`. Validator: `checkRound64`. Tests: `tools/e2e/34-round-64.part.js`.
+
+## Freshness pass, 6 December 2026
+
+Version pins moved to Kubernetes 1.35 to 1.37, current Go, Node, Postgres, Alpine, Ceph and GitHub Actions. MCP lessons cover revision 2026-07-28. Added the Trivy supply chain case, Docker 29, CARE renewal, Alloy and runner label notes. `src/freshness.json` has new watch rules, checked by `node tools/freshness.js`.
+
+## Round 65: tested snippets, seven new skills, two tracks, skill cards
+
+- **Tested-snippets pipeline** (`python3 tools/snippets.py [--json]`, also run by `node tools/validate.js`). It parses every Kubernetes manifest (known kinds and API versions, removed APIs, selectors and labels, images, resource quantities, ports, Service, Ingress and HPA fields), PostgreSQL SQL, Go, Terraform HCL, and flags deprecated kubectl and docker compose flags. It needs `pip install pglast python-hcl2` and `gofmt`. It checks syntax and schema. It does not run the code.
+- **Seven new skills, five lessons each:** policy-as-code, k8s-autoscaling, k8s-dr, devsecops-pipeline, k8s-databases, cloud-networking, linux-perf. Each has stories, explainers, drills, a game, widgets, a cheat sheet, interview questions, glossary terms, case links and a badge. The stories, explainers and parts of the drills are derived from the lesson text.
+- **Two new learning tracks:** Cloud security and AI infrastructure (`src/r63/ltracks.json`).
+- **Skill cards** (`src/app/r65.js`): `#/skill-cards` and `#/skill-card/<skill>`. A 1200 by 630 picture of your progress on one skill, drawn in the browser, saved as a PNG, never uploaded. The name is optional and stays in this browser. The card says it is self-reported progress, not a certification.
+- Translations for the new skills (titles and summaries in all 14 languages, lesson summaries in the 12 full languages) were written by the author, not by a professional translator. Telugu and Hindi lesson summaries are still English.
+
+### Cross links to sibling sites (round 65b)
+KubeDrill boxes now also appear on k8s-autoscaling, k8s-dr, k8s-databases and policy-as-code. AataKode (aatakode.eknathalabs.com) is linked from the Explore menu, the footer, the python, python-ops and go skill pages, the last lesson of those skills, and learning-track stages that use them. All are plain links that open in a new tab with `rel="noopener"`. `node tools/validate.js` fails if an app file links to an unknown EknathaLabs subdomain.
+
+### Hop by Hop links (round 65c)
+hopbyhop.eknathalabs.com is linked from the Explore menu, the footer, a home doorway, boxes on networking, cloud-networking, k8s-network, service-mesh, proxies, cilium-ebpf and troubleshooting-scenarios, the last lesson of networking, cloud-networking, k8s-network and linux-perf, track stages, the logs, fixit and runbooks pages, the NAT, DNS, CIDR, MTU, TCP, TLS and TTL glossary entries, and the matching skill card pages. Links go to the home page only, so a renamed journey cannot break them.
+
+### DB Encyclopedia links (round 65d)
+db.eknathalabs.com is linked from the Explore menu, the footer, a home doorway (shown beside Hop by Hop in one row), boxes on databases, db-ops, sql-ops, k8s-databases, k8s-dr, data-platform, cloud and multi-cloud, the last lesson of the first four, track stages, seven glossary entries and the matching skill cards. Home page only, new tab, `rel="noopener"`, worded as a reference, not a course.
+
+
+## Round 66: habits, short sessions, role scenarios, install
+
+- **Revise 5** (`#/revise`): five flashcards due from passed lessons, same Leitner schedule as the review page. A one-line strip on the home page appears only when cards are due.
+- **Five minute mode** (`#/five`): one small thing (revise, two interview questions, a quick terminal task, or a short lesson) and an optional timer pill. The timer never blocks anything. Five minutes counts as an active day.
+- **Interview a skill** (`#/interview-mode`, `#/interview-mode/<skill>/<n>`): questions one at a time, an optional typed answer (not saved), the model answer, and a three-way self rating that feeds the existing Known / Review marks. Missed questions come first next time.
+- **A day in the life** (`#/days`, `#/day/<role>`): `src/r63/days.json`, six roles, five scenes each, three options, one best. Validated: every lesson link exists, no forbidden words, no emoji or arrows. Options are shuffled when shown.
+- **Welcome back**: after three or more days away, a calm card at the top of the home page. No guilt wording, hide for the day.
+- **Install and offline** (`#/install`): platform steps, a real install button when the browser allows it, an offline readiness check and a request to protect saved progress from automatic clean-up. A one-time note on the home page after three passed lessons, hidden for good by "Not now".
+- **Quick terminal tasks**: eight five-minute labs (ids start `q-`, titles start "Quick:"), verified by `node tools/terminal-verify.js`.
+- **Motion**: only as a reply to an action (a drawn tick on a passed check, card flip, progress bars filling, card leaving after a rating). Off under reduced motion and under the accessibility Motion setting.
+- **Content refresh, 11 December 2026**: Go examples on 1.27, keeping-up lesson extended, freshness rules for Go 1.26 and older and Python 3.10 and older. PostgreSQL 17 and Python 3.12 pins are kept because both are still supported.
+
+## Round 67
+
+- Mobile and install: PNG icons, maskable icon, apple-touch-icon, manifest id, categories and four shortcuts, viewport-fit=cover and safe-area padding.
+- Command-line speed drills (`#/type-drill`, `src/app/r67.js`, `src/r63/typedrill.json`): 58 tasks in 7 groups, ten per round, timed, answers checked by pattern so flag order does not matter. Best time and accuracy stay on the device.
+- 12 more quick terminal tasks (20 in total) and 4 capstone tickets (`cap-ticket-*` in `src/termlabs/multi.md`): several faults, one decoy file that must stay unchanged, and hints locked until three checks. The `cap-` id prefix turns the lock on in `termlabs-ui.js`.
+- One new lesson in each of the seven round-65 modules (6 lessons each). Summaries are translated in the 12 full languages.
+- Quiz reasons: about 1,260 wrong options that had no reason now have one. The app now hides placeholder reasons of under 15 characters, and `validate.js` reports how many remain (6,487) and fails new lessons that have any.
+
+## Round 68
+
+- Two new modules with five lessons each: **Edge and K3s: small Kubernetes clusters** (`k3s-edge`) and **Caching and Redis in production** (`caching`). Each has a cheat sheet, interview answers, glossary terms, five troubleshooting drills, four widgets, one incident game, failure stories, explainers, a badge, PDF pack, case studies, reading and translations (te, hi and the 12 full languages).
+- `k3s-edge` joins the DevOps, Platform, Cloud and CKA paths; `caching` joins DevOps, SRE and Cloud.
+- The validator now fails any k3s-edge or caching quiz option that has a wrong-answer reason under 15 characters.
+- Known gap: about 6,487 wrong quiz options in older modules still have a placeholder reason. The app hides those; the validator prints the count.
+- e2e: `39-round-68.part.js`; DEEP and one-game lists, failure-story count (264) updated.
+
+## Round 69
+
+- **Security.** Every generated page now carries a Content Security Policy (meta tag, script hashes, no `unsafe-eval`) and a referrer policy. Widget formulas run on a small safe expression parser (`src/app/safeexpr.js`) instead of `new Function`; it was checked against all 3,233 widget expressions. Progress imports are cleaned (plain JSON only, safe keys, capped sizes). Inline `onclick` and `onsubmit` handlers are gone. New e2e tests inject markup through the address bar and a hostile progress file and fail if any of it becomes an element. The Python playground loads Pyodide from jsDelivr and the Go playground posts to go.dev; the policy allows those hosts. Set `CSP_EVAL=1` at build time if a CDN tool ever needs `unsafe-eval`.
+- **App.** All scripts after `data.js` are joined into `assets/bundle.js` (the single files stay in `dist`). A quiet monthly backup reminder, "Clear offline copy", and "Copy diagnostics" (last 20 script errors, kept only on the device) on the progress page. A "Practise this skill" row at the end of every lesson. Loading skeleton for lessons.
+- **Practice.** Incident simulator (`#/incident-sim`, 8 timed scenarios, `src/r63/incsim.json`, `src/app/r68.js`). 25 more "Read the logs" drills (now 41). Three more capstone tickets (Redis, K3s, pipeline).
+- **Content.** New modules `ai-observability` and `backup-recovery`, five lessons each, with cheat sheets, interview answers, drills, widgets, a game, explainers, badges, case links and 14 languages.
+- **Engineering.** Validator reads every lesson (placeholders, fences, headings, internal links) and enforces a compressed size budget for `data.js`, `bundle.js` and `app.css`. `tools/e2e-par.sh N` runs the e2e suite in N shards. New e2e: `40-security.part.js`.
