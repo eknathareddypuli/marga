@@ -118,31 +118,31 @@ rm -rf -- "${backup_dir:?}"/*
 
 ```quiz
 Q: What does the first line #!/usr/bin/env bash do?
-- Makes the script run faster
+- Makes the script run faster :: The shebang only picks the interpreter and has no effect on how fast the script runs.
 + Tells the kernel to run the file with bash
-- Imports a library called bash
-- Marks the file as a comment only
+- Imports a library called bash :: There is no library to import, the line is read by the kernel when the file is executed.
+- Marks the file as a comment only :: The #! at the very start is not treated as a comment, it is how the kernel finds the interpreter.
 > The shebang names the interpreter. Without it, the kernel does not know how to execute the file directly.
 
 Q: With file="my report.txt", what is the problem with rm $file?
-- Nothing, it works as expected
+- Nothing, it works as expected :: The shell splits the unquoted value on the space, so rm receives two arguments and the result is wrong.
 + Word splitting turns it into two arguments, "my" and "report.txt"
-- The file is deleted twice
-- It prints the file instead
+- The file is deleted twice :: Unquoted expansion does not behave as expected when the value has spaces, it splits into words.
+- It prints the file instead :: rm deletes files and never prints them, and it would not delete a file twice.
 > Unquoted expansions are split on whitespace. Use rm -- "$file".
 
 Q: What exit code does a successful command return?
 + 0
-- 1
-- 255
-- -1
+- 1 :: 1 is a generic failure code, so a successful command does not return it.
+- 255 :: 255 is used for failures such as an exit status out of range.
+- -1 :: Exit codes are 0 to 255, so -1 is not a valid status.
 > Zero means success. Any non-zero value signals failure, and scripts, cron and CI rely on that.
 
 Q: What does ${BACKUP_DIR:?BACKUP_DIR must be set} do when the variable is empty?
-- Uses an empty string
-- Sets a default value
+- Uses an empty string :: An empty string is what an unset variable gives by default, but the :? form is written to stop instead.
+- Sets a default value :: A default value comes from the :- form, while :? reports an error.
 + Prints the message and exits the script
-- Ignores the line
+- Ignores the line :: The :? form deliberately does not ignore an empty variable, it enforces it.
 > The :? form is a guard. It stops the script with an error instead of continuing with a dangerous empty value.
 ```
 

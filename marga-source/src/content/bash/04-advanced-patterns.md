@@ -147,31 +147,31 @@ done
 
 ```quiz
 Q: What does "${hosts[@]}" do when quoted?
-- Joins all elements into one word
+- Joins all elements into one word :: Joining everything into one word is what "${hosts[*]}" does, not the @ form.
 + Expands each element as a separate word, preserving spaces inside elements
-- Prints the array length
-- Sorts the array
+- Prints the array length :: The number of elements is ${#hosts[@]} and is not what this prints.
+- Sorts the array :: Sorting needs a separate command such as sort.
 > Quoting keeps elements intact even if they contain spaces.
 
 Q: What does a leading colon in a getopts option string do?
-- Disables all options
+- Disables all options :: Options still work in silent mode, a leading colon only changes how errors are reported.
 + Enables silent mode so you handle errors yourself
-- Makes options optional
-- Reverses the order
+- Makes options optional :: Whether an option is optional is shown by its letters and colons, not by a leading colon.
+- Reverses the order :: getopts does not change the order of the options.
 > It stops Bash printing its own messages for missing values.
 
 Q: What is the difference between an unquoted and a quoted here-document delimiter?
 + The unquoted form expands variables; the quoted form is literal
-- The quoted form runs faster
-- They are identical
-- The unquoted form cannot contain text
+- The quoted form runs faster :: Quoting changes expansion, not speed.
+- They are identical :: They are not identical, because one expands variables and the other keeps them as written.
+- The unquoted form cannot contain text :: Both forms can hold any text.
 > Quote the delimiter when the content contains dollar signs you do not want expanded.
 
 Q: Why is for f in $(ls) a bad pattern?
-- ls is deprecated
+- ls is deprecated :: ls is not deprecated, the problem is that its output is split on whitespace.
 + Output is split on whitespace, so names with spaces break
-- It is slower
-- It needs root
+- It is slower :: Speed is not the issue, correctness is.
+- It needs root :: Neither ls nor the loop needs root.
 > Use a glob such as dir/* instead.
 ```
 

@@ -129,31 +129,31 @@ All 41 happened in one minute, which points to a short event such as a restart, 
 
 ```quiz
 Q: Why must you sort before uniq -c?
-- Sorting speeds up uniq
+- Sorting speeds up uniq :: Sorting adds work, it is required for correct counting rather than for speed.
 + uniq only collapses adjacent duplicate lines
-- uniq cannot read stdin
-- sort removes blank lines
+- uniq cannot read stdin :: uniq reads standard input without trouble, adjacency is the issue.
+- sort removes blank lines :: sort keeps blank lines unless you ask it to remove them.
 > uniq counts runs of identical neighbouring lines. Sorting puts duplicates next to each other.
 
 Q: Which command prints the count of lines containing " 502 "?
-- grep ' 502 ' access.log | head
+- grep ' 502 ' access.log | head :: Without -c it prints the lines, and head shows only the first ten, so it is not a count.
 + grep -c ' 502 ' access.log
-- sed -n '502p' access.log
-- cut -d' ' -f502 access.log
+- sed -n '502p' access.log :: sed -n '502p' prints line number 502, not lines that contain a pattern.
+- cut -d' ' -f502 access.log :: cut -f502 asks for the 502nd field, which is not a pattern search.
 > grep -c counts matching lines.
 
 Q: What does sed -i.bak 's/a/b/' file do?
-- Prints the result without changing the file
+- Prints the result without changing the file :: Without -i the file is not changed, with -i.bak it is edited in place.
 + Edits the file in place and saves the original as file.bak
-- Deletes file.bak
-- Replaces only the first line
+- Deletes file.bak :: The backup file is created and kept, it is not removed.
+- Replaces only the first line :: With no address, s/a/b/ applies to every line, replacing the first match on each.
 > -i edits in place, and the suffix creates a backup before changes are written.
 
 Q: In awk '{bytes += $10} END {print bytes}', when does the END block run?
-- Before the first line
-- On every line
+- Before the first line :: BEGIN runs before the first line, END runs after the last one.
+- On every line :: The per line action is the main block, not END.
 + After the last line has been processed
-- Only if bytes is zero
+- Only if bytes is zero :: END runs whatever the value of bytes is, it does not depend on it.
 > END runs once after all input is read, which makes it the place to print totals.
 ```
 

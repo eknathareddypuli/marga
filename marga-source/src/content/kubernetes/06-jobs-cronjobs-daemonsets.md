@@ -171,31 +171,31 @@ Set `Forbid`, make the work idempotent by marking each invoice as claimed in a t
 
 ```quiz
 Q: Which controller runs one Pod on every node?
-- Deployment
-- Job
+- Deployment :: A Deployment runs a number of replicas wherever they fit, not one per node.
+- Job :: A Job runs a task to completion.
 + DaemonSet
-- StatefulSet
+- StatefulSet :: A StatefulSet gives ordered Pods stable identity, not one per node.
 > DaemonSets ensure a copy on each matching node, including new ones.
 
 Q: What does concurrencyPolicy: Forbid do?
-- Stops the CronJob permanently
+- Stops the CronJob permanently :: Forbid does not stop the schedule for good, only the next run that overlaps.
 + Skips a new run if the previous one is still running
-- Kills the previous run
-- Runs both at once
+- Kills the previous run :: It does not kill the previous run, since Replace does that.
+- Runs both at once :: Running both at once is the Allow policy.
 > It prevents overlapping executions.
 
 Q: What does ttlSecondsAfterFinished do?
 + Deletes a completed Job and its Pods after the given time
-- Limits how long the Job may run
-- Retries failed Pods
-- Sets the schedule
+- Limits how long the Job may run :: It does not limit run time, since activeDeadlineSeconds does that.
+- Retries failed Pods :: Retries are controlled by backoffLimit.
+- Sets the schedule :: The schedule belongs to a CronJob.
 > It cleans up finished Jobs automatically.
 
 Q: Why does a DaemonSet often need tolerations?
-- To get more CPU
+- To get more CPU :: Tolerations do not change CPU or other resources.
 + To run on nodes that have taints, such as control-plane nodes
-- To change its image
-- To pull from private registries
+- To change its image :: The image is unrelated to tolerations.
+- To pull from private registries :: Pulling from private registries uses image pull secrets.
 > Tolerations allow scheduling onto tainted nodes.
 ```
 

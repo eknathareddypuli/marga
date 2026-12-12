@@ -152,31 +152,31 @@ find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf -- {} +
 
 ```quiz
 Q: Why does set -o pipefail matter for pg_dump | gzip > file?
-- It speeds up compression
+- It speeds up compression :: pipefail is about failure detection, not compression speed.
 + Without it, the pipeline succeeds when gzip succeeds even if pg_dump failed
-- It prevents gzip from running
-- It writes errors to the log
+- It prevents gzip from running :: gzip still runs, pipefail only changes the exit status of the pipeline.
+- It writes errors to the log :: pipefail does not write errors to a log.
 > By default a pipeline's status is the last command's status. pipefail makes any failing stage fail the pipeline.
 
 Q: What does trap cleanup EXIT do?
-- Runs cleanup only when the script is killed
+- Runs cleanup only when the script is killed :: trap on EXIT also runs on a normal end, not only when the script is killed.
 + Runs cleanup when the script exits, whether normally, by error or by interrupt
-- Prevents the script from exiting
-- Deletes the trap
+- Prevents the script from exiting :: It does not stop the script from exiting.
+- Deletes the trap :: The trap is registered, not deleted, by this line.
 > The EXIT trap fires on every exit path, which makes it the right place to remove temporary files.
 
 Q: Why write to a temp file and mv it into place?
-- mv compresses the file
+- mv compresses the file :: mv does not compress anything, it only renames.
 + A rename on the same filesystem is atomic, so readers never see a partial file
-- mv is required by cron
-- It saves disk space
+- mv is required by cron :: cron does not require it, an atomic rename is a safe habit anywhere.
+- It saves disk space :: The same data is stored either way, so no space is saved.
 > Atomic replacement means consumers see the old file or the complete new one, never a half-written one.
 
 Q: What is the best proof that a backup works?
-- The backup script exits with 0
-- The file exists
+- The backup script exits with 0 :: Exit code 0 shows the command ended without error, not that the data can be restored.
+- The file exists :: A file can exist and still be empty or corrupt.
 + Regularly restoring it into a test environment and checking the data
-- The file is larger than yesterday's
+- The file is larger than yesterday's :: A larger file than yesterday does not prove the content is usable.
 > Only a restore proves the backup is usable. Exit codes and file sizes only suggest it.
 ```
 

@@ -177,31 +177,31 @@ Keep all values in files under version control, use the same files in every upgr
 
 ```quiz
 Q: What is a Helm release?
-- A chart in a repository
+- A chart in a repository :: A chart in a repository is a package, not an installed instance.
 + An installed instance of a chart in a cluster, with a revision history
-- A values file
-- A Kubernetes namespace
+- A values file :: A values file holds settings only.
+- A Kubernetes namespace :: A namespace is a Kubernetes object, not a release.
 > Releases track what was installed and allow rollback.
 
 Q: Which command renders Helm templates without changing the cluster?
-- helm install --force
+- helm install --force :: install --force would actually change the cluster, which is the opposite of a dry render.
 + helm template
-- helm rollback
-- helm repo update
+- helm rollback :: rollback changes a live release in the cluster.
+- helm repo update :: repo update only refreshes chart indexes and renders nothing.
 > It prints the final manifests so you can review them.
 
 Q: How does Kustomize differ from Helm?
-- It needs a server
+- It needs a server :: Kustomize needs no server component, it is built into kubectl and runs locally.
 + It patches plain YAML with overlays instead of using templates
-- It only works for Services
-- It replaces kubectl
+- It only works for Services :: It works on any resource kind, so it is not limited to Services.
+- It replaces kubectl :: kubectl includes kustomize via -k, so it supplements kubectl and does not replace it.
 > Kustomize keeps base files valid YAML and layers environment differences on top.
 
 Q: Why use helm upgrade --atomic?
-- To skip validation
+- To skip validation :: --atomic does not skip validation, validation still runs before and during the upgrade.
 + To roll back automatically if the upgrade fails
-- To delete old releases
-- To avoid creating Pods
+- To delete old releases :: It does not delete old releases, history is kept for rollback.
+- To avoid creating Pods :: Pods are still created, and only a failed upgrade is rolled back.
 > It prevents leaving a half-upgraded release.
 ```
 

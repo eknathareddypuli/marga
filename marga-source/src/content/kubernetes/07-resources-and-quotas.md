@@ -173,31 +173,31 @@ resources:
 
 ```quiz
 Q: What does the scheduler use to decide whether a Pod fits on a node?
-- Actual CPU usage
+- Actual CPU usage :: Actual usage is not what the scheduler uses at decision time.
 + The sum of container resource requests
-- Container limits
-- Node name
+- Container limits :: Limits do not decide placement, requests do.
+- Node name :: The node name only matters when you pin a Pod to a node.
 > Scheduling is based on reserved requests, not current usage.
 
 Q: What happens when a container exceeds its memory limit?
-- It is throttled
+- It is throttled :: Throttling is what happens when CPU is over limit, not memory.
 + It is OOM-killed and restarted
-- Nothing
-- The node reboots
+- Nothing :: Something does happen, because the kernel kills the process.
+- The node reboots :: The node does not reboot because one container went over its limit.
 > Memory cannot be throttled, so the kernel terminates the process.
 
 Q: Which QoS class is evicted first under memory pressure?
 + BestEffort
-- Guaranteed
-- Burstable
-- All are equal
+- Guaranteed :: Guaranteed Pods are evicted last.
+- Burstable :: Burstable Pods come after BestEffort Pods.
+- All are equal :: Classes are ranked, they are not all equal.
 > Pods with no requests or limits are the first to go.
 
 Q: What does a ResourceQuota do?
-- Sets default container sizes
+- Sets default container sizes :: Default container sizes come from a LimitRange.
 + Caps the total resources and object counts a namespace may use
-- Limits network traffic
-- Schedules Pods to nodes
+- Limits network traffic :: Network traffic is limited by NetworkPolicy.
+- Schedules Pods to nodes :: Placement is decided by the scheduler.
 > LimitRange sets per-container defaults; ResourceQuota sets the namespace total.
 ```
 

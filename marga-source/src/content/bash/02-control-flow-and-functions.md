@@ -168,31 +168,31 @@ echo $?
 
 ```quiz
 Q: Why prefer [[ ]] over [ ] in Bash scripts?
-- It works in every shell
+- It works in every shell :: [[ ]] is a Bash feature and is not available in every POSIX shell, so it is not universally portable.
 + It avoids word splitting on unquoted variables and supports patterns and && and ||
-- It is required for numbers
-- It runs faster than a function
+- It is required for numbers :: Number comparison uses -eq or (( )) with either form, so [[ ]] is not required for it.
+- It runs faster than a function :: The benefit is safer behaviour, not speed, and it is a keyword, not a function.
 > [[ ]] is a Bash feature with safer parsing. It is not available in plain POSIX sh.
 
 Q: What does local do inside a function?
-- Makes the variable global
-- Exports the variable to child processes
+- Makes the variable global :: Without local a variable is global, so local is the opposite of making it global.
+- Exports the variable to child processes :: Exporting to child processes is done with export and local does not do it.
 + Limits the variable to the function so it does not leak into the rest of the script
-- Makes the variable read-only
+- Makes the variable read-only :: Read-only needs readonly or declare -r, which is a separate feature.
 > Without local, variables set in a function are visible everywhere in the script and can overwrite other values.
 
 Q: In the retry function, what does shift 2 accomplish?
-- Waits two seconds
+- Waits two seconds :: shift removes arguments and never waits, so it does not add a delay.
 + Removes the first two arguments so "$@" holds only the command to run
-- Runs the command twice
-- Moves the script two lines up
+- Runs the command twice :: The command runs once, shift only drops positional arguments from the list.
+- Moves the script two lines up :: shift works on the argument list, not on lines of a file.
 > The first two arguments are the number of tries and the delay. After shifting, the rest is the command to retry.
 
 Q: Why is a readiness loop better than sleep 5 after restarting a service?
-- It uses less CPU
+- It uses less CPU :: A health loop does not meaningfully cut CPU use compared with sleep, the real gain is accuracy.
 + It waits only as long as needed and fails clearly if the service never becomes healthy
-- It prevents the service from restarting
-- It hides errors
+- It prevents the service from restarting :: The loop only waits and polls, the service manager is what restarts or stops a service.
+- It hides errors :: A well written loop reports a clear failure and does not hide errors.
 > Startup time varies. Polling a health check is accurate, and the failure path can show logs.
 ```
 

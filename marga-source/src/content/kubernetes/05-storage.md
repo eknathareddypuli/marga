@@ -115,31 +115,31 @@ The claim names a StorageClass that does not exist, so nothing provisions a disk
 
 ```quiz
 Q: What is a PersistentVolumeClaim?
-- A physical disk
+- A physical disk :: A physical disk is a PersistentVolume or hardware, not a request for storage.
 + A request for storage made by an application
-- A backup of a volume
-- A type of Pod
+- A backup of a volume :: A backup is a snapshot or copy, which is separate from a claim.
+- A type of Pod :: A claim is a request that a Pod uses, it is not a kind of Pod.
 > The claim asks for storage; a PV (often created automatically) satisfies it.
 
 Q: Which controller gives each Pod a stable name and its own volume?
-- Deployment
-- DaemonSet
+- Deployment :: A Deployment gives Pods random names and treats them as interchangeable.
+- DaemonSet :: A DaemonSet runs one Pod per node and does not give identity and own volumes.
 + StatefulSet
-- ReplicaSet
+- ReplicaSet :: A ReplicaSet keeps a number of identical Pods and has no stable names.
 > StatefulSets provide ordered, stable identities and volumeClaimTemplates.
 
 Q: A PVC stays Pending with ProvisioningFailed: storageclass not found. What is the fix?
-- Restart the node
+- Restart the node :: Restarting a node does not create a missing StorageClass.
 + Reference a StorageClass that exists
-- Increase CPU requests
-- Delete the namespace
+- Increase CPU requests :: CPU requests do not affect storage provisioning.
+- Delete the namespace :: Deleting the namespace removes the claim and fixes nothing.
 > Without a valid StorageClass, dynamic provisioning cannot create a disk.
 
 Q: What does the Delete reclaim policy do when the claim is removed?
-- Keeps the disk forever
+- Keeps the disk forever :: Keeping the disk is the Retain policy, not Delete.
 + Deletes the underlying disk and its data
-- Moves data to another claim
-- Does nothing
+- Moves data to another claim :: Delete does not move data to another claim.
+- Does nothing :: It does act, because the disk and its data are removed.
 > Delete removes the disk. Use Retain or snapshots for valuable data.
 ```
 

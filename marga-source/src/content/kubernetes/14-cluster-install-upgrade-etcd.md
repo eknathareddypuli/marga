@@ -44,16 +44,16 @@ $ sudo kubeadm join k8s-api.example.com:6443 --token abcdef.0123456789abcdef --d
 
 ## Upgrading
 
-Kubernetes supports upgrading **one minor version at a time** (for example 1.34 to 1.35, never 1.33 to 1.35). Read the release notes and deprecation list first, check API versions your manifests use, and back up etcd before you start.
+Kubernetes supports upgrading **one minor version at a time** (for example 1.35 to 1.36, never 1.35 to 1.37). Read the release notes and deprecation list first, check API versions your manifests use, and back up etcd before you start.
 
 Order matters: the control plane first, then the workers, with components never newer than the API server.
 
 ```console
-$ sudo apt-mark unhold kubeadm && sudo apt-get install -y kubeadm=1.35.2-1.1 && sudo apt-mark hold kubeadm
+$ sudo apt-mark unhold kubeadm && sudo apt-get install -y kubeadm=1.36.7-1.1 && sudo apt-mark hold kubeadm
 $ sudo kubeadm upgrade plan
-$ sudo kubeadm upgrade apply v1.35.2
+$ sudo kubeadm upgrade apply v1.36.7
 $ kubectl drain cp-1 --ignore-daemonsets --delete-emptydir-data
-$ sudo apt-get install -y kubelet=1.35.2-1.1 kubectl=1.35.2-1.1
+$ sudo apt-get install -y kubelet=1.36.7-1.1 kubectl=1.36.7-1.1
 $ sudo systemctl daemon-reload && sudo systemctl restart kubelet
 $ kubectl uncordon cp-1
 ```
@@ -107,7 +107,7 @@ The lesson in one picture: each box is a section of this lesson, in the order yo
 title: How Building, upgrading and backing up a cluster fits together
 node: n1 | Preparing nodes | 0 | 0 | Each node needs a container runtime, the kubelet, kubeadm and kubectl at compatible versions, swap disabled, the right kernel modules and sysctl settings, and unique... | Skipping minor versions during an upgrade. | process
 node: n2 | Bootstrapping with kubeadm | 1 | 1 | kubeadm init generates certificates, writes static Pod manifests for the API server, controller manager, scheduler and etcd into /etc/kubernetes/manifests/, and starts... | Upgrading workers before the control plane. | process
-node: n3 | Upgrading | 2 | 0 | Kubernetes supports upgrading one minor version at a time (for example 1.34 to 1.35, never 1.33 to 1.35). | No tested etcd restore procedure. | process
+node: n3 | Upgrading | 2 | 0 | Kubernetes supports upgrading one minor version at a time (for example 1.35 to 1.36, never 1.35 to 1.37). | No tested etcd restore procedure. | process
 node: n4 | Backing up etcd | 3 | 1 | etcd stores every object in the cluster. | Draining without PodDisruptionBudgets for critical services. | process
 node: n5 | Certificates and maintenance | 4 | 0 | kubeadm certificates expire after a year unless renewed, and upgrades renew them. | Ignoring certificate expiry dates. | security
 edge: n1 | n2
@@ -142,31 +142,31 @@ Renew the certificates, restart the static Pods (move their manifests out and ba
 
 ```quiz
 Q: In which order should a kubeadm cluster be upgraded?
-- Workers first, then control plane
+- Workers first, then control plane :: Upgrading workers first can leave them ahead of the control plane, which breaks version rules.
 + Control plane first, then workers one at a time
-- All nodes at once
-- Only the workers
+- All nodes at once :: Upgrading all nodes at once causes downtime and no rollback point.
+- Only the workers :: Both the control plane and workers need an upgrade, not only workers.
 > Node components must not be newer than the API server.
 
 Q: How many minor versions can you skip when upgrading?
 + None, upgrade one minor version at a time
-- Up to three
-- Any number
-- Two
+- Up to three :: Skipping a minor version is not supported by the upgrade process.
+- Any number :: Three is not allowed, each minor version must be passed in order.
+- Two :: Any number of skips would break component compatibility.
 > Skipping minor versions is unsupported.
 
 Q: Why encrypt etcd snapshots?
-- To make restore faster
+- To make restore faster :: Encryption does not change restore speed.
 + They contain every object in the cluster, including Secrets
-- etcd requires it
-- To reduce size
+- etcd requires it :: etcd does not demand encrypted snapshots, but they hold every Secret in clear unless protected.
+- To reduce size :: Encryption does not reduce a snapshot's size.
 > A stolen snapshot exposes cluster credentials and data.
 
 Q: What does kubectl drain do?
-- Deletes the node
+- Deletes the node :: drain does not delete the node object, it only empties it.
 + Cordons the node and safely evicts its Pods
-- Upgrades the kubelet
-- Restarts etcd
+- Upgrades the kubelet :: Upgrading kubelet is a separate step that follows the drain.
+- Restarts etcd :: It does not restart etcd, which is a control plane component.
 > Draining prepares a node for maintenance.
 ```
 

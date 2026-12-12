@@ -163,31 +163,31 @@ env:
 
 ```quiz
 Q: Is a Kubernetes Secret encrypted by default?
-- Yes, with AES
+- Yes, with AES :: Secrets are only Base64 encoded by default, which is encoding and not encryption.
 + No, values are only Base64-encoded unless encryption at rest and RBAC are configured
-- Yes, but only in the default namespace
-- Yes, if mounted as a volume
+- Yes, but only in the default namespace :: The namespace makes no difference to whether data is encrypted.
+- Yes, if mounted as a volume :: Mounting a Secret as a volume does not encrypt it.
 > Base64 is reversible by anyone who can read the object. Protection comes from RBAC, etcd encryption and external managers.
 
 Q: You update a ConfigMap used through environment variables. When do running Pods see the change?
-- Immediately
-- After one minute
+- Immediately :: Environment variables are read when a container starts, so a change does not appear in a running Pod.
+- After one minute :: There is no timer that refreshes environment variables in a running container.
 + Only after the Pods are restarted
-- Never, even after a restart
+- Never, even after a restart :: After a restart the new value is read, so it does not stay unseen.
 > Environment variables are set at container start.
 
 Q: Which injection method can refresh while the Pod is running?
-- Environment variables
+- Environment variables :: Environment variables are fixed at container start and do not refresh.
 + A mounted ConfigMap or Secret volume
-- Command-line arguments
-- Image tags
+- Command-line arguments :: Command line arguments are also fixed at start.
+- Image tags :: An image tag selects an image and is not an injected value that can be refreshed.
 > Mounted files are updated by the kubelet after a delay, though the app must re-read them.
 
 Q: A Pod is stuck in CreateContainerConfigError. What should you check first?
-- The node's disk
+- The node's disk :: The node disk is not the cause when the problem is a missing reference.
 + That the referenced ConfigMap or Secret and its keys exist
-- The Ingress
-- The image digest
+- The Ingress :: An Ingress routes traffic and does not create containers.
+- The image digest :: The image digest matters when pulling, not when the referenced configuration does not exist.
 > That status commonly means a referenced ConfigMap, Secret or key is missing.
 ```
 

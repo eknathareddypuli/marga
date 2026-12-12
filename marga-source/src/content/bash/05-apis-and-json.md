@@ -118,31 +118,31 @@ state=$(curl -fsS -m 15 --retry 3 "https://api.example.com/deploy/status" | jq -
 
 ```quiz
 Q: What does curl -f do?
-- Follows redirects
+- Follows redirects :: Following redirects is the -L option, not -f.
 + Fails with a non-zero exit code on HTTP errors such as 404 and 500
-- Forces HTTP/2
-- Formats the output
+- Forces HTTP/2 :: HTTP/2 is requested with --http2.
+- Formats the output :: -f does not format output, it only changes the exit code on HTTP errors.
 > Without it, an error page is treated as a successful response.
 
 Q: What does jq -r do?
-- Reverses the output
+- Reverses the output :: -r does not reverse anything, it removes the JSON quotes from strings.
 + Prints raw strings without JSON quotes
-- Reads from a file
-- Retries the query
+- Reads from a file :: Reading from a file needs a filename argument, not -r.
+- Retries the query :: jq does not retry queries, it filters JSON.
 > Raw output is what shell variables and further commands want.
 
 Q: Why avoid putting an API token directly in the curl command line?
 + It is visible in process lists and shell history
-- curl rejects it
-- It makes the request slower
-- Servers ignore it
+- curl rejects it :: curl accepts the token, which is why it can leak through the process list.
+- It makes the request slower :: A header does not slow a request.
+- Servers ignore it :: Servers read the header normally, so they do not ignore it.
 > Read secrets from the environment or a file instead.
 
 Q: How should you build a JSON request body in a script?
-- Concatenate strings with echo
+- Concatenate strings with echo :: Joining strings with echo breaks when values contain quotes or special characters.
 + Use jq -n with --arg or --argjson so values are escaped correctly
-- Use sed
-- Write it by hand each time
+- Use sed :: sed does not understand JSON escaping, so it can produce invalid bodies.
+- Write it by hand each time :: Writing it by hand each time repeats mistakes and is not safe.
 > jq handles quoting and escaping so special characters cannot break the document.
 ```
 

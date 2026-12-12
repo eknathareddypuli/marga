@@ -153,31 +153,31 @@ Add an egress rule allowing UDP and TCP port 53 to the DNS Pods, and then rules 
 
 ```quiz
 Q: What does a CNI plugin do?
-- Schedules Pods
+- Schedules Pods :: Scheduling is done by the kube-scheduler, not by the CNI plugin.
 + Gives Pods network interfaces and addresses and connects them across nodes
-- Stores images
-- Manages RBAC
+- Stores images :: Images are stored in a registry and pulled by the runtime.
+- Manages RBAC :: RBAC is enforced by the API server, not by networking plugins.
 > The kubelet calls the plugin whenever a Pod sandbox is created.
 
 Q: What does kube-proxy do?
 + Programs node rules so Service virtual IPs reach backend Pods
-- Provides DNS
-- Pulls images
-- Encrypts traffic
+- Provides DNS :: DNS for Services is provided by CoreDNS.
+- Pulls images :: Images are pulled by the container runtime on the node.
+- Encrypts traffic :: kube-proxy does not encrypt traffic, it only programs forwarding rules.
 > ClusterIPs are virtual; kube-proxy or an eBPF dataplane makes them work.
 
 Q: What is true about NetworkPolicy by default?
-- Pods are isolated until a policy allows traffic
+- Pods are isolated until a policy allows traffic :: Pods are not isolated by default, any Pod can reach any other.
 + Without policies all Pods can talk to each other, and enforcement needs a supporting CNI
-- It blocks all external traffic
-- It only affects nodes
+- It blocks all external traffic :: A policy is what creates isolation, so before one exists nothing is blocked.
+- It only affects nodes :: Policies select Pods, they do not apply to nodes.
 > Isolation starts only once a policy selects a Pod.
 
 Q: After applying a default-deny egress policy, what is commonly forgotten?
-- Logging
+- Logging :: Logging does not matter for name lookups that now fail.
 + An egress rule allowing DNS to CoreDNS
-- Labels
-- Resource limits
+- Labels :: Labels are not what breaks after a deny egress rule.
+- Resource limits :: Resource limits do not affect which traffic is allowed.
 > Without DNS egress, name resolution fails for the whole namespace.
 ```
 

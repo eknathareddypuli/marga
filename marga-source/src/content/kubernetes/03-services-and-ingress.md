@@ -158,31 +158,31 @@ kubectl get endpoints web
 
 ```quiz
 Q: A Service shows ENDPOINTS <none>. What is the most likely cause?
-- The Service type is ClusterIP
+- The Service type is ClusterIP :: A ClusterIP Service is a normal type and does not by itself remove endpoints.
 + The selector does not match any ready Pod's labels
-- DNS is disabled
-- The namespace is empty
+- DNS is disabled :: DNS being off would stop name lookups, but endpoints come from matching Pods.
+- The namespace is empty :: An empty namespace would not show this Service at all.
 > Endpoints are built from ready Pods matching the selector.
 
 Q: What is the full DNS name format of a Service?
-- service.namespace.pod.cluster.local
+- service.namespace.pod.cluster.local :: Pod DNS names use a different form based on the IP, not the Service form.
 + service.namespace.svc.cluster.local
-- namespace.service.cluster
-- svc.service.local
+- namespace.service.cluster :: The order of the parts is wrong, a Service name comes first, then the namespace, then svc.
+- svc.service.local :: svc.service.local is not a valid Kubernetes DNS format.
 > Services resolve as <service>.<namespace>.svc.cluster.local.
 
 Q: What does an Ingress require to work?
-- A NodePort Service on every node
+- A NodePort Service on every node :: A NodePort Service is not required, since the controller exposes traffic itself.
 + An Ingress controller running in the cluster
-- A database
-- A LoadBalancer for every Service
+- A database :: A database has nothing to do with how an Ingress routes.
+- A LoadBalancer for every Service :: One load balancer in front of the controller can serve many Services, so you do not need one per Service.
 > The Ingress object is only configuration; the controller implements it.
 
 Q: In a Service, what does targetPort refer to?
-- The port exposed on the Service
-- The node port
+- The port exposed on the Service :: The port exposed by the Service itself is called port, not targetPort.
+- The node port :: The node level port is called nodePort.
 + The port the container listens on
-- The Ingress port
+- The Ingress port :: Ingress ports are set in the Ingress rule, not in the Service targetPort.
 > port is the Service's port; targetPort is where the Pods listen.
 ```
 

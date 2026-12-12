@@ -148,31 +148,31 @@ The Deployment had no CPU request, so utilisation could not be computed. Set a r
 
 ```quiz
 Q: How does the HPA compute CPU utilisation?
-- As a percentage of the node
+- As a percentage of the node :: The node total is not the base of the percentage.
 + Relative to the container's CPU request
-- As an absolute number of cores only
-- From the limit
+- As an absolute number of cores only :: It is not an absolute core count only, it is a ratio.
+- From the limit :: The limit is not the base, the request is.
 > Without a request the percentage cannot be computed.
 
 Q: What does the cluster autoscaler do?
-- Adds replicas to Deployments
+- Adds replicas to Deployments :: Adding replicas is the job of the HPA.
 + Adds or removes nodes based on unschedulable Pods and underused nodes
-- Changes container limits
-- Restarts failed Pods
+- Changes container limits :: Changing container limits is the job of VPA.
+- Restarts failed Pods :: Restarting failed Pods is done by the kubelet.
 > It scales infrastructure, while the HPA scales Pods.
 
 Q: When is KEDA a good fit?
-- For static web pages
+- For static web pages :: Static web pages do not need event driven scaling.
 + For workloads driven by events such as queue length, including scale to zero
-- For node upgrades
-- For storage expansion
+- For node upgrades :: Node upgrades are a cluster task unrelated to KEDA.
+- For storage expansion :: Storage expansion is a volume feature.
 > KEDA scales on external event sources.
 
 Q: Why avoid HPA and VPA both managing CPU for one workload?
-- They are incompatible with Deployments
+- They are incompatible with Deployments :: They do work with Deployments, so that is not the problem.
 + They react to each other's changes and can fight
-- VPA only works with memory
-- HPA cannot read requests
+- VPA only works with memory :: VPA can manage CPU as well as memory.
+- HPA cannot read requests :: HPA can read requests, which it needs for utilisation.
 > Use VPA recommendations for sizing and HPA for scale-out.
 ```
 

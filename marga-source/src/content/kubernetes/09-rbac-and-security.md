@@ -134,31 +134,31 @@ Typical causes are a missing verb in the Role, a binding in a different namespac
 
 ```quiz
 Q: Which pair grants a ServiceAccount permissions inside one namespace?
-- ClusterRole and ClusterRoleBinding
+- ClusterRole and ClusterRoleBinding :: ClusterRole and ClusterRoleBinding grant rights across the whole cluster, not in one namespace.
 + Role and RoleBinding
-- PodSecurityPolicy and Secret
-- NetworkPolicy and Role
+- PodSecurityPolicy and Secret :: PodSecurityPolicy was removed and is not a grant.
+- NetworkPolicy and Role :: NetworkPolicy controls traffic, not API permissions.
 > A Role defines permissions in a namespace; a RoleBinding attaches it to subjects.
 
 Q: Can RBAC explicitly deny an action?
-- Yes, with deny rules
+- Yes, with deny rules :: RBAC has no deny rules, which is why this is not possible.
 + No, RBAC is purely additive; anything not allowed is denied
-- Only for ClusterRoles
-- Only for ServiceAccounts
+- Only for ClusterRoles :: The same is true for ClusterRoles.
+- Only for ServiceAccounts :: The same is true for ServiceAccounts.
 > Permissions only accumulate from bindings.
 
 Q: Which command tests whether a ServiceAccount can delete Secrets?
-- kubectl get secrets --as=sa
+- kubectl get secrets --as=sa :: get secrets as sa does not test a permission.
 + kubectl auth can-i delete secrets -n shop --as=system:serviceaccount:shop:deployer
-- kubectl describe sa deployer
-- kubectl rbac check
+- kubectl describe sa deployer :: describe shows the account, not what it may do.
+- kubectl rbac check :: There is no kubectl rbac check command.
 > auth can-i with --as impersonates the subject and answers yes or no.
 
 Q: Which securityContext setting prevents a process from gaining more privileges than its parent?
-- runAsUser: 0
+- runAsUser: 0 :: runAsUser 0 runs as root, which adds privilege.
 + allowPrivilegeEscalation: false
-- readOnlyRootFilesystem: false
-- hostNetwork: true
+- readOnlyRootFilesystem: false :: readOnlyRootFilesystem false allows writes.
+- hostNetwork: true :: hostNetwork true shares the node network and adds risk.
 > It sets no_new_privs on the process, blocking setuid-style escalation.
 ```
 
