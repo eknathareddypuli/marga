@@ -117,31 +117,31 @@ The cloud route table for the application subnet had no route for 192.168.50.0/2
 
 ```quiz
 Q: What does a VPN tunnel do?
-- Speeds up the connection
+- Speeds up the connection :: A VPN adds work and usually does not speed up a connection.
 + Encrypts and encapsulates private traffic so it can cross an untrusted network
-- Removes the need for routing
-- Replaces DNS
+- Removes the need for routing :: Routing is still required.
+- Replaces DNS :: DNS is still needed.
 > The inner packet travels wrapped inside an encrypted outer packet.
 
 Q: What are AllowedIPs in WireGuard used for?
-- Only firewall rules
+- Only firewall rules :: AllowedIPs is more than firewall rules, it also builds routes.
 + Routing traffic into the tunnel and restricting which sources a peer may use
-- Setting the MTU
-- Defining DNS servers
+- Setting the MTU :: MTU is a separate interface setting.
+- Defining DNS servers :: DNS servers are set with a separate DNS option.
 > They act as both a routing table and an access filter for the peer.
 
 Q: Are VPC peering connections transitive?
-- Yes, always
+- Yes, always :: Peering is not transitive, so traffic cannot pass through B.
 + No, A to B and B to C does not give A access to C
-- Only inside one region
-- Only with IPv6
+- Only inside one region :: Not always, because a path through a middle network is not allowed.
+- Only with IPv6 :: The rule is the same in one region and across regions.
 > Use a transit gateway or hub design to connect many networks.
 
 Q: A VPN tunnel is up but traffic does not flow. What do you check first?
-- Reinstall the gateway
+- Reinstall the gateway :: Reinstalling a gateway is drastic and does not address routes.
 + Route tables and security rules on both sides
-- The VPN logo
-- The operating system version
+- The VPN logo :: The VPN logo is irrelevant.
+- The operating system version :: The operating system version rarely explains a tunnel that is up with no traffic.
 > A healthy tunnel still needs routes and permissive firewall rules.
 ```
 

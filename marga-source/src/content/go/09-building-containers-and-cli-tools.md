@@ -54,7 +54,7 @@ go build -ldflags "-s -w -X main.version=$(git describe --tags --always)" -o too
 Compile in a full Go image and copy only the binary into a minimal one:
 
 ```dockerfile
-FROM golang:1.24 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

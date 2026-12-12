@@ -117,31 +117,31 @@ You did not need to touch the application or restart anything. Writing down the 
 
 ```quiz
 Q: A TCP connection attempt fails immediately with "connection refused". What is the most likely cause?
-- A firewall silently dropped the packets
+- A firewall silently dropped the packets :: A silent drop produces a timeout, not an immediate refusal.
 + The host is reachable but nothing is listening on that port
-- DNS failed to resolve the name
-- The TLS certificate expired
+- DNS failed to resolve the name :: DNS failure shows a name error before any connection attempt.
+- The TLS certificate expired :: An expired certificate causes a handshake failure after connecting.
 > A refusal is an active reset from the host, which means the packets arrived but the port is closed or explicitly rejected.
 
 Q: nc -zv to a database port times out, while SSH to the same host works. What does this suggest?
-- The host is powered off
+- The host is powered off :: A powered off host would also stop SSH from working.
 + Traffic to that port is being dropped somewhere, such as a firewall or security group
-- The database password is wrong
-- The DNS record is missing
+- The database password is wrong :: A wrong password would show an authentication error after connecting.
+- The DNS record is missing :: A missing DNS record would break the name for SSH too.
 > The host is reachable (SSH works), and a timeout rather than a refusal means packets to that port are silently dropped.
 
 Q: On the server, tcpdump shows repeated SYN packets from the client and no replies. Where is the block most likely?
-- On the client's DNS resolver
+- On the client's DNS resolver :: A resolver problem would stop packets before they reach the server.
 + On the server itself, such as its host firewall, because the packets arrive but are not answered
-- In the client application
-- At the certificate authority
+- In the client application :: The client application cannot cause packets to be seen arriving and ignored by the server.
+- At the certificate authority :: A certificate authority is not involved at the SYN stage.
 > Packets reaching the server prove the network path works. No answer means the server's firewall or service is not responding.
 
 Q: A service listens on 127.0.0.1:5432. Can another machine connect to it?
-- Yes, if the firewall allows it
+- Yes, if the firewall allows it :: Firewall rules do not change a loopback only binding.
 + No, it only accepts connections from the same machine
-- Yes, but only over TLS
-- Only with root
+- Yes, but only over TLS :: TLS does not change which interface the service listens on.
+- Only with root :: Root does not help another machine reach a loopback address.
 > 127.0.0.1 is the loopback address. A service bound to it is unreachable from other hosts.
 ```
 

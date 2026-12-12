@@ -110,31 +110,31 @@ The host has a default route to its subnet gateway, so the problem is upstream: 
 
 ```quiz
 Q: How does a host choose between several matching routes?
-- The first one listed
+- The first one listed :: The first listed route does not win, specificity does.
 + The one with the longest (most specific) prefix
-- The one with the lowest metric number only
-- Random selection
+- The one with the lowest metric number only :: Metric is used only to break a tie among equal prefix lengths.
+- Random selection :: Routing is deterministic and never random.
 > Longest prefix match picks the most specific route.
 
 Q: Which command shows the routing decision for one destination?
-- ip addr
+- ip addr :: ip addr lists local addresses and does not give a routing decision.
 + ip route get ADDRESS
-- ping -R
-- arp -a
+- ping -R :: ping -R records route and is not a lookup.
+- arp -a :: arp -a lists neighbours, not the route.
 > It prints the route, gateway and source address the kernel would use.
 
 Q: What does source NAT (masquerade) do?
-- Opens inbound ports
+- Opens inbound ports :: Opening inbound ports is a port forwarding rule, not source NAT.
 + Rewrites private source addresses to a public one for outbound traffic
-- Encrypts packets
-- Blocks traffic
+- Encrypts packets :: NAT does not encrypt packets.
+- Blocks traffic :: NAT rewrites addresses and does not block traffic.
 > It lets private hosts share one public address to reach the internet.
 
 Q: Why do overlapping CIDR ranges cause trouble?
 + The router cannot tell which network a destination belongs to when you connect them
-- They use more bandwidth
-- DNS stops working
-- They slow DHCP
+- They use more bandwidth :: Overlap does not use extra bandwidth, it makes routes ambiguous.
+- DNS stops working :: DNS keeps working, only routing breaks.
+- They slow DHCP :: DHCP is not slowed by overlapping ranges.
 > Plan address space so networks can be peered or joined later.
 ```
 

@@ -128,31 +128,31 @@ No. The network covers 192.168.4.128 to 192.168.4.191.
 
 ```quiz
 Q: How many addresses are in a /26 network?
-- 26
-- 32
+- 26 :: 26 is the prefix length, not the address count.
+- 32 :: 32 would be a /27 network.
 + 64
-- 256
+- 256 :: 256 would be a /24 network.
 > The count is 2^(32-26) = 2^6 = 64 addresses.
 
 Q: Which of these addresses is private?
-- 172.32.0.10
+- 172.32.0.10 :: 172.32.0.10 lies outside the private range 172.16.0.0 to 172.31.255.255.
 + 172.20.1.5
-- 11.0.0.5
-- 192.169.1.1
+- 11.0.0.5 :: 11.0.0.5 is a public address.
+- 192.169.1.1 :: 192.169.1.1 is outside 192.168.0.0/16 so it is public.
 > The 172.16.0.0/12 block covers 172.16.0.0 to 172.31.255.255, so 172.20.1.5 is private. 172.32.x.x is public.
 
 Q: A host at 10.20.0.15/24 sends a packet to 10.20.4.9. Where does it go first?
-- Directly to 10.20.4.9
-- To the broadcast address
+- Directly to 10.20.4.9 :: Packets for a different subnet are not sent directly, the host has no direct path.
+- To the broadcast address :: The broadcast address is for the local network and not for one host elsewhere.
 + To its default gateway, because the destination is outside its own subnet
-- To the DNS server
+- To the DNS server :: The DNS server resolves names, it does not forward IP packets.
 > Destinations outside the local subnet are handed to the default gateway.
 
 Q: Why does peering two networks with the same 10.0.0.0/16 range fail?
-- Private ranges cannot be peered
+- Private ranges cannot be peered :: Private ranges can be peered when they do not overlap.
 + The same address could exist on both sides, so routing cannot choose where to send traffic
-- The ranges are too large
-- Peering requires public IP addresses
+- The ranges are too large :: A /16 is not too large to peer.
+- Peering requires public IP addresses :: Peering works over private addresses and does not need public ones.
 > Routing needs each destination address to map to exactly one network, so overlapping ranges are rejected.
 ```
 

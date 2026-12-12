@@ -126,31 +126,31 @@ dig @8.8.8.8 +short api.example.com
 
 ```quiz
 Q: What does the TTL on a DNS record control?
-- How many servers answer the query
+- How many servers answer the query :: TTL is a caching time and does not decide how many servers answer.
 + How long resolvers may cache the answer before asking again
-- How fast the record is created
-- The priority of mail servers
+- How fast the record is created :: It does not control how fast a record is created.
+- The priority of mail servers :: Mail server priority is a separate MX preference value.
 > TTL is the cache lifetime in seconds. It decides how long old answers can persist after a change.
 
 Q: Which command bypasses caches and walks from the root to the authoritative servers?
-- dig +short name
+- dig +short name :: +short only prints brief answers and still uses the resolver cache path.
 + dig +trace name
-- ping name
-- getent hosts name
+- ping name :: ping tests reachability and does not walk the DNS tree.
+- getent hosts name :: getent uses the system resolver, so caches apply.
 > +trace performs the resolution step by step starting at the root, so it shows what authoritative servers currently say.
 
 Q: You are changing a record that has a 24-hour TTL. What should you do days beforehand?
-- Delete the record
+- Delete the record :: Deleting the record causes an outage until a new one propagates.
 + Lower the TTL and wait for the old value to expire
-- Raise the TTL to a week
-- Switch off the old server
+- Raise the TTL to a week :: Raising the TTL makes the change slower to spread.
+- Switch off the old server :: Switching off the old server first causes users to hit a dead address.
 > A short TTL set in advance means caches expire quickly when you make the real change.
 
 Q: Which record type points one name at another name?
-- A
-- MX
+- A :: An A record maps a name to an IPv4 address.
+- MX :: An MX record names a mail server for a domain.
 + CNAME
-- NS
+- NS :: An NS record names a nameserver for a zone.
 > A CNAME makes a name an alias of another name. A maps to an IPv4 address.
 ```
 

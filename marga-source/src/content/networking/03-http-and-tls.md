@@ -113,31 +113,31 @@ Next, find out *why* automatic renewal did not work. Typical causes are a blocke
 
 ```quiz
 Q: A load balancer returns 502 Bad Gateway. What does it indicate?
-- The client sent an invalid request
+- The client sent an invalid request :: An invalid client request would be a 4xx error.
 + The proxy could not get a valid response from the upstream server
-- The page was permanently moved
-- The user is not logged in
+- The page was permanently moved :: A permanent move is a 301 or 308 response.
+- The user is not logged in :: A user who is not logged in would get 401 or 403.
 > 502 and 504 come from a gateway or proxy when the upstream failed or timed out. A 4xx code points at the request itself.
 
 Q: In the curl timing output, time_connect is 0.031 and time_starttransfer is 0.842. What is the most likely bottleneck?
-- DNS lookup
-- The TCP connection
+- DNS lookup :: time_connect is only 31 ms, so DNS and TCP are fast.
+- The TCP connection :: The TCP connection is complete by 0.031 seconds.
 + The server's processing time before it sends the first byte
-- The TLS certificate
+- The TLS certificate :: A TLS handshake would add time before first byte but not 800 ms in this pattern.
 > The long gap between connecting and the first byte is spent in the server, which points at the application.
 
 Q: What does SNI allow?
-- Compressing responses
+- Compressing responses :: SNI is about choosing a certificate, not compressing data.
 + A server hosting many sites to present the certificate for the requested name
-- Faster DNS lookups
-- Skipping certificate checks
+- Faster DNS lookups :: It does not speed up DNS.
+- Skipping certificate checks :: It does not skip certificate checks.
 > The client sends the hostname during the handshake so the server can choose the matching certificate.
 
 Q: A certificate was renewed on disk but clients still see the expired one. What step was probably missed?
-- Restarting the database
+- Restarting the database :: Restarting the database has no effect on the web server's certificate.
 + Reloading the web server so it loads the new certificate
-- Lowering the DNS TTL
-- Changing the HTTP method
+- Lowering the DNS TTL :: A DNS TTL does not hold the certificate.
+- Changing the HTTP method :: The HTTP method does not decide which certificate is loaded.
 > Servers read certificate files when they start or reload. Renewing the file alone does not change what a running process serves.
 ```
 

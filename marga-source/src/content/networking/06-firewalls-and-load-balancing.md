@@ -162,31 +162,31 @@ ingress 22 from 203.0.113.0/24
 
 ```quiz
 Q: Why should the default DROP policy be set last when building iptables rules over SSH?
-- DROP rules are slower if added first
+- DROP rules are slower if added first :: Rule order does not make DROP slower.
 + Setting it first would cut your own session before the allow rules exist
-- iptables requires alphabetical order
-- It makes the rules permanent
+- iptables requires alphabetical order :: iptables does not need alphabetical order.
+- It makes the rules permanent :: Rules are not made permanent by rule order.
 > Rules are processed in order. Allow SSH and established traffic first, then enable the default deny.
 
 Q: What is the main difference between a stateful and a stateless firewall?
-- Stateful firewalls are always faster
+- Stateful firewalls are always faster :: Stateful firewalls add tracking and are not always faster.
 + A stateful firewall tracks connections so replies are allowed automatically, while a stateless one needs rules for both directions
-- Stateless firewalls cannot block anything
-- Stateful firewalls only work with IPv6
+- Stateless firewalls cannot block anything :: Stateless firewalls can block, they just need explicit rules both ways.
+- Stateful firewalls only work with IPv6 :: Stateful firewalls work with IPv4 and IPv6.
 > Connection tracking lets a stateful device allow return traffic for allowed requests.
 
 Q: A health check receives 301 from every backend and marks them unhealthy. What is the best fix?
-- Disable health checks
+- Disable health checks :: Disabling health checks removes failure detection.
 + Point the check at a path that returns 200 without redirecting
-- Increase the timeout to 10 minutes
-- Restart the load balancer
+- Increase the timeout to 10 minutes :: A ten minute timeout does not change a 301 into 200.
+- Restart the load balancer :: Restarting the load balancer does not fix the redirect.
 > Health checks need a direct success response. A redirect is not a 200, so the backend fails the check.
 
 Q: What does X-Forwarded-For carry?
-- The backend's address
+- The backend's address :: The backend address is not what the header carries.
 + The original client's address, preserved by the proxy
-- The TLS certificate
-- The request method
+- The TLS certificate :: A certificate is not carried in this header.
+- The request method :: The request method is a separate part of the request line.
 > Without it, backends only see the proxy's address and cannot identify clients.
 ```
 

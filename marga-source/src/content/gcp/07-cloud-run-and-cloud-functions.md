@@ -1,5 +1,5 @@
 ---
-title: Cloud Run and Cloud Functions
+title: Cloud Run and Cloud Run functions
 minutes: 12
 summary: Deploy containers to Cloud Run and event code to Cloud Run functions, with scaling to zero, revisions, traffic splitting, concurrency and secrets.
 ---
