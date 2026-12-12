@@ -27,7 +27,7 @@ Every package in an image is something to patch and something an attacker can us
 A Dockerfile reviewed in a task might use `latest`, run as root and install extra tools. Fix those lines.
 
 ```dockerfile
-FROM golang:1.23 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -o /app ./cmd/app

@@ -40,7 +40,9 @@ The curriculum is published by the CNCF and weights change from time to time. Us
 | Supply chain security | 20 percent |
 | Monitoring, logging and runtime security | 20 percent |
 
-The CKS weights above are those of the curriculum updated in October 2024. For the CKA, the Linux Foundation kept the five domains and changed the competencies in February 2025, adding Helm, Kustomize, custom resources and operators, extension interfaces such as CNI, CSI and CRI, and the Gateway API. The exam environment follows a recent Kubernetes minor version, usually four to eight weeks after its release, and the CKA page names v1.35 at the time of writing. Candidate documents for the CKS have shown both v1.34 and v1.35, so read the handbook before you book.
+The CKS weights above are those of the curriculum updated in October 2024. For the CKA, the Linux Foundation kept the five domains and changed the competencies in February 2025, adding Helm, Kustomize, custom resources and operators, extension interfaces such as CNI, CSI and CRI, and the Gateway API. The exam environment follows a recent Kubernetes minor version, usually four to eight weeks after its release, and the CKA page names v1.35 at the time of writing. Candidate documents for the CKS have named more than one version, so read the handbook before you book.
+
+Renewal rules also changed. Since 18 June 2026, passing or renewing the CKS extends or reinstates the CKA, and a new CKA or CKAD also renews the KCNA. Check the Linux Foundation CARE page for the current rules before you plan a renewal.
 
 The practical lesson of the weights: troubleshooting alone is nearly a third of the CKA, so spend a corresponding share of your practice time on it.
 
