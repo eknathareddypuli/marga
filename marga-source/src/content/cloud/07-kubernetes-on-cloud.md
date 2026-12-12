@@ -142,31 +142,31 @@ No web identity variables means the Pod falls back to the node's role. Fix it by
 
 ```quiz
 Q: What does a managed Kubernetes service run for you?
-- Your application pods
+- Your application pods :: Pods are yours to run.
 + The control plane, including the API server and etcd
-- Your CI pipeline
-- Your RBAC rules
+- Your CI pipeline :: The CI pipeline is separate.
+- Your RBAC rules :: RBAC rules are yours.
 > You remain responsible for workloads, identity and node configuration.
 
 Q: What is the purpose of IRSA or Workload Identity?
-- Faster image pulls
+- Faster image pulls :: Pull speed is a different matter.
 + Give Pods their own short-lived cloud credentials mapped to a service account
-- Encrypt etcd
-- Create nodes
+- Encrypt etcd :: etcd encryption is separate.
+- Create nodes :: Nodes are created by node groups.
 > No access keys are stored, and permissions are scoped per workload.
 
 Q: Why plan subnet sizes for VPC-native CNIs?
-- Subnets cannot be changed
+- Subnets cannot be changed :: Subnets can be added though it is harder.
 + Each Pod consumes a real address, so a small subnet limits cluster size
-- DNS requires it
-- Load balancers need it
+- DNS requires it :: DNS does not need it.
+- Load balancers need it :: Load balancers do not set the rule.
 > Address exhaustion prevents new Pods from starting.
 
 Q: How should you upgrade a managed cluster?
-- Skip versions to save time
+- Skip versions to save time :: Skipping versions is not supported.
 + One minor version at a time, testing in staging first
-- Only upgrade nodes
-- Never upgrade
+- Only upgrade nodes :: Control plane and nodes both need upgrades.
+- Never upgrade :: Never upgrading leaves unsupported versions.
 > Control plane first, then node groups, with deprecation checks.
 ```
 

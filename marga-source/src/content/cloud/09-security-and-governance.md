@@ -143,31 +143,31 @@ Block access, preserve logs, determine what was downloaded and by whom, and foll
 
 ```quiz
 Q: What does a service control policy do?
-- Grants permissions to users
+- Grants permissions to users :: SCPs do not grant permissions.
 + Sets the maximum permissions available in an account, regardless of IAM policies
-- Creates accounts
-- Encrypts storage
+- Creates accounts :: Account creation is another service.
+- Encrypts storage :: Encryption is separate.
 > SCPs are guardrails that even account administrators cannot override.
 
 Q: Why use separate accounts or subscriptions?
-- To increase the bill
+- To increase the bill :: Raising the bill is not a goal.
 + To limit the blast radius and separate access, billing and audit data
-- Because clouds require it
-- To improve network speed
+- Because clouds require it :: Clouds do not require it.
+- To improve network speed :: Network speed is not changed.
 > A compromise in one account cannot automatically spread to another.
 
 Q: What is a safe way to introduce a new guardrail?
-- Enforce it immediately everywhere
+- Enforce it immediately everywhere :: Immediate enforcement can break workloads.
 + Run it in audit mode first, review the impact, then enforce
-- Announce it by email only
-- Apply it only in production
+- Announce it by email only :: Email does not enforce anything.
+- Apply it only in production :: Only production would leave other environments open.
 > Audit mode shows what would break before it actually breaks.
 
 Q: What is the first priority when a data exposure is found?
 + Block the public access and preserve evidence
-- Write the report
-- Delete all logs
-- Rename the bucket
+- Write the report :: A report is needed later, not first.
+- Delete all logs :: Deleting logs destroys evidence.
+- Rename the bucket :: Renaming does not block access.
 > Contain first, then investigate and notify as required.
 ```
 

@@ -104,31 +104,31 @@ The output shows a large increase in data transfer and compute in an unfamiliar 
 
 ```quiz
 Q: What is an availability zone?
-- A country
+- A country :: A country is far larger than a zone.
 + One or more separate data centers within a region with independent power and networking
-- A billing plan
-- A type of virtual machine
+- A billing plan :: A billing plan is not a location.
+- A type of virtual machine :: A VM type is a size, not a place.
 > Spreading across zones protects against a single data center failure.
 
 Q: Under the shared responsibility model, who secures the data and permissions you configure?
-- The provider
+- The provider :: The provider secures the platform, not the settings you choose.
 + You
-- The internet service provider
-- Nobody
+- The internet service provider :: Internet providers do not manage your cloud permissions.
+- Nobody :: Someone is always responsible, here it is you.
 > The provider secures the underlying cloud; customers secure what they run and configure.
 
 Q: Which Azure object is the main billing and isolation boundary, similar to an AWS account?
-- Resource group
+- Resource group :: A resource group is a container inside a subscription.
 + Subscription
-- Region
-- Tag
+- Region :: A region is a location, not a boundary.
+- Tag :: Tags are labels only.
 > Subscriptions group billing and access, and resource groups sit inside them.
 
 Q: Large unexpected compute charges appear in a region you never use. What is the most likely cause?
-- A price change
+- A price change :: Price changes do not create resources in a region you never use.
 + Leaked credentials being used to create resources
-- A normal backup
-- An availability zone outage
+- A normal backup :: Backups are expected and are in your regions.
+- An availability zone outage :: An outage would reduce use, not raise it.
 > Disable the credentials first, then investigate activity logs.
 ```
 

@@ -116,31 +116,31 @@ The application connected using the database's **IP address**, which it cached. 
 
 ```quiz
 Q: What does RPO describe?
-- How long recovery may take
+- How long recovery may take :: Recovery time is RTO.
 + How much recent data loss is acceptable
-- How many zones are used
-- The size of a backup
+- How many zones are used :: Zones are architecture.
+- The size of a backup :: Size is not RPO.
 > Recovery point objective is measured as time of data lost.
 
 Q: Which feature protects against a single availability zone failing?
-- Daily snapshots only
+- Daily snapshots only :: Snapshots do not give failover.
 + Multi-AZ or zone-redundant deployment with automatic failover
-- A bigger instance
-- Versioning
+- A bigger instance :: A bigger instance does not survive a zone loss.
+- Versioning :: Versioning protects objects, not zones.
 > HA across zones keeps the service running through a zone failure.
 
 Q: Why should applications connect to a database through its DNS name?
-- It is encrypted
+- It is encrypted :: DNS is not encryption.
 + After failover the name points to the new primary, while an IP address does not
-- DNS is faster
-- IP addresses are not allowed
+- DNS is faster :: Speed is not the point.
+- IP addresses are not allowed :: IP addresses are allowed but can change.
 > Managed failover updates the endpoint's DNS record.
 
 Q: Which action usually removes cost without any user impact?
-- Deleting production databases
+- Deleting production databases :: Deleting production databases causes loss.
 + Removing unattached disks and old snapshots
-- Disabling monitoring
-- Removing tags
+- Disabling monitoring :: Disabling monitoring removes visibility.
+- Removing tags :: Tags help cost tracking.
 > Orphaned resources provide no value but continue to be billed.
 ```
 

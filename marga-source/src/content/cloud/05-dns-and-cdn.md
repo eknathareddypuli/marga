@@ -137,31 +137,31 @@ The authoritative server already returns the new address, while resolvers hold t
 
 ```quiz
 Q: Why can't you use a CNAME at the zone apex?
-- Cloud DNS forbids it
+- Cloud DNS forbids it :: Cloud DNS can support alias records, which is the usual workaround.
 + The DNS standard requires other records (SOA, NS) at the apex, so use an alias record
-- It is too slow
-- It only works for IPv6
+- It is too slow :: Speed is not the reason.
+- It only works for IPv6 :: It is not limited to IPv6.
 > Alias records provide CNAME-like behaviour at the apex.
 
 Q: What should you do with the TTL before a planned DNS migration?
-- Raise it to one week
+- Raise it to one week :: A long TTL delays the change.
 + Lower it in advance so the change propagates quickly
-- Delete it
-- Leave it unchanged
+- Delete it :: A TTL cannot be deleted, there is always one.
+- Leave it unchanged :: Leaving it makes the change slow to spread.
 > The old TTL still applies to cached answers, so lower it a full TTL early.
 
 Q: Which technique avoids needing cache invalidation?
-- Short cache times only
+- Short cache times only :: Short cache times still need invalidation sometimes.
 + Versioned asset file names, so each release uses a new URL
-- Disabling the CDN
-- Using HTTP
+- Disabling the CDN :: Disabling the CDN loses performance.
+- Using HTTP :: The protocol does not affect invalidation.
 > New URLs bypass old cached copies automatically.
 
 Q: What does a failover routing policy need to work well?
 + A health check that truly reflects whether the application is healthy
-- A long TTL
-- A CNAME
-- Multiple registrars
+- A long TTL :: A long TTL delays failover.
+- A CNAME :: A CNAME is not required for it.
+- Multiple registrars :: Registrars are not involved.
 > Shallow checks keep sending users to broken endpoints.
 ```
 

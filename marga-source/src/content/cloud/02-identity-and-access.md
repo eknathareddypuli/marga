@@ -147,31 +147,31 @@ The role attached to the instance.
 
 ```quiz
 Q: In AWS policy evaluation, what takes precedence?
-- An explicit Allow
+- An explicit Allow :: An Allow does not override an explicit Deny.
 + An explicit Deny
-- The most recently created policy
-- The shortest policy
+- The most recently created policy :: Creation date does not set precedence.
+- The shortest policy :: Policy length has no effect.
 > Everything is denied by default, and an explicit Deny overrides any Allow.
 
 Q: Why use a role for an application instead of an access key?
-- Roles are cheaper
+- Roles are cheaper :: Roles are not chosen for price, they avoid a stored secret.
 + Role credentials are temporary and rotate automatically, so there is no long-lived secret to leak
-- Access keys are no longer supported
-- Roles skip logging
+- Access keys are no longer supported :: Keys are still supported but risky.
+- Roles skip logging :: Logging is not skipped for roles.
 > Temporary credentials limit the damage from exposure.
 
 Q: What three parts make up an Azure role assignment?
 + Principal, role and scope
-- User, password and group
-- Tenant, region and tag
-- Subscription, policy and budget
+- User, password and group :: A user and password is not how Azure assigns roles.
+- Tenant, region and tag :: Tenant and region do not define access.
+- Subscription, policy and budget :: Policy and budget are other concepts.
 > Who gets which role, and where it applies.
 
 Q: First step when debugging AccessDenied?
-- Add AdministratorAccess to the role
+- Add AdministratorAccess to the role :: Granting admin hides the problem and breaks least privilege.
 + Confirm which identity is making the call and read the denied action and resource
-- Delete the bucket
-- Restart the server
+- Delete the bucket :: Deleting data does not solve access.
+- Restart the server :: Restarting does not change permissions.
 > The error names the identity, action and resource; start there and avoid broad grants.
 ```
 

@@ -116,31 +116,31 @@ edge: app | nat
 
 ```quiz
 Q: What makes a subnet public in AWS?
-- Its name
+- Its name :: A name does not make a subnet public.
 + A route to an internet gateway and public addresses on its resources
-- A large CIDR range
-- A NAT gateway inside it
+- A large CIDR range :: CIDR size is unrelated to public access.
+- A NAT gateway inside it :: A NAT gateway serves outbound traffic from private subnets.
 > Public means directly routable to and from the internet.
 
 Q: A connection attempt times out. What does that usually indicate?
-- The service is listening but rejecting
+- The service is listening but rejecting :: A listener that rejects would answer quickly with a refusal, not time out.
 + Packets are dropped by a route or firewall before reaching a listener
-- The password is wrong
-- DNS failed
+- The password is wrong :: A wrong password gives an authentication error, not a timeout.
+- DNS failed :: A DNS failure gives a name error, not a timeout.
 > A refusal is an active reply from the host; a timeout means silence.
 
 Q: How do private subnet instances reach the internet for updates without being reachable from it?
-- A public IP
+- A public IP :: A public IP would make the instance reachable from the internet.
 + A NAT gateway in a public subnet
-- A bigger security group
-- VPC peering
+- A bigger security group :: A bigger security group does not give an outbound path.
+- VPC peering :: Peering connects networks, it does not give internet access.
 > NAT allows outbound connections only.
 
 Q: What is the best way to allow the app tier to reach the database?
-- Open the database to 0.0.0.0/0
+- Open the database to 0.0.0.0/0 :: Opening to 0.0.0.0/0 exposes the database to the whole internet.
 + Allow the database's port from the application's security group
-- Put both in one subnet
-- Disable the firewall
+- Put both in one subnet :: Putting both in one subnet does not manage access.
+- Disable the firewall :: Disabling the firewall removes protection.
 > Group references remain correct as instances change.
 ```
 

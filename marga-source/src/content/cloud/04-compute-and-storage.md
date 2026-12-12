@@ -121,31 +121,31 @@ Blocking public access takes effect immediately and does not delete data. Then f
 
 ```quiz
 Q: Which storage type is best for storing backups and static files accessed over HTTPS?
-- Block storage
-- File storage
+- Block storage :: Block storage attaches to one machine and is not for web served files.
+- File storage :: File storage is for shared file systems.
 + Object storage
-- Instance memory
+- Instance memory :: Instance memory is lost when the instance stops.
 > Object storage is durable, cheap and designed for large numbers of files.
 
 Q: Why is replication not a backup?
-- It is slower
+- It is slower :: Replication is not always slower, and speed is not the point.
 + It copies deletions and corruption to the replicas as well
-- It is always encrypted
-- It costs more
+- It is always encrypted :: Encryption is unrelated to whether it is a backup.
+- It costs more :: Cost does not decide whether it is a backup.
 > A backup holds point-in-time copies you can restore from.
 
 Q: What does a lifecycle rule do?
-- Starts instances
+- Starts instances :: Starting instances is a scheduling task.
 + Moves or deletes objects automatically based on age
-- Encrypts the bucket
-- Blocks public access
+- Encrypts the bucket :: Encryption is configured separately.
+- Blocks public access :: Public access is a separate setting.
 > Lifecycle rules control cost by transitioning old data to cheaper tiers or expiring it.
 
 Q: Which is usually the most managed compute option for short, event-driven work?
-- Virtual machines
-- Dedicated hosts
+- Virtual machines :: Virtual machines need managing, so they are not the most managed.
+- Dedicated hosts :: Dedicated hosts are for compliance and licensing.
 + Functions
-- Bare metal
+- Bare metal :: Bare metal is the least managed.
 > Functions (Lambda, Azure Functions) have the least infrastructure to manage.
 ```
 

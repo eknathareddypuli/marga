@@ -127,31 +127,31 @@ Setting reserved concurrency to zero stops execution immediately. Then write out
 
 ```quiz
 Q: What is a cold start?
-- A function failing
+- A function failing :: A failing function is an error, not a cold start.
 + Extra latency while the platform creates a new execution environment
-- A storage error
-- A billing cycle
+- A storage error :: Storage errors are a different issue.
+- A billing cycle :: Billing is not related to latency.
 > Initialisation work happens before the first request is served.
 
 Q: Why must serverless handlers be idempotent?
-- Functions run only once
+- Functions run only once :: Functions can run more than once.
 + Queue and event triggers deliver at least once, so retries and duplicates occur
-- The platform deletes data
-- It reduces memory use
+- The platform deletes data :: Data is not deleted by the platform.
+- It reduces memory use :: Memory use is unrelated.
 > Handle the same event twice without harmful side effects.
 
 Q: What does a dead-letter queue hold?
 + Messages that repeatedly failed processing, kept for inspection
-- Successful messages
-- Function logs
-- Code packages
+- Successful messages :: Successful messages are removed after processing.
+- Function logs :: Logs go to a log service.
+- Code packages :: Code lives in packages.
 > It prevents endless retries and loss of failed messages.
 
 Q: How can one runaway function affect others?
-- It cannot
+- It cannot :: It can, which is why isolation matters.
 + It can exhaust the account's shared concurrency limit
-- It deletes their code
-- It changes their permissions
+- It deletes their code :: A function cannot delete another's code.
+- It changes their permissions :: Permissions are not changed by load.
 > Use reserved concurrency to protect critical functions.
 ```
 

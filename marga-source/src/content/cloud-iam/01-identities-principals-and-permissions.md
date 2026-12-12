@@ -62,7 +62,7 @@ AccessKeyId: AKIA...EXAMPLE  Status: Active  CreateDate: 2024-03-02
 
 The key belonged to a user with broad permissions and no expiry. The team deactivated it, reviewed the audit log for use from unknown addresses, replaced it with a role that the pipeline assumes for short sessions, and added secret scanning before every commit lands.
 
-## Common mistakes
+## The short list of mistakes
 
 - Using the root account for daily work
 - Sharing one login between people

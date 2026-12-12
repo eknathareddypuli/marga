@@ -142,31 +142,31 @@ The data shows hundreds of 5xx responses per minute starting at 10:12. Infrastru
 
 ```quiz
 Q: Which service records who made API calls in an AWS account?
-- CloudWatch Metrics
+- CloudWatch Metrics :: Metrics are numbers and do not log API callers.
 + CloudTrail
-- X-Ray
-- Route 53
+- X-Ray :: X-Ray traces requests.
+- Route 53 :: Route 53 is DNS.
 > CloudTrail is the audit trail of management actions.
 
 Q: What is KQL?
-- A kind of database
+- A kind of database :: KQL is a query language, not a database.
 + The query language used in Azure Monitor Log Analytics
-- A Kubernetes tool
-- A billing report
+- A Kubernetes tool :: It is not a Kubernetes tool.
+- A billing report :: It is not billing.
 > It lets you filter, summarise and chart log data.
 
 Q: Why set retention on every log group?
-- Required by AWS
+- Required by AWS :: Retention is not required, it is a good habit.
 + Defaults may keep logs forever, which grows cost without value
-- It speeds up queries
-- It encrypts logs
+- It speeds up queries :: Retention does not make queries faster.
+- It encrypts logs :: Encryption is separate.
 > Choose retention to match need and compliance, then archive or delete.
 
 Q: What should a good alarm be based on?
 + User-visible symptoms such as error rate and latency, as well as imminent resource failure
-- Only CPU usage
-- Only disk space
-- Random sampling
+- Only CPU usage :: CPU alone misses user pain.
+- Only disk space :: Disk alone misses user pain.
+- Random sampling :: Random sampling is not an alarm basis.
 > Resource-only alarms miss failures that users actually feel.
 ```
 
