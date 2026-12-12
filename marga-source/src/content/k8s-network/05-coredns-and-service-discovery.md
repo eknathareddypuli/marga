@@ -24,7 +24,7 @@ The kubelet writes each pod resolv.conf with the cluster DNS Service IP as names
 
 ## The Corefile
 
-CoreDNS runs as a Deployment in kube-system, behind the kube-dns Service. Its configuration is the Corefile in a ConfigMap, built from plugins. The kubernetes plugin answers cluster names from the API. The forward plugin sends other names to upstream resolvers. The cache plugin caches answers, and loop detects forwarding loops. You can add stub domains and custom zones.
+CoreDNS runs as a Deployment in kube-system, behind the kube-dns Service. The Service keeps that name for compatibility. The old kube-dns server program is deprecated, and clusters that still run it should move to CoreDNS before Kubernetes 1.40. Its configuration is the Corefile in a ConfigMap, built from plugins. The kubernetes plugin answers cluster names from the API. The forward plugin sends other names to upstream resolvers. The cache plugin caches answers, and loop detects forwarding loops. You can add stub domains and custom zones.
 
 ```bash
 kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}'

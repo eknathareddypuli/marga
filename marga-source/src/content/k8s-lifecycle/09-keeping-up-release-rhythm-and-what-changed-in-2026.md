@@ -26,7 +26,20 @@ These are changes that make older tutorials misleading. Verify each one on the p
 - **Helm 4 shipped in November 2025.** It applies new releases with server side apply and has a new plugin system. Helm 3 moves to security fixes only, so plan the move.
 - **Dynamic Resource Allocation went GA in Kubernetes 1.34.** GPUs and other devices can be requested by properties through resource claims.
 - **Free Bitnami charts and images stopped being published in 2025.** Tutorials that install Bitnami charts need a different source.
-- **The CKA and CKS exams changed their competencies.** The CKA added Helm, Kustomize, custom resources and the Gateway API. Check the handbook for the exam version before you book.
+- **The CKA and CKS exams changed their competencies.** The CKA added Helm, Kustomize, custom resources and the Gateway API. Check the handbook for the exam version before you book. Since June 2026 the CARE renewal rules also let a CKS pass extend or reinstate the CKA.
+- **Kubernetes 1.37 (August 2026) deprecated more networking and node pieces.** The kube-dns server program is deprecated, so move to CoreDNS before 1.40. kube-proxy IPVS mode is deprecated in favour of nftables, and cgroup v1 support is deprecated. Check each against your clusters before the upgrade.
+- **Promtail reached end of life in March 2026.** Grafana Alloy replaces it and the old Grafana Agent, so tutorials that install Promtail need a different collector.
+- **Docker Engine 29 stores images in the containerd image store on new installs.** Disk paths and some tooling differ from older tutorials.
+- **MCP revision 2026-07-28 removed the initialize handshake and protocol sessions.** HTTP plus SSE, roots, sampling and logging are deprecated. Older MCP tutorials describe the stateful design.
+- **The Trivy scanner and its GitHub Action were compromised in March 2026.** Moved version tags ran attacker code, so pin third-party actions to a full commit SHA.
+- **GitHub Actions dropped Node 20 and moved `ubuntu-latest` to Ubuntu 26.04.** Use current action versions such as `actions/checkout@v6` and pin the runner image for anything important.
+- **Go 1.27 shipped on 19 August 2026.** It adds generic methods and a new JSON v2 implementation. Go supports only the two newest releases, so Go 1.25 reached end of life the same day. Examples here use `golang:1.27`.
+- **PostgreSQL 19 was released on 19 November 2026.** It adds `REPACK (CONCURRENTLY)` so a table can be rewritten while it is in use. PostgreSQL 17 is still supported, so many examples keep it. Check the support table before you pick a major version for something new.
+- **Python 3.15 was released on 9 October 2026, and Python 3.10 reached end of life.** Python 3.12 and later are still supported. Pick a version from the supported list, not from an old tutorial.
+- **Kubernetes 1.38 is scheduled for 16 December 2026.** The release notes list removed kubectl settings and removed feature gates, so grep your scripts and kuberc files before you upgrade. Kubernetes 1.35 enters maintenance mode at the end of December 2026, so plan the next upgrade now. Confirm the dates on the release page.
+- **Cilium 1.20 arrived in September 2026.** It adds datapath plugins in beta and moves to a newer Gateway API. Read the upgrade guide before you move from 1.19.
+- **Certificates from a compromised issuer were distrusted in 2026.** Some vendors, GitLab among them, rebuilt their images on Go 1.26.10 or 1.27.3 and removed the affected eMudhra roots from the trust store. The lesson for you: know which base image and Go version each service ships, so an urgent rebuild is a one day job and not a one week search.
+- **Node.js changed its release schedule.** Check the release page for which lines are in long-term support before you choose a base image.
 
 ## A fifteen minute monthly routine
 

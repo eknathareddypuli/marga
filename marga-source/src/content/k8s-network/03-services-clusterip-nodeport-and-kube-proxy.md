@@ -20,7 +20,7 @@ A ClusterIP Service is reachable only inside the cluster through a virtual IP. A
 
 ## kube-proxy
 
-kube-proxy runs on every node, watches Services and EndpointSlices through the API server, and programs the node so that traffic to a ClusterIP and port is rewritten to a pod IP. It does not carry traffic itself in the common modes. In iptables mode it writes rules that select an endpoint at random, so large Services produce long rule lists. In IPVS mode it uses the kernel load balancer with hash tables, which scales better and offers more algorithms. Newer clusters can also use nftables mode.
+kube-proxy runs on every node, watches Services and EndpointSlices through the API server, and programs the node so that traffic to a ClusterIP and port is rewritten to a pod IP. It does not carry traffic itself in the common modes. In iptables mode it writes rules that select an endpoint at random, so large Services produce long rule lists. In IPVS mode it uses the kernel load balancer with hash tables, which scales better and offers more algorithms. Newer clusters can also use nftables mode. IPVS mode is deprecated, and kube-proxy is expected to stop supporting it in a later release, with nftables as the replacement, so prefer iptables or nftables for new clusters and check the release notes before you upgrade an IPVS cluster.
 
 ## Look at the rules
 

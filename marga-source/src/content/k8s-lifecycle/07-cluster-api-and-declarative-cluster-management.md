@@ -33,7 +33,7 @@ spec:
   template:
     spec:
       clusterName: prod
-      version: v1.35.2
+      version: v1.36.7
 ```
 
 ## Upgrades as edits
@@ -68,9 +68,9 @@ edge: md | infra
 ```console
 $ kubectl get machines -n prod
 NAME            PHASE          VERSION
-pool-a-abc12    Provisioning   v1.35.2
-pool-a-def34    Provisioning   v1.35.2
-pool-a-ghi56    Deleting       v1.34.5
+pool-a-abc12    Provisioning   v1.36.7
+pool-a-def34    Provisioning   v1.36.7
+pool-a-ghi56    Deleting       v1.35.11
 (this is a simulated illustration, not a real incident)
 ```
 
