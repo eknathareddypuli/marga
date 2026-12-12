@@ -103,31 +103,31 @@ The API checks that the caller is logged in, but not that the invoice belongs to
 
 ```quiz
 Q: What is the best defence against SQL injection?
-- Hiding the database name
+- Hiding the database name :: Hiding the database name does not stop injected SQL.
 + Parameterised queries, where values are sent separately from the SQL text
-- A longer password
-- Removing semicolons from input only
+- A longer password :: A longer password is unrelated to injection.
+- Removing semicolons from input only :: Stripping semicolons alone is easy to bypass.
 > Parameterisation keeps data from being interpreted as code. Filtering characters is fragile.
 
 Q: What is broken access control?
-- The login page is slow
+- The login page is slow :: Slow pages are a performance issue.
 + The server fails to check that the user may access the specific data or action requested
-- A certificate has expired
-- A password is too short
+- A certificate has expired :: An expired certificate is an availability issue.
+- A password is too short :: A short password is an authentication weakness, not an authorization check failure.
 > Changing an identifier and seeing another user's data is the classic example.
 
 Q: Why is server-side request forgery dangerous in the cloud?
-- It makes pages load slowly
+- It makes pages load slowly :: SSRF is about reaching internal services, not about page speed.
 + The attacker can make the server call internal addresses, such as the metadata service, and steal credentials
-- It deletes logs
-- It disables TLS
+- It deletes logs :: It does not delete logs.
+- It disables TLS :: It does not disable TLS.
 > The server can reach places the attacker cannot. Allow lists and a hardened metadata service reduce the risk.
 
 Q: Which cookie attribute helps stop JavaScript from reading a session cookie?
-- Secure
-- SameSite
+- Secure :: Secure only sends the cookie over HTTPS.
+- SameSite :: SameSite limits cross site sending.
 + HttpOnly
-- Path
+- Path :: Path limits which URLs receive the cookie.
 > HttpOnly hides the cookie from scripts, which limits the damage of cross-site scripting.
 ```
 

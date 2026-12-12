@@ -121,31 +121,31 @@ A scheduled check like this one, run against every public hostname, gives early 
 
 ```quiz
 Q: What does blameless mean in a postmortem?
-- Nobody is accountable
+- Nobody is accountable :: Blameless does not mean nobody is accountable.
 + The focus is on how systems and processes allowed the failure, not on punishing individuals
-- Mistakes are ignored
-- Only managers speak
+- Mistakes are ignored :: Mistakes are examined, not ignored.
+- Only managers speak :: Everyone involved should be able to speak.
 > Accountability is expressed through owned action items, not blame.
 
 Q: Which action item is best?
-- Be more careful
+- Be more careful :: Be more careful is not measurable.
 + Add an alert for pool saturation above 80%, owner Dana, due in two weeks
-- Improve things
-- Review monitoring someday
+- Improve things :: Improve things is not specific.
+- Review monitoring someday :: Review monitoring someday has no owner or date.
 > Good actions are specific, owned and dated.
 
 Q: Which of these is toil?
-- Designing a new service
+- Designing a new service :: Designing a new service is engineering work.
 + Manually restarting a stuck job every week
-- Writing a design doc
-- Learning a new tool
+- Writing a design doc :: Writing a design doc is engineering work.
+- Learning a new tool :: Learning a tool adds lasting value.
 > Toil is repetitive, manual, automatable operational work that grows with the service.
 
 Q: Why is it a problem to stop at one root cause?
-- It saves time
+- It saves time :: Saving time does not justify missing causes.
 + Incidents usually have several contributing factors, and fixing only one leaves gaps
-- Postmortems must be short
-- Causes do not matter
+- Postmortems must be short :: Short postmortems are fine if complete.
+- Causes do not matter :: Causes matter because they guide prevention.
 > Complex failures involve a chain of conditions, each a chance to improve.
 ```
 

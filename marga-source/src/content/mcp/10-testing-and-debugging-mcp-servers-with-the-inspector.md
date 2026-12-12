@@ -37,7 +37,7 @@ def test_bad_service_is_actionable():
     assert "Did you mean" in str(e.value)
 ```
 
-Test the tool functions as ordinary code. Then add an integration test that starts the server over stdio and performs an initialize and a tool call, to catch protocol mistakes.
+Test the tool functions as ordinary code. Then add an integration test that starts the server over stdio and performs a connection start (an initialize in older revisions) and a tool call, to catch protocol mistakes. Run it against each protocol revision your server claims to support.
 
 ## Stdio rules
 

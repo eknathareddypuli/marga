@@ -147,31 +147,31 @@ Immediate mitigation: cap the Deployment's maximum replicas, shed load with a qu
 
 ```quiz
 Q: Why plan for peak instead of average load?
-- Peaks are easier to measure
+- Peaks are easier to measure :: Peaks are not easier to measure.
 + Failures happen when demand is highest
-- Averages are illegal
-- It lowers cost
+- Averages are illegal :: Averages are not illegal.
+- It lowers cost :: Planning for peak raises cost.
 > Capacity must handle the busiest period within the SLO.
 
 Q: What does a soak test reveal?
-- Maximum throughput
+- Maximum throughput :: Maximum throughput is a stress test result.
 + Problems that appear over time, such as memory leaks
-- Network latency
-- Code style issues
+- Network latency :: Latency is checked by other tests.
+- Code style issues :: Style issues are found by linters.
 > Running at steady load for hours exposes slow resource leaks.
 
 Q: What is N+1 redundancy?
 + Enough capacity to keep serving after losing one unit
-- One extra feature
-- A backup of the code
-- Doubling all capacity
+- One extra feature :: N+1 is about capacity, not features.
+- A backup of the code :: It is not a code backup.
+- Doubling all capacity :: Doubling all capacity is 2N.
 > Capacity for the load plus one spare unit.
 
 Q: Why can autoscaling the web tier cause an outage?
-- Autoscaling is unreliable
+- Autoscaling is unreliable :: Autoscaling is not inherently unreliable.
 + It can overload a shared dependency, such as a database, that does not scale with it
-- It removes health checks
-- It needs more IAM
+- It removes health checks :: It does not remove health checks.
+- It needs more IAM :: It does not need more IAM.
 > Test the whole path and cap scaling by the weakest dependency.
 ```
 

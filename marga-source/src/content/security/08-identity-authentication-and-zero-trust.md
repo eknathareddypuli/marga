@@ -113,31 +113,31 @@ Disable it, check the logs for recent use, find what depended on it, and replace
 
 ```quiz
 Q: What is the difference between OAuth 2.0 and OIDC?
-- They are the same protocol
+- They are the same protocol :: OAuth and OIDC are not the same, OIDC adds an identity layer.
 + OAuth handles delegated authorization, and OIDC adds authentication so an app knows who the user is
-- OIDC replaces TLS
-- OAuth is only for passwords
+- OIDC replaces TLS :: OIDC does not replace TLS, it relies on it.
+- OAuth is only for passwords :: OAuth is not only for passwords, it delegates access with tokens.
 > OIDC is a thin identity layer built on OAuth. It adds an ID token that describes the user.
 
 Q: Why are hardware keys and passkeys resistant to phishing?
-- They are longer than passwords
+- They are longer than passwords :: Key length is not what stops phishing.
 + They are bound to the real site address, so a look-alike site cannot use them
-- They never expire
-- They need no device
+- They never expire :: Expiry is not what makes them phishing resistant.
+- They need no device :: They do need a device, such as a key or phone.
 > The key signs a challenge that includes the site identity. A fake domain gets nothing usable.
 
 Q: What does mutual TLS add compared with normal TLS?
-- Faster connections
+- Faster connections :: mTLS does not make connections faster, it adds a client certificate check.
 + The server also verifies the client certificate, so services know who is calling
-- No certificates are needed
-- It removes encryption
+- No certificates are needed :: Certificates are required on both sides.
+- It removes encryption :: It does not remove encryption, it adds client authentication.
 > Both sides authenticate. This gives strong identity between services.
 
 Q: What is the core idea of zero trust?
-- Trust every request from the internal network
+- Trust every request from the internal network :: Trusting everything inside the network is the model zero trust replaces.
 + Verify every request using identity and context, and do not trust a request just because of where it comes from
-- Block all users
-- Use one shared password
+- Block all users :: Blocking all users defeats the purpose.
+- Use one shared password :: One shared password is the opposite of verifying identity.
 > Location is no longer proof of trust. Identity, device state and policy decide on each request.
 ```
 

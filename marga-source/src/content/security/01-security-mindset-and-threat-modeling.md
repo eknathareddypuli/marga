@@ -89,31 +89,31 @@ The fix is a database role limited to the reports it needs, with its password de
 
 ```quiz
 Q: What does "shift left" mean?
-- Moving security staff to a different building
+- Moving security staff to a different building :: It is not about offices.
 + Running security checks earlier in the lifecycle, such as in the editor, pull request and build
-- Removing security reviews completely
-- Doing all testing only in production
+- Removing security reviews completely :: Removing reviews is the opposite.
+- Doing all testing only in production :: Only testing in production is the opposite.
 > Earlier checks are cheaper to fix. They still need monitoring on the right, because some problems only show up in production.
 
 Q: Which STRIDE category describes someone pretending to be another user?
 + Spoofing
-- Tampering
-- Repudiation
-- Denial of service
+- Tampering :: Tampering is changing data.
+- Repudiation :: Repudiation is denying an action.
+- Denial of service :: Denial of service is about availability.
 > Spoofing is about identity. Strong authentication and mutual TLS are typical controls.
 
 Q: Under the shared responsibility model, who is normally responsible for the contents of a container image you deploy?
-- The cloud provider
-- The registry operator
+- The cloud provider :: The provider secures the platform, not your image.
+- The registry operator :: The registry only stores it.
 + You, the customer
-- The kernel maintainers
+- The kernel maintainers :: Kernel maintainers do not manage your image.
 > The provider secures the platform. You own what you put on it, including the image packages and the workload settings.
 
 Q: What is the best description of least privilege?
-- Everyone gets read access to everything
+- Everyone gets read access to everything :: Read access to everything is the opposite.
 + Each identity gets only the permissions it needs, for only as long as it needs them
-- Only administrators can deploy
-- Passwords are rotated every day
+- Only administrators can deploy :: Only administrators deploying is a separate control.
+- Passwords are rotated every day :: Daily rotation is separate.
 > Least privilege limits what an attacker can do with any single stolen identity.
 ```
 

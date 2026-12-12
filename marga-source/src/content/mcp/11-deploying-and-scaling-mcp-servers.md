@@ -42,7 +42,7 @@ readinessProbe:
   httpGet: {path: /healthz, port: 8080}
 ```
 
-Add rate limits per client and per tool, timeouts on every external call, and request size limits. Keep session state in a shared store so any replica can answer.
+Add rate limits per client and per tool, timeouts on every external call, and request size limits. Keep any state in a shared store so any replica can answer. The 2026-07-28 revision of the protocol removes protocol-level sessions, so a request can land on any replica behind a plain load balancer; older revisions used a session id, which meant sticky routing or a shared session store.
 
 ## Observe
 

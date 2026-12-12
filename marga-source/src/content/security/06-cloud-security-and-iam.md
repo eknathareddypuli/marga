@@ -61,7 +61,7 @@ Enable the cloud's audit trail in all regions and send it to a protected account
 
 ## Scan before and after deploy
 
-Scan Terraform, Kubernetes manifests and templates in the pull request, with tools such as Checkov, Trivy or tfsec, so that an open security group never reaches production. Then scan live accounts with a posture management tool, because people also change things in the console. Detect drift and either reconcile it or turn the console into read-only for most people.
+Scan Terraform, Kubernetes manifests and templates in the pull request, with tools such as Checkov or Trivy, so that an open security group never reaches production. Then scan live accounts with a posture management tool, because people also change things in the console. Detect drift and either reconcile it or turn the console into read-only for most people.
 
 > **Warning:** Do not put secrets in Terraform variables or state without protection. State files often contain passwords in plain text, so encrypt the backend and restrict access.
 
@@ -87,31 +87,31 @@ Replace it with the specific actions and prefixes the application uses, require 
 
 ```quiz
 Q: What is the best way to give an application access to a bucket?
-- Embed an access key in the code
+- Embed an access key in the code :: An embedded access key can be copied from the code and is a long lived secret.
 + Attach a role with a narrow policy to the workload and use temporary credentials
-- Make the bucket public
-- Share a human user password
+- Make the bucket public :: A public bucket lets anyone read the data.
+- Share a human user password :: Sharing a human password breaks accountability and violates least privilege.
 > Roles give short-lived credentials with only the permissions required, and there is no key to leak.
 
 Q: Why send audit logs to a separate protected account?
-- To make them load faster
+- To make them load faster :: Where the logs are kept does not make them load faster.
 + So that someone who takes over a workload account cannot erase the evidence
-- To avoid encryption
-- To lower storage cost
+- To avoid encryption :: Logs should still be encrypted, so this is not a benefit to avoid encryption.
+- To lower storage cost :: A separate account usually costs a little more, so cost is not the reason.
 > Evidence that the attacker can delete is of little use during an investigation.
 
 Q: What does scanning Terraform in the pull request achieve?
-- It makes the plan faster
+- It makes the plan faster :: Scanning does not change how fast terraform plan runs.
 + It finds problems such as open firewalls before they are created
-- It replaces code review
-- It encrypts the state
+- It replaces code review :: A scan finds common issues but still needs human review for design.
+- It encrypts the state :: The scan does not encrypt state, the backend does that.
 > Fixing a template before apply is far cheaper than fixing a live exposure.
 
 Q: Which is a risk of Terraform state files?
-- They are always empty
+- They are always empty :: State files are not empty, they hold resource attributes.
 + They can contain secret values in plain text, so the backend must be encrypted and access limited
-- They cannot be locked
-- They are public by default
+- They cannot be locked :: State can be locked by a suitable backend.
+- They are public by default :: State is private by default and becomes public only if you expose it.
 > Treat state like a secret store: encrypt it and limit who can read it.
 ```
 

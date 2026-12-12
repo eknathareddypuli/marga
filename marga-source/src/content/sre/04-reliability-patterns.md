@@ -128,31 +128,31 @@ The rate was about 900 per second before the blip and 11,000 per second during i
 
 ```quiz
 Q: Why add jitter to retries?
-- It makes retries faster
+- It makes retries faster :: Jitter does not speed retries.
 + It stops all clients from retrying at the same moment
-- It avoids timeouts
-- It encrypts requests
+- It avoids timeouts :: It does not avoid timeouts.
+- It encrypts requests :: It does not encrypt requests.
 > Randomizing delays spreads retry load over time.
 
 Q: What does an open circuit breaker do?
-- Retries more aggressively
+- Retries more aggressively :: Retrying more aggressively makes failures worse.
 + Fails calls immediately without contacting the failing dependency
-- Restarts the dependency
-- Doubles the timeout
+- Restarts the dependency :: A breaker does not restart a dependency.
+- Doubles the timeout :: Doubling the timeout holds resources longer.
 > Failing fast protects both the caller and the struggling dependency.
 
 Q: What is a bulkhead?
-- A type of load balancer
+- A type of load balancer :: A load balancer spreads traffic.
 + Isolating resources per dependency so one failure cannot consume everything
-- A retry policy
-- A deployment strategy
+- A retry policy :: A retry policy repeats calls.
+- A deployment strategy :: A deployment strategy rolls out changes.
 > Separate pools stop a slow dependency from starving other work.
 
 Q: What is the best response when demand far exceeds capacity?
-- Accept everything and let all requests slow down
+- Accept everything and let all requests slow down :: Accepting everything slows all requests until they fail.
 + Shed some load quickly so the remaining requests succeed
-- Remove timeouts
-- Retry more
+- Remove timeouts :: Removing timeouts holds resources forever.
+- Retry more :: Retrying adds even more load.
 > Controlled rejection beats universal slowness.
 ```
 

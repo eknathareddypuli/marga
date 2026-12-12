@@ -149,31 +149,31 @@ The audit trail reveals the edit. Revert the value, which restores service, and 
 
 ```quiz
 Q: Why are small frequent releases safer?
-- They require less testing
+- They require less testing :: They still require testing.
 + Each change has fewer suspects and is easier to revert
-- They avoid monitoring
-- They reduce the team size
+- They avoid monitoring :: Monitoring remains needed.
+- They reduce the team size :: Team size is unrelated.
 > Failures are quicker to locate and fix when changes are small.
 
 Q: What does a feature flag separate?
 + Deploying code from releasing a feature to users
-- Code from tests
-- Staging from production
-- Frontend from backend
+- Code from tests :: A flag does not separate code from tests.
+- Staging from production :: Environments are separate.
+- Frontend from backend :: Frontend and backend are separate.
 > You can enable, limit or disable a feature without deploying.
 
 Q: What should happen when canary analysis fails?
-- Continue anyway
+- Continue anyway :: Continuing defeats canary analysis.
 + The rollout aborts and reverts automatically
-- Wait a week
-- The team votes
+- Wait a week :: Waiting a week delays the answer.
+- The team votes :: A vote is slower than automatic abort.
 > Automated rollback limits user impact.
 
 Q: What does the expand and contract pattern do?
-- Compresses data
+- Compresses data :: It does not compress.
 + Makes schema changes compatible with old and new code so they can be rolled back
-- Expands storage
-- Adds replicas
+- Expands storage :: It does not add storage.
+- Adds replicas :: It does not add replicas.
 > Add first, switch code, migrate data, remove the old structure later.
 ```
 

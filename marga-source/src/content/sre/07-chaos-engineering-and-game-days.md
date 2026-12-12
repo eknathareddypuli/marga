@@ -143,31 +143,31 @@ Fall back to the cloud provider's automated snapshots and point-in-time recovery
 
 ```quiz
 Q: What is the first step of a chaos experiment?
-- Break something in production
+- Break something in production :: Breaking production first is risky and unscoped.
 + Define steady state and form a hypothesis
-- Buy a tool
-- Page the team
+- Buy a tool :: Buying a tool is not a step.
+- Page the team :: Paging the team comes during an incident.
 > You need a measurable definition of healthy before injecting failure.
 
 Q: What is the purpose of a game day?
 + Practise detection, communication and recovery as a team under a simulated failure
-- Replace monitoring
-- Find a person to blame
-- Test only the code
+- Replace monitoring :: Game days complement monitoring.
+- Find a person to blame :: Blame is not the goal.
+- Test only the code :: They test people and process too.
 > Game days test people and process as well as technology.
 
 Q: What does RPO describe?
-- How long recovery takes
+- How long recovery takes :: Recovery duration is RTO.
 + How much data loss is acceptable, measured as time
-- The number of servers
-- The cost of backups
+- The number of servers :: The number of servers is not RPO.
+- The cost of backups :: Cost is not RPO.
 > RTO is about downtime; RPO is about data loss.
 
 Q: How do you know a backup works?
-- The job says success
+- The job says success :: A success message does not prove restorability.
 + You regularly restore it and verify the data
-- It is large
-- It is encrypted
+- It is large :: Size says nothing about integrity.
+- It is encrypted :: Encryption does not prove restorability.
 > A tested restore is the only proof.
 ```
 

@@ -143,31 +143,31 @@ Add the missing fields as required, fail the check when they are empty, and revi
 
 ```quiz
 Q: What is policy as code?
-- A printed security manual
+- A printed security manual :: A printed manual is not machine checked.
 + Security rules written in a machine-readable form and checked automatically on every change
-- A password policy only
-- A type of firewall
+- A password policy only :: A password policy is one narrow rule.
+- A type of firewall :: Policy as code is not a firewall product.
 > Code can be tested, versioned and enforced in pipelines and clusters, which documents cannot.
 
 Q: Why start a new Kubernetes policy in audit mode?
-- Audit mode is faster
+- Audit mode is faster :: Audit mode is not about speed.
 + To see what would be blocked and fix it before enforcing, so teams are not surprised
-- Enforcement is not possible
-- It disables logging
+- Enforcement is not possible :: Enforcement is possible, it is just risky to start with.
+- It disables logging :: Audit mode does not disable logging, it records violations.
 > Audit mode reports violations without stopping work, which makes a safe rollout possible.
 
 Q: What is a guardrail?
-- A manual approval step
+- A manual approval step :: A manual approval is a gate, not a guardrail that prevents or corrects automatically.
 + A control that makes unsafe actions impossible or corrects them automatically
-- A type of log
-- A password rule
+- A type of log :: A log records events and does not prevent anything.
+- A password rule :: A password rule is one specific control.
 > Guardrails need no waiting for a reviewer, so they scale across many teams.
 
 Q: What makes a good exception to a policy?
-- No expiry, to avoid work
+- No expiry, to avoid work :: No expiry means the exception becomes permanent.
 + An owner, a reason and an end date, reviewed regularly
-- A verbal agreement
-- A shared spreadsheet that nobody reads
+- A verbal agreement :: A verbal agreement cannot be audited.
+- A shared spreadsheet that nobody reads :: A spreadsheet nobody reads gives no review.
 > Without an end date, a temporary exception becomes a permanent hole.
 ```
 

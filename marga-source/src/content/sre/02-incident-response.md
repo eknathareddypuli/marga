@@ -138,31 +138,31 @@ Comms: Chen (updates every 15 min)
 
 ```quiz
 Q: What should happen first in most incidents?
-- Find the root cause
+- Find the root cause :: Finding root cause during an outage delays recovery.
 + Mitigate the impact, for example by rolling back
-- Write the postmortem
-- Assign blame
+- Write the postmortem :: A postmortem comes after recovery.
+- Assign blame :: Blame hurts learning and does not restore service.
 > Stop the harm first; the cause can be studied once users are safe.
 
 Q: What is the incident commander's job?
-- Debug the problem personally
+- Debug the problem personally :: Debugging personally distracts from coordination.
 + Coordinate the response, make decisions and assign work
-- Write all the code
-- Talk to customers only
+- Write all the code :: Writing all the code is not the role.
+- Talk to customers only :: Talking to customers is a communication role.
 > The IC keeps the overall picture and delegates the hands-on work.
 
 Q: Why define severity levels beforehand?
-- To impress auditors
+- To impress auditors :: Impressing auditors is not the reason.
 + So response expectations are agreed and not argued during the incident
-- To reduce monitoring
-- To avoid postmortems
+- To reduce monitoring :: Monitoring is still needed.
+- To avoid postmortems :: Postmortems remain useful.
 > Pre-agreed levels drive who is paged and how often updates go out.
 
 Q: What is a useful first diagnostic question?
-- Who wrote the code?
+- Who wrote the code? :: Who wrote the code leads to blame.
 + What changed recently?
-- How much will it cost?
-- Is it Friday?
+- How much will it cost? :: Cost does not help diagnosis.
+- Is it Friday? :: The day of the week is irrelevant.
 > Most incidents follow a change in code, configuration, dependencies or load.
 ```
 

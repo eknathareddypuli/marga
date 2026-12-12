@@ -17,7 +17,7 @@ A tool-using system has many moving parts, so failures can hide anywhere. A laye
 
 1. **Server alone**: run it, use the inspector, call each tool by hand with good and bad inputs.
 2. **Transport**: does the host start it (command, path, environment)? Is standard output clean? For HTTP: DNS, TLS, authentication, timeouts.
-3. **Protocol**: does `initialize` succeed, is `tools/list` returning what you expect?
+3. **Protocol**: does the connection start (the `initialize` handshake in older revisions, or the first request in the stateless 2026-07-28 revision), and is `tools/list` returning what you expect?
 4. **Definitions**: are names and descriptions clear, and the schema correct?
 5. **Model behaviour**: with the traces, does it choose the right tool and valid arguments?
 6. **Loop**: results returned with the right IDs, limits working, errors handled?

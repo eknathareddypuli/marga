@@ -106,31 +106,31 @@ Two services are affected. Pin the previous version, rotate every secret that wa
 
 ```quiz
 Q: What is the main purpose of an SBOM?
-- To speed up the build
+- To speed up the build :: An SBOM does not speed builds.
 + To list every component in an artifact so you can answer "are we affected?" when a vulnerability is announced
-- To encrypt the image
-- To replace tests
+- To encrypt the image :: It does not encrypt.
+- To replace tests :: It does not replace tests.
 > Without an inventory, finding affected services after an advisory is slow and error-prone.
 
 Q: Which scan checks Terraform files for an open firewall or public bucket?
-- DAST
-- SCA
+- DAST :: DAST tests a running app.
+- SCA :: SCA checks dependencies.
 + Infrastructure as code scanning
-- Load testing
+- Load testing :: Load testing measures performance.
 > IaC scanners read the configuration before it is applied, so the issue is caught in the pull request.
 
 Q: Why pin a base image by digest?
-- It makes the image smaller
+- It makes the image smaller :: Pinning does not reduce size.
 + The content cannot change under the same reference, so builds are reproducible
-- It disables scanning
-- It speeds up pulls
+- It disables scanning :: It does not disable scanning.
+- It speeds up pulls :: Pull speed is not the reason.
 > A tag can be moved to different content. A digest identifies exactly one image.
 
 Q: What is a sensible policy for scan failures?
-- Fail on every finding of any severity
-- Never fail the build
+- Fail on every finding of any severity :: Failing on every finding of any severity blocks all work and teaches people to ignore or bypass the scanner.
+- Never fail the build :: Never failing the build lets known serious flaws ship, so the scan has no effect.
 + Fail on critical and high findings that have a fix, and track the rest with owners and dates
-- Delete the scanner
+- Delete the scanner :: Deleting the scanner removes visibility rather than fixing risk.
 > A gate people can act on is enforced. One that always fails is bypassed, and one that never fails is ignored.
 ```
 

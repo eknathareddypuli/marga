@@ -115,31 +115,31 @@ After containment, give each workload its own narrow service account, stop mount
 
 ```quiz
 Q: What does a default deny NetworkPolicy do?
-- Blocks the API server
+- Blocks the API server :: Default deny applies to the selected pods and does not block the API server on the control plane.
 + Blocks all ingress to the selected pods until other policies allow specific traffic
-- Encrypts traffic
-- Deletes pods
+- Encrypts traffic :: NetworkPolicy filters traffic and does not encrypt it.
+- Deletes pods :: It never deletes pods, it only filters connections.
 > A default deny turns a flat network into an allow list, so a compromised pod cannot freely reach others.
 
 Q: Which setting prevents a pod from getting extra privileges through setuid programs?
-- hostNetwork: true
+- hostNetwork: true :: hostNetwork true shares the node's network and increases exposure.
 + allowPrivilegeEscalation: false
-- privileged: true
-- runAsUser: 0
+- privileged: true :: privileged true grants wide access and is the opposite of what is wanted.
+- runAsUser: 0 :: runAsUser 0 runs as root, which makes setuid abuse more useful.
 > It sets no-new-privileges for the container process.
 
 Q: Why set automountServiceAccountToken to false for many pods?
-- It speeds up scheduling
+- It speeds up scheduling :: Scheduling speed is not affected by mounting a token.
 + A pod that never calls the API does not need a credential that an attacker could steal
-- It removes the service account
-- It improves DNS
+- It removes the service account :: The service account still exists, only its token is not mounted.
+- It improves DNS :: DNS is unrelated to token mounting.
 > Unused credentials are pure risk. Mount a token only where it is needed.
 
 Q: Are Kubernetes Secrets encrypted by default in etcd?
 + No, they are base64 encoded unless you enable encryption at rest
-- Yes, with AES by default
-- Only in production
-- Only if they are small
+- Yes, with AES by default :: Secrets are not encrypted with AES by default, they are only base64 encoded.
+- Only in production :: Environment does not matter, encryption is opt-in everywhere.
+- Only if they are small :: Size does not decide whether encryption applies.
 > Enable encryption at rest and keep access to Secrets tight with RBAC.
 ```
 

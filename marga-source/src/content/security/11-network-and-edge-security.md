@@ -100,31 +100,31 @@ Close the rule at once, check the database logs for logins from unknown addresse
 
 ```quiz
 Q: Why restrict outbound traffic from servers?
-- To save bandwidth only
+- To save bandwidth only :: Saving bandwidth is a side effect, not the security reason.
 + An attacker who gains access cannot easily download tools or send data to their own server
-- Outbound traffic cannot be monitored
-- It is required by TLS
+- Outbound traffic cannot be monitored :: Outbound traffic can be monitored.
+- It is required by TLS :: TLS does not require egress filtering.
 > Egress control limits the damage of a compromise and creates a useful signal.
 
 Q: What is a dangling DNS record?
-- A record with a very short TTL
+- A record with a very short TTL :: A short TTL is not dangling.
 + A name that points to a resource that no longer exists, which someone else may be able to claim
-- A record for a mail server
-- A record with a typo
+- A record for a mail server :: A mail server record can be valid.
+- A record with a typo :: A typo is a mistake, not a dangling pointer.
 > Subdomain takeover uses such records to serve content under your domain.
 
 Q: Why must the origin accept traffic only from the edge network?
-- To reduce latency
+- To reduce latency :: Latency is not improved by blocking direct access.
 + Otherwise attackers can send traffic straight to the origin and skip the protection
-- To enable caching
-- To save certificates
+- To enable caching :: Caching works without this restriction.
+- To save certificates :: Certificates are not saved by it.
 > A shield is useless if there is an open side door.
 
 Q: What does a private endpoint provide?
-- Faster internet
+- Faster internet :: Private endpoints do not make the internet faster.
 + Access to a cloud service through private addresses, without crossing the public internet
-- A public IP address
-- Free storage
+- A public IP address :: They avoid a public IP, they do not give one.
+- Free storage :: They do not provide free storage.
 > Private connectivity reduces exposure and lets you restrict who can reach the service.
 ```
 

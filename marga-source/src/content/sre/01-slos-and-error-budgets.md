@@ -143,31 +143,31 @@ Slow risky releases and fix reliability work first.
 
 ```quiz
 Q: What is an error budget?
-- The money allocated to fix bugs
+- The money allocated to fix bugs :: Money is not what an error budget measures.
 + The amount of unreliability the SLO allows, equal to 1 minus the SLO
-- The number of engineers on call
-- A log retention limit
+- The number of engineers on call :: Engineers on call are a staffing measure.
+- A log retention limit :: Log retention is unrelated.
 > It quantifies how much failure is acceptable in the window.
 
 Q: Approximately how much downtime does 99.9% allow in 30 days?
-- 4 minutes
+- 4 minutes :: 4 minutes would be about 99.99 percent.
 + 43 minutes
-- 7 hours
-- 3 days
+- 7 hours :: 7 hours would be about 99 percent.
+- 3 days :: 3 days would be about 90 percent.
 > 0.1% of 43,200 minutes is 43.2 minutes.
 
 Q: What should happen when the error budget is exhausted?
-- Nothing
+- Nothing :: Doing nothing makes the SLO meaningless.
 + Slow risky releases and prioritize reliability work, as agreed in the SLO policy
-- Delete the SLO
-- Add more features faster
+- Delete the SLO :: Deleting the SLO hides the problem.
+- Add more features faster :: Adding features faster raises risk when the budget is gone.
 > The budget is a shared decision rule between product and engineering.
 
 Q: Which is the best form of SLI?
-- CPU utilization
+- CPU utilization :: CPU utilization is a resource measure and not a user experience one.
 + Good events divided by valid events as experienced by users
-- Number of servers
-- Memory usage
+- Number of servers :: The number of servers says nothing about user experience.
+- Memory usage :: Memory usage is also an internal measure.
 > A ratio of good to valid events measures user-visible quality.
 ```
 

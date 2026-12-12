@@ -106,31 +106,31 @@ Contain first: disable the token, isolate affected hosts and block the address. 
 
 ```quiz
 Q: What does an immutable backup protect against?
-- Slow networks
+- Slow networks :: Slow networks are not what immutability addresses.
 + Deletion or change by an attacker, even one with administrator credentials, until the retention period ends
-- Hardware failure only
-- Weak passwords
+- Hardware failure only :: It protects against more than hardware failure.
+- Weak passwords :: Weak passwords are a separate problem.
 > A retention lock means nobody can erase the data early, which defeats the attacker's usual first step.
 
 Q: Why keep backups in a separate account with separate credentials?
-- It is cheaper
+- It is cheaper :: Separate accounts do not make backups cheaper.
 + A stolen production login cannot reach them
-- It makes restores faster
-- It removes the need for encryption
+- It makes restores faster :: Restore speed is unaffected.
+- It removes the need for encryption :: Encryption is still required.
 > Isolation limits the reach of a single compromised identity.
 
 Q: What should you do regularly with backups?
-- Nothing, once they are running
+- Nothing, once they are running :: A running backup may still fail to restore.
 + Restore them in a test and measure the time and the result
-- Delete the oldest ones
-- Copy them to a laptop
+- Delete the oldest ones :: Deleting the oldest backups reduces recovery options.
+- Copy them to a laptop :: A laptop copy is not a safe restore test.
 > Only a tested restore proves the backup works and shows how long recovery takes.
 
 Q: In what order should recovery usually begin?
-- Applications first
+- Applications first :: Applications need identity, DNS and databases first.
 + Identity and DNS, then network and databases, then applications
-- Users first
-- Backups last
+- Users first :: Users come back last.
+- Backups last :: Backups are needed first, not last.
 > Other systems depend on identity and name resolution, so they must be trustworthy first.
 ```
 

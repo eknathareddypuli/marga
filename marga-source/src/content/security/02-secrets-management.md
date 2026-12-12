@@ -112,31 +112,31 @@ After that, terminate the instances, check for new users and roles the key creat
 
 ```quiz
 Q: A secret was committed and then deleted in the next commit. What should you do?
-- Nothing, because the file is gone
+- Nothing, because the file is gone :: The commit history still holds it.
 + Treat it as exposed: rotate it, check audit logs, then clean up the history
-- Wait for the next release
-- Rename the file
+- Wait for the next release :: Waiting leaves it usable.
+- Rename the file :: Renaming does not remove it.
 > Earlier clones and history still contain the value. Rotation is the real fix.
 
 Q: Which option avoids storing a long-lived cloud key in the pipeline?
-- A larger password
+- A larger password :: A larger password is still a long lived secret.
 + OIDC federation, where the job exchanges a signed token for temporary credentials
-- Storing the key in a wiki
-- Printing the key in the job log
+- Storing the key in a wiki :: A wiki exposes it.
+- Printing the key in the job log :: A log exposes it.
 > The job proves its identity and receives short-lived access, so there is no standing secret to steal.
 
 Q: Why is deleting a secret in a later Dockerfile line not enough?
-- Docker does not support rm
+- Docker does not support rm :: Docker supports rm.
 + Earlier layers are kept in the image and can be extracted
-- The registry rejects the push
-- The container will not start
+- The registry rejects the push :: The registry accepts the push.
+- The container will not start :: The container still starts.
 > Layers are immutable. Use build-time secret mounts or inject at run time.
 
 Q: What is the best first response to a leaked token?
-- Delete the repository
+- Delete the repository :: Deleting the repository does not revoke the token.
 + Revoke or rotate it immediately
-- Email the team and wait
-- Change the file name
+- Email the team and wait :: Waiting leaves it usable.
+- Change the file name :: Renaming the file does not revoke it.
 > A leaked credential should be assumed copied, so it must be made useless before any other cleanup.
 ```
 

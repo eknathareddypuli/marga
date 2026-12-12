@@ -19,7 +19,7 @@ A container is a process with a fence around it, and the fence is only as strong
 Every package in an image is something to patch and something an attacker can use. Prefer a slim or distroless base with no shell, build with a multi-stage Dockerfile so compilers stay behind, and rebuild regularly to pick up fixes. Pin the version, and use a `.dockerignore` file so that credentials and local files never enter the build context.
 
 ```dockerfile
-FROM golang:1.22 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/server .
@@ -104,31 +104,31 @@ The empty user means root, and nothing was dropped. The fix is a distroless imag
 
 ```quiz
 Q: Which setting prevents an attacker from modifying binaries in a running container?
-- A larger memory limit
+- A larger memory limit :: A larger memory limit does not stop writes to the filesystem, it only changes when the container is killed for memory.
 + A read-only root filesystem
-- Using the latest tag
-- Exposing more ports
+- Using the latest tag :: The latest tag is a poor practice and has no effect on whether files can be changed.
+- Exposing more ports :: Exposing more ports widens the attack surface and does nothing to protect binaries.
 > With a read-only filesystem the attacker cannot write tools or replace files. Provide a tmpfs for paths that need to be written.
 
 Q: Why is mounting the Docker socket into a container dangerous?
-- It slows the network
+- It slows the network :: Network speed is not what the mounted socket affects.
 + Anyone who can use the socket can start privileged containers and take over the host
-- It deletes images
-- It prevents logging
+- It deletes images :: It does not delete images, it gives control of the Docker daemon, which is the danger.
+- It prevents logging :: Logging stays on, the issue is that the container can control the host.
 > Access to the Docker API is effectively root on the host.
 
 Q: What is a benefit of a distroless base image?
-- It adds more debugging tools
+- It adds more debugging tools :: Distroless images have fewer tools, so they are harder to debug, not easier.
 + It contains little beyond the application, so there is less to patch and less for an attacker to use
-- It runs faster on every CPU
-- It needs no updates
+- It runs faster on every CPU :: Image contents do not make the CPU run faster.
+- It needs no updates :: Distroless images still need rebuilds when the application or its libraries have fixes.
 > Fewer packages mean a smaller attack surface. You still rebuild to pick up fixes.
 
 Q: What does --cap-drop ALL do?
-- Deletes all containers
+- Deletes all containers :: It removes capabilities from a single container and does not delete other containers.
 + Removes the special Linux capabilities, so the process has only ordinary user powers
-- Blocks all network traffic
-- Disables logging
+- Blocks all network traffic :: Dropping capabilities does not block network traffic, which is controlled elsewhere.
+- Disables logging :: Logging is unaffected by the capability set.
 > Add back only the specific capability an application proves it needs.
 ```
 

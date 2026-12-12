@@ -129,31 +129,31 @@ List every alert, review which ones led to action, and delete or downgrade the r
 
 ```quiz
 Q: What makes an alert worthy of a page?
-- It involves any metric crossing a threshold
+- It involves any metric crossing a threshold :: Any threshold crossing may be noise.
 + It is urgent, actionable, symptom-based and trustworthy
-- It is easy to write
-- It was requested by a manager
+- It is easy to write :: Easy to write does not mean useful.
+- It was requested by a manager :: A manager request is not a paging criterion.
 > Everything else should be a ticket or a dashboard.
 
 Q: Why escalate early when unsure?
-- It avoids paperwork
+- It avoids paperwork :: Escalating is not about paperwork.
 + More help in the first minutes reduces time to mitigation
-- It transfers blame
-- It is required by law
+- It transfers blame :: It does not transfer blame.
+- It is required by law :: It is not required by law.
 > Asking for help quickly is a sign of good practice.
 
 Q: What should a runbook contain?
 + What the alert means, first checks, mitigations, escalation and links
-- The entire source code
-- Only a phone number
-- The postmortem
+- The entire source code :: The whole source code is not helpful during an incident.
+- Only a phone number :: A phone number alone gives no guidance.
+- The postmortem :: A postmortem is written afterwards.
 > It supports a tired engineer who did not write the service.
 
 Q: What is the right response to alert fatigue?
-- Tell people to be more careful
+- Tell people to be more careful :: Telling people to be more careful does not fix noise.
 + Review pages weekly and remove or fix noisy alerts
-- Add more alerts
-- Mute the pager
+- Add more alerts :: More alerts increase fatigue.
+- Mute the pager :: Muting the pager risks missing real incidents.
 > Reduce noise at the source so real alerts stand out.
 ```
 
