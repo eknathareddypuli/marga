@@ -30,7 +30,7 @@ spec:
     spec:
       containers:
         - name: db
-          image: postgres:16
+          image: postgres:17
           volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
   volumeClaimTemplates:
     - metadata: { name: data }

@@ -176,31 +176,31 @@ kubectl rollout status deploy/web -n shop
 
 ```quiz
 Q: A new Pod fails its readiness probe. What does Kubernetes do?
-- Restarts the container
+- Restarts the container :: A restart is what a failing liveness probe causes, while a readiness probe only removes the Pod from traffic.
 + Stops sending it traffic and, in a rolling update, does not continue the rollout
-- Deletes the Deployment
-- Ignores the probe
+- Deletes the Deployment :: A failing probe does not delete the Deployment.
+- Ignores the probe :: The probe is not ignored, because readiness is exactly what controls whether a Pod receives traffic.
 > Readiness controls whether a Pod receives traffic. Liveness controls restarts.
 
 Q: Which setting makes a container get OOMKilled when exceeded?
-- requests.memory
-- limits.cpu
+- requests.memory :: A memory request is only used for scheduling and sharing, and it does not kill a container.
+- limits.cpu :: A CPU limit throttles the container and never kills it.
 + limits.memory
-- requests.cpu
+- requests.cpu :: A CPU request is used for scheduling and CPU shares, not for killing.
 > Memory is not compressible: exceeding the limit gets the container killed. CPU is throttled instead.
 
 Q: Why should a liveness probe not check the database?
-- Databases cannot be checked over HTTP
+- Databases cannot be checked over HTTP :: Databases can be checked over HTTP or other ways, so that is not the problem.
 + A database problem would make every Pod restart at once and worsen the outage
-- It uses too much CPU
-- Liveness probes cannot use HTTP
+- It uses too much CPU :: The CPU use of a probe is small, so that is not the main reason.
+- Liveness probes cannot use HTTP :: Liveness probes can use HTTP, so that statement is false.
 > Liveness should detect a stuck process only. Dependency checks belong in readiness at most.
 
 Q: Which command reverts a Deployment to its previous revision?
-- kubectl rollout restart deployment/shop-api
+- kubectl rollout restart deployment/shop-api :: rollout restart recreates Pods but stays on the same revision, so it does not revert anything.
 + kubectl rollout undo deployment/shop-api
-- kubectl delete rollout shop-api
-- kubectl scale deployment/shop-api --replicas=0
+- kubectl delete rollout shop-api :: There is no delete rollout command that reverts a Deployment.
+- kubectl scale deployment/shop-api --replicas=0 :: Scaling to zero stops the service and leaves the bad revision in place.
 > rollout undo returns to the previous ReplicaSet revision.
 ```
 

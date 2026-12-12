@@ -118,31 +118,31 @@ Practise by timing yourself on a local cluster. Create a deliberately broken set
 
 ```quiz
 Q: What is the fastest way to create a base Deployment manifest in an exam?
-- Copy a full manifest from memory
+- Copy a full manifest from memory :: Writing a manifest from memory is slow and invites typos under time pressure.
 + kubectl create deployment ... --dry-run=client -o yaml > file
-- Write it in a browser editor
-- kubectl explain deployment
+- Write it in a browser editor :: A browser editor is not a faster way to produce a base manifest.
+- kubectl explain deployment :: kubectl explain shows fields and does not output a ready manifest.
 > Imperative commands with --dry-run=client -o yaml produce valid YAML to edit.
 
 Q: What must you do at the start of every exam task?
-- Restart the cluster
+- Restart the cluster :: Restarting a cluster is not allowed or useful in an exam.
 + Switch to the context named in the task and confirm it
-- Delete old resources
-- Read all the documentation
+- Delete old resources :: Deleting old resources can break other tasks.
+- Read all the documentation :: Reading all the documentation first wastes time you need for tasks.
 > Working in the wrong cluster earns no marks even if the solution is right.
 
 Q: A task has stalled for ten minutes with little progress. What is the best move?
-- Keep going until it works
+- Keep going until it works :: Pushing on for too long costs the remaining tasks.
 + Flag it, move on, and return if time allows
-- Skip verification on the others
-- Reset the exam
+- Skip verification on the others :: Skipping verification on others risks lost points.
+- Reset the exam :: You cannot reset the exam, and a reset would not give more time.
 > Time is shared across all tasks; partial credit elsewhere is worth more than one stuck task.
 
 Q: Which exam requires an active CKA as a prerequisite?
-- CKAD
+- CKAD :: CKAD has no active CKA prerequisite.
 + CKS
-- KCNA
-- Neither
+- KCNA :: KCNA is an entry level exam with no prerequisite.
+- Neither :: One of them does require an active CKA, which is why this answer is wrong.
 > CKS candidates must hold a valid CKA before sitting the exam.
 ```
 

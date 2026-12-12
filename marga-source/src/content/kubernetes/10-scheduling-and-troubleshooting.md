@@ -139,31 +139,31 @@ kubectl describe nodes | grep -A6 Allocated
 
 ```quiz
 Q: A Pod is CrashLoopBackOff. Which command shows why the previous container exited?
-- kubectl get pods
+- kubectl get pods :: get pods shows the status but not the reason.
 + kubectl logs POD --previous
-- kubectl top pod
-- kubectl cordon
+- kubectl top pod :: top shows resource use.
+- kubectl cordon :: cordon marks a node unschedulable.
 > The current container may have just restarted and have no logs. --previous returns the crashed one's output.
 
 Q: What do taints and tolerations do?
-- Attract Pods to a node
+- Attract Pods to a node :: Attracting Pods is the job of node affinity.
 + A taint repels Pods from a node unless they have a matching toleration
-- Limit Pod CPU
-- Encrypt Pod traffic
+- Limit Pod CPU :: CPU is limited by resources.
+- Encrypt Pod traffic :: Traffic encryption is a different feature.
 > Taints keep unsuitable Pods away; tolerations permit specific Pods through.
 
 Q: FailedScheduling says Insufficient memory but the nodes look mostly idle. Why?
-- The metrics server is broken
+- The metrics server is broken :: The metrics server does not decide placement.
 + The scheduler places Pods by their resource requests, not current usage
-- Memory limits are ignored
-- The nodes are not Ready
+- Memory limits are ignored :: Limits are not ignored, but requests drive scheduling.
+- The nodes are not Ready :: Nodes that are not Ready would show a different event.
 > Requests reserve capacity even when real use is lower.
 
 Q: What does a PodDisruptionBudget protect against?
-- Application crashes
+- Application crashes :: Crashes are handled by controllers and probes.
 + Too many Pods being voluntarily evicted at once, such as during a drain
-- Image pull failures
-- Node hardware faults
+- Image pull failures :: Pull failures are not covered by a budget.
+- Node hardware faults :: Hardware faults are involuntary, and a budget covers voluntary eviction only.
 > It limits voluntary disruptions so a minimum number of replicas stays available.
 ```
 

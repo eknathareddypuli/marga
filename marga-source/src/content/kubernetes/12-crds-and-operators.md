@@ -168,31 +168,31 @@ Stop the operator first so it cannot delete more, check whether the PersistentVo
 
 ```quiz
 Q: What does a CustomResourceDefinition do?
-- Creates a Pod
+- Creates a Pod :: A Pod is created by a controller from a spec, a CRD does not create one.
 + Registers a new resource type with the Kubernetes API
-- Installs a node
-- Changes RBAC
+- Installs a node :: Nodes are not installed through the API extension mechanism.
+- Changes RBAC :: RBAC is its own API, a CRD only adds new resource types.
 > After a CRD is created, objects of the new kind can be managed with kubectl.
 
 Q: What is the reconcile loop?
 + A controller repeatedly compares desired and actual state and corrects differences
-- A kind of backup
-- A scheduling algorithm
-- A network protocol
+- A kind of backup :: A backup copies data, while a reconcile loop continually compares and corrects state.
+- A scheduling algorithm :: Scheduling is the scheduler's job and is a separate loop.
+- A network protocol :: The loop is a control pattern inside controllers and is not a network protocol.
 > This level-based approach is what makes Kubernetes self-healing.
 
 Q: What is an operator?
-- A cluster administrator account
+- A cluster administrator account :: An administrator account is a user identity, not automation for an application.
 + A controller and CRD that automate running a specific application
-- A type of node
-- A kubectl plugin only
+- A type of node :: A node is a machine that runs Pods.
+- A kubectl plugin only :: An operator is more than a kubectl plugin, because it runs in the cluster and acts on its own.
 > Operators encode operational knowledge such as backup, upgrade and failover.
 
 Q: What happens when you delete a CRD?
-- Nothing
+- Nothing :: Deleting a CRD removes the stored objects of that kind, so it is not harmless.
 + All custom resources of that kind are deleted too
-- Only the schema is removed
-- It is blocked by default
+- Only the schema is removed :: Not only the schema is removed, the custom resources go with it.
+- It is blocked by default :: Deletion is not blocked by default, which is why it is dangerous.
 > Deleting the definition removes every object of that type.
 ```
 

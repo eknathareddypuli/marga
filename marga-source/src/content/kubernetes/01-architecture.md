@@ -113,31 +113,31 @@ Restore service first by re-applying the Deployment manifest from your records (
 
 ```quiz
 Q: Which component stores all cluster state?
-- kube-scheduler
-- kubelet
+- kube-scheduler :: kube-scheduler decides where Pods run and does not store cluster state.
+- kubelet :: The kubelet runs Pods on its own node and reports back, it is not the data store.
 + etcd
-- kube-proxy
+- kube-proxy :: kube-proxy programs Service rules on nodes and holds no cluster state.
 > etcd is the consistent key-value store behind the API server. Losing it without a backup loses the cluster's configuration.
 
 Q: You delete one Pod that belongs to a Deployment with 3 replicas. What happens?
-- The Deployment is deleted
-- Nothing, you must recreate it
+- The Deployment is deleted :: Deleting one Pod does not delete the Deployment that owns it.
+- Nothing, you must recreate it :: It is not true that you must recreate it, the ReplicaSet notices the count is short and creates a new one.
 + A controller notices the difference and creates a replacement Pod
-- The other Pods are also deleted
+- The other Pods are also deleted :: The other Pods are left alone, since only the missing one is replaced.
 > Controllers continuously reconcile actual state with desired state.
 
 Q: Which component decides which node a new Pod runs on?
 + kube-scheduler
-- kube-proxy
-- containerd
-- kube-controller-manager
+- kube-proxy :: kube-proxy handles Service traffic on a node and does not choose where Pods run.
+- containerd :: containerd runs containers after a node has already been chosen.
+- kube-controller-manager :: The controller manager runs control loops such as replica counts, while placement is the scheduler.
 > The scheduler assigns unscheduled Pods to nodes; the kubelet then starts them.
 
 Q: Which command shows the documentation of a field such as pod.spec.containers?
-- kubectl describe pod
-- kubectl api-versions
+- kubectl describe pod :: describe shows the live state of an object, not the documentation of one field of its schema.
+- kubectl api-versions :: api-versions only lists the group and versions the server offers.
 + kubectl explain pod.spec.containers
-- kubectl get --help
+- kubectl get --help :: --help shows how to use the command and does not document API fields.
 > kubectl explain reads the API schema, which makes it useful offline and in exams.
 ```
 
