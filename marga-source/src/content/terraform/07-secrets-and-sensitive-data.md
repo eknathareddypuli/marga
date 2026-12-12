@@ -180,31 +180,31 @@ export TF_VAR_db_password="$(vault kv get -field=pw secret/db)"
 
 ```quiz
 Q: Does marking a variable sensitive encrypt it in the state file?
-- Yes
+- Yes :: Sensitive does not encrypt state.
 + No, it only hides the value from CLI output
-- Only for strings
-- Only in remote backends
+- Only for strings :: It is not for strings only.
+- Only in remote backends :: It is not backend specific.
 > State must be protected as a secret because it still holds the value.
 
 Q: What is the best way for an application to get a database password?
-- Hard-code it in the Terraform file
+- Hard-code it in the Terraform file :: Hard coding exposes the password.
 + Fetch it from a secret manager at runtime using its own identity
-- Email it to the team
-- Store it in a tag
+- Email it to the team :: Email is insecure.
+- Store it in a tag :: Tags are visible.
 > Runtime retrieval keeps the secret out of code and state where possible.
 
 Q: Which backend practice protects state?
-- Public bucket for easy access
+- Public bucket for easy access :: A public bucket exposes state.
 + Encryption at rest, versioning, locking and restricted access
-- Keeping it on a laptop
-- Disabling logs
+- Keeping it on a laptop :: A laptop is not shared or backed up.
+- Disabling logs :: Disabling logs removes audit.
 > State contains infrastructure details and often secrets.
 
 Q: What should you do first when a secret is committed?
-- Delete the commit message
+- Delete the commit message :: Deleting a commit message does not remove the secret.
 + Rotate or revoke the secret
-- Squash the branch
-- Rename the variable
+- Squash the branch :: Squashing leaves it in history.
+- Rename the variable :: Renaming does not revoke it.
 > Assume it is exposed and invalidate it before cleaning up.
 ```
 

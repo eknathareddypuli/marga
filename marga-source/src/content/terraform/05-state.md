@@ -152,31 +152,31 @@ terraform state mv aws_instance.old aws_instance.web
 
 ```quiz
 Q: What does Terraform state store?
-- Only the code
+- Only the code :: It does store more than code.
 + A mapping from resource addresses to real resource IDs and their attributes
-- Cloud provider passwords only
-- Plan output
+- Cloud provider passwords only :: It does not hold provider passwords.
+- Plan output :: Plan output is not state.
 > State links code to reality and includes attribute values, some of them sensitive.
 
 Q: Why use a remote backend with locking?
-- It makes plans faster
+- It makes plans faster :: A backend does not make plans faster.
 + It shares state safely and prevents concurrent runs from corrupting it
-- It removes the need for plans
-- It encrypts the code
+- It removes the need for plans :: Plans remain needed.
+- It encrypts the code :: It does not encrypt code.
 > Teams need one consistent state and mutual exclusion on writes.
 
 Q: What does terraform state rm do to the real resource?
-- Deletes it
+- Deletes it :: rm does not delete the real resource.
 + Nothing; Terraform just stops tracking it
-- Replaces it
-- Moves it to another region
+- Replaces it :: It does not replace it.
+- Moves it to another region :: It does not move it.
 > It removes the entry from state only.
 
 Q: A run holds the state lock and is still applying. What should you do?
-- Force-unlock immediately
+- Force-unlock immediately :: Force unlocking risks corruption.
 + Wait for it to finish
-- Delete the state file
-- Start a second apply
+- Delete the state file :: Deleting state loses tracking.
+- Start a second apply :: A second apply collides.
 > Breaking a live lock risks two writers and a corrupted state.
 ```
 

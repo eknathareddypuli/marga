@@ -170,31 +170,31 @@ Also mark any output that exposes a derived secret as `sensitive`, and make sure
 
 ```quiz
 Q: Which source of a variable value wins over an environment variable TF_VAR_x?
-- The default value
+- The default value :: A default has the lowest priority.
 + A -var option on the command line
-- The variable description
-- The provider block
+- The variable description :: A description has no effect.
+- The provider block :: A provider block does not set variables.
 > Command-line -var and -var-file take precedence over environment variables and defaults.
 
 Q: What does sensitive = true on a variable do?
-- Encrypts the value in the state file
+- Encrypts the value in the state file :: It does not encrypt the state.
 + Hides the value in plan and apply output
-- Prevents the variable from being used
-- Makes it required
+- Prevents the variable from being used :: It does not stop usage.
+- Makes it required :: It does not make a variable required.
 > It only masks display. The value is still stored in state.
 
 Q: What is a local value used for?
-- Receiving input from the user
+- Receiving input from the user :: Input from the user is a variable.
 + Naming an expression so it can be reused within the module
-- Configuring a provider
-- Declaring a backend
+- Configuring a provider :: Providers use provider blocks.
+- Declaring a backend :: Backends use backend blocks.
 > Locals compute and name values internal to a module.
 
 Q: Which command lets you test an expression such as cidrsubnet without applying?
-- terraform validate
+- terraform validate :: validate checks syntax only.
 + terraform console
-- terraform graph
-- terraform import
+- terraform graph :: graph draws dependencies.
+- terraform import :: import adopts a resource.
 > The console evaluates expressions against your configuration.
 ```
 

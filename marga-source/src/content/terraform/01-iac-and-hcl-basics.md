@@ -73,6 +73,7 @@ Read it this way:
 - `resource "TYPE" "NAME"` declares one thing to manage. The pair of type and name (`aws_s3_bucket.logs`) is its address inside Terraform.
 - `aws_s3_bucket.logs.arn` is a **reference**. Terraform sees that the output depends on the bucket and orders the work correctly without being told.
 - `~> 5.0` means "5.x but not 6.0".
+- Terraform releases keep moving, with 1.16 reported as the current line at the end of 2026, so check the releases page. Your `required_version` constraint is what keeps a pipeline from silently jumping.
 
 ## Reading a plan
 
@@ -151,31 +152,31 @@ With `prevent_destroy`, any plan that would delete it fails with an error. It is
 
 ```quiz
 Q: What does "declarative" mean for Terraform?
-- You write step-by-step scripts
+- You write step-by-step scripts :: Step by step scripts are imperative.
 + You describe the desired end state and Terraform works out the steps
-- It only runs on a schedule
-- It can only create resources
+- It only runs on a schedule :: It is not schedule only.
+- It can only create resources :: It can update and destroy as well as create.
 > Terraform compares desired configuration with known state and computes the changes.
 
 Q: In a plan, what does -/+ mean?
-- The resource is unchanged
-- The resource is updated in place
+- The resource is unchanged :: Unchanged shows no marker.
+- The resource is updated in place :: In place updates show a tilde.
 + The resource will be destroyed and recreated
-- The resource will be imported
+- The resource will be imported :: Imports are not shown by this marker.
 > A replacement. Check it carefully, especially for stateful resources.
 
 Q: What does terraform plan do?
-- Applies changes after confirmation
+- Applies changes after confirmation :: Applying is terraform apply.
 + Shows the changes that would be made without making them
-- Deletes the state
-- Formats the code
+- Deletes the state :: Deleting state is not a plan action.
+- Formats the code :: Formatting is terraform fmt.
 > Plan is a preview.
 
 Q: What does the version constraint ~> 5.0 allow?
-- Only exactly 5.0
-- Any version, including 6.x
+- Only exactly 5.0 :: Exactly 5.0 would be =.
+- Any version, including 6.x :: ~> does not allow 6.x.
 + Versions from 5.0 up to but not including 6.0
-- Only versions below 5.0
+- Only versions below 5.0 :: Below 5.0 would be a less than constraint.
 > The pessimistic constraint allows increments of the last specified part.
 ```
 

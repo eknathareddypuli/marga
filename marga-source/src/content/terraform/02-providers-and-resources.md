@@ -158,31 +158,31 @@ Rerun the plan and confirm it shows only the intended removal. Moves are refacto
 
 ```quiz
 Q: What does Terraform use to decide creation order?
-- Alphabetical order of files
-- The order resources appear in the file
+- Alphabetical order of files :: Alphabetical order of files does not set creation order.
+- The order resources appear in the file :: File order is not used.
 + A dependency graph built from references between resources
-- Random order
+- Random order :: Order is not random.
 > References create implicit dependencies, and independent resources can be created in parallel.
 
 Q: What is a data source for?
-- Creating a new resource
+- Creating a new resource :: Creating resources uses a resource block.
 + Reading information about something that already exists or is published
-- Storing state remotely
-- Declaring outputs
+- Storing state remotely :: Remote state is a backend.
+- Declaring outputs :: Outputs are a separate block.
 > Data sources are read-only lookups.
 
 Q: Why prefer for_each over count for a list of subnets?
-- It is faster
+- It is faster :: Speed is not the reason.
 + Items have stable keys, so removing one does not shift the others
-- count cannot be used with subnets
-- for_each hides the plan
+- count cannot be used with subnets :: count can be used with subnets.
+- for_each hides the plan :: for_each does not hide the plan.
 > count tracks by position; removing a middle item renumbers the rest.
 
 Q: What does a moved block do?
-- Moves data between regions
+- Moves data between regions :: It does not move data.
 + Tells Terraform a resource address changed so it does not destroy and recreate
-- Moves files between modules
-- Deletes the old resource
+- Moves files between modules :: It does not move files.
+- Deletes the old resource :: It does not delete the old resource.
 > It records a refactor in state without touching real infrastructure.
 ```
 

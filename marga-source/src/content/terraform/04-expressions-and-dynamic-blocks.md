@@ -183,31 +183,31 @@ Run `terraform plan` again and confirm it shows no destroys before applying. Mak
 
 ```quiz
 Q: Why prefer for_each over count for named items?
-- It is faster to run
+- It is faster to run :: It is not faster to run.
 + Instances are tracked by key, so removing one does not reindex the others
-- count is deprecated
-- It uses less memory
+- count is deprecated :: count is not deprecated.
+- It uses less memory :: Memory is not the reason.
 > Index-based addressing shifts when you remove a middle item.
 
 Q: What does a dynamic block do?
-- Creates a new resource type
+- Creates a new resource type :: It does not create resource types.
 + Generates repeated nested blocks from a collection
-- Imports existing resources
-- Changes provider versions
+- Imports existing resources :: Import is a command.
+- Changes provider versions :: Provider versions are set elsewhere.
 > It lets data drive nested configuration such as ingress rules.
 
 Q: What does a moved block do?
-- Moves files
+- Moves files :: It does not move files.
 + Records that a resource has a new address so Terraform does not recreate it
-- Copies state to another backend
-- Renames a provider
+- Copies state to another backend :: It does not copy state.
+- Renames a provider :: It does not rename a provider.
 > It keeps the existing object while changing its address in code.
 
 Q: Which command lets you try an expression interactively?
-- terraform plan
+- terraform plan :: plan shows changes.
 + terraform console
-- terraform validate
-- terraform output
+- terraform validate :: validate checks syntax.
+- terraform output :: output prints outputs.
 > The console evaluates expressions against your configuration.
 ```
 

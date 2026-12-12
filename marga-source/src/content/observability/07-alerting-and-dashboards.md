@@ -155,31 +155,31 @@ edge: a | d
 
 ```quiz
 Q: Which is a better page-worthy alert?
-- CPU above 80% on one node
+- CPU above 80% on one node :: CPU above 80 percent on one node is not user impact.
 + Checkout error ratio above 2% for 10 minutes
-- A single failed health check
-- Memory used above 50%
+- A single failed health check :: One failed health check may be a blip.
+- Memory used above 50% :: Memory above 50 percent is normal.
 > Page on symptoms users feel, not on causes that may have no impact.
 
 Q: What does the for: clause in an alert rule do?
-- Sets the severity
+- Sets the severity :: for does not set severity.
 + Requires the condition to hold continuously for that duration before firing
-- Sends the alert to a team
-- Deletes old alerts
+- Sends the alert to a team :: It does not route.
+- Deletes old alerts :: It does not delete alerts.
 > It filters transient spikes.
 
 Q: What is Alertmanager's job?
-- Evaluating PromQL rules
+- Evaluating PromQL rules :: Evaluating PromQL is Prometheus.
 + Deduplicating, grouping, silencing and routing alerts
-- Scraping targets
-- Storing logs
+- Scraping targets :: Scraping is Prometheus.
+- Storing logs :: Alertmanager does not store logs.
 > Prometheus evaluates rules; Alertmanager handles notifications.
 
 Q: What does a burn rate of 1 mean?
-- The budget is gone
+- The budget is gone :: Budget gone is a burn rate far above 1.
 + The error budget is being consumed at exactly the pace that uses it up over the full window
-- No errors
-- Twice the allowed errors
+- No errors :: No errors is a burn rate of 0.
+- Twice the allowed errors :: Twice the allowed errors is a burn rate of 2.
 > Burn rate is the speed of budget consumption relative to the window.
 ```
 

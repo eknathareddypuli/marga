@@ -253,31 +253,31 @@ With `prevent_destroy` the plan itself errors instead of destroying. Recover fro
 
 ```quiz
 Q: What is an idiomatic way to allow only the load balancer to reach the app tier on AWS?
-- Allow 0.0.0.0/0
+- Allow 0.0.0.0/0 :: 0.0.0.0/0 allows everyone.
 + Reference the load balancer's security group as the source
-- Disable the firewall
-- Use a public IP on each instance
+- Disable the firewall :: Disabling the firewall removes protection.
+- Use a public IP on each instance :: Public IPs expose instances.
 > Security-group references follow the instances rather than fixed addresses.
 
 Q: What is an Azure resource group?
-- A virtual machine type
+- A virtual machine type :: A VM type is a size.
 + A container that holds related resources and acts as a lifecycle and access boundary
-- A kind of subnet
-- A billing account
+- A kind of subnet :: A subnet is a network range.
+- A billing account :: A billing account is separate.
 > Resources are created inside a resource group.
 
 Q: What does prevent_destroy do?
-- Blocks terraform plan
+- Blocks terraform plan :: It does not block plan.
 + Makes any plan that would destroy the resource fail with an error
-- Deletes the resource faster
-- Encrypts the resource
+- Deletes the resource faster :: It does not speed deletion.
+- Encrypts the resource :: It does not encrypt.
 > It is a safety net for stateful resources like databases.
 
 Q: Why keep AWS and Azure in separate root modules?
-- Terraform forbids two providers
+- Terraform forbids two providers :: Terraform allows two providers.
 + They have different providers, authentication and lifecycles, and separate state limits the blast radius
-- It is cheaper
-- Backends require it
+- It is cheaper :: Cost is not the reason.
+- Backends require it :: Backends do not require it.
 > Smaller, separate states are safer and easier to manage.
 ```
 

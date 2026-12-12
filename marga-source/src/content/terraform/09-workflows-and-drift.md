@@ -138,31 +138,31 @@ terraform apply tf.plan
 
 ```quiz
 Q: What does terraform plan -detailed-exitcode return when changes are pending?
-- 0
-- 1
+- 0 :: 0 means no changes.
+- 1 :: 1 means an error.
 + 2
-- 3
+- 3 :: 3 is not used.
 > 0 means no changes, 1 an error, 2 changes present.
 
 Q: Why apply a saved plan file in a pipeline?
-- It runs faster
+- It runs faster :: Speed is not the reason.
 + What was reviewed is exactly what is applied
-- It skips authentication
-- It disables locking
+- It skips authentication :: It does not skip authentication.
+- It disables locking :: It does not disable locking.
 > A fresh plan could differ if the infrastructure changed after review.
 
 Q: What is drift?
-- A provider version change
+- A provider version change :: A provider change is not drift.
 + Real infrastructure differing from what the code and state describe
-- A slow apply
-- A syntax error
+- A slow apply :: A slow apply is not drift.
+- A syntax error :: A syntax error is not drift.
 > Usually caused by manual console changes or other tools.
 
 Q: An autoscaler legitimately changes a resource's desired count. How do you stop Terraform fighting it?
 + lifecycle { ignore_changes = [desired_count] } on that attribute
-- Delete the resource from state
-- Disable plans
-- Use count
+- Delete the resource from state :: Deleting from state loses control.
+- Disable plans :: Disabling plans is not a fix.
+- Use count :: count does not stop reverts.
 > ignore_changes excludes only that attribute from comparison.
 ```
 

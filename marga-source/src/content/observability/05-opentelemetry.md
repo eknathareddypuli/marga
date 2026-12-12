@@ -182,31 +182,31 @@ With propagation in place the worker's spans join the original trace, and the sl
 
 ```quiz
 Q: What problem does OpenTelemetry solve?
-- It stores logs
+- It stores logs :: OpenTelemetry does not store logs.
 + It provides a vendor-neutral standard for instrumenting and exporting telemetry
-- It replaces Kubernetes
-- It encrypts traffic
+- It replaces Kubernetes :: It does not replace Kubernetes.
+- It encrypts traffic :: It does not encrypt traffic as its purpose.
 > Instrument once, choose or change backends freely.
 
 Q: What does the Collector add?
-- A database
+- A database :: The Collector is not a database.
 + A central place to receive, process, filter and route telemetry
-- A load balancer
-- A firewall
+- A load balancer :: It is not a load balancer.
+- A firewall :: It is not a firewall.
 > You can change backends, redact data and control sampling without touching applications.
 
 Q: How does a trace cross from one service to another?
 + The trace context is propagated, normally in the traceparent header
-- The services share a database
-- It cannot
-- By matching timestamps
+- The services share a database :: Services do not share a database for tracing.
+- It cannot :: Trace context can cross services.
+- By matching timestamps :: Matching timestamps is unreliable.
 > Instrumented HTTP clients and servers do this automatically.
 
 Q: Why use tail sampling?
-- It is easier
+- It is easier :: Ease is not the reason.
 + Decisions can keep all error and slow traces after seeing the whole trace
-- It lowers latency
-- It disables spans
+- It lowers latency :: It does not lower latency.
+- It disables spans :: It does not disable spans.
 > Head sampling decides blindly at the start of the trace.
 ```
 

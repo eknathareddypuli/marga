@@ -117,31 +117,31 @@ $ kubectl logs deploy/inventory -n shop --tail 2
 
 ```quiz
 Q: Why prefer structured logs?
-- They are shorter
+- They are shorter :: Structured logs are not necessarily shorter.
 + Fields can be filtered and aggregated reliably
-- They need no storage
-- They never contain errors
+- They need no storage :: They still need storage.
+- They never contain errors :: Structured logs still contain errors.
 > Structure makes logs queryable by machine.
 
 Q: What is a span?
-- A kind of alert
+- A kind of alert :: An alert is a rule outcome, not a unit of work.
 + One unit of work within a trace, with a start time and duration
-- A log file
-- A metric label
+- A log file :: A log file is a file of events.
+- A metric label :: A label is metadata on a metric.
 > Spans form a tree that represents one request's journey.
 
 Q: What does tail sampling let you do?
-- Keep a fixed 1% of everything
+- Keep a fixed 1% of everything :: Keeping a fixed percentage is head sampling.
 + Decide after the request finishes and keep the slow or failing traces
-- Disable traces
-- Store logs longer
+- Disable traces :: Tail sampling keeps traces, it does not disable them.
+- Store logs longer :: It does not change log retention.
 > It keeps the traces you are most likely to need.
 
 Q: Where should containerised applications write logs?
-- To files inside the container with their own rotation
+- To files inside the container with their own rotation :: Files inside the container need rotation and are lost with it.
 + To standard output, collected by the platform
-- To the registry
-- To a Secret
+- To the registry :: The registry stores images, not logs.
+- To a Secret :: A Secret holds sensitive config and is not a log target.
 > Platform collectors read stdout and stderr.
 ```
 

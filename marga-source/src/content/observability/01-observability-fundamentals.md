@@ -97,31 +97,31 @@ This sample query shows the 99th percentile per route. The `/checkout` route is 
 
 ```quiz
 Q: Which signal is best for knowing where time was spent across several services for one request?
-- Metrics
-- Logs
+- Metrics :: Metrics aggregate counts and cannot follow one request.
+- Logs :: Logs record events but need correlation to follow a request.
 + Traces
-- Dashboards
+- Dashboards :: Dashboards only display data from other signals.
 > A trace follows one request through services with timing for each step.
 
 Q: What do the letters in RED stand for?
-- Reliability, Errors, Downtime
+- Reliability, Errors, Downtime :: Reliability, Errors, Downtime is not the RED method.
 + Rate, Errors, Duration
-- Requests, Events, Delays
-- Response, Efficiency, Demand
+- Requests, Events, Delays :: Requests, Events, Delays is not the RED method.
+- Response, Efficiency, Demand :: Response, Efficiency, Demand is not the RED method.
 > RED measures request-driven services.
 
 Q: Why use p99 latency rather than the average?
-- It is easier to compute
+- It is easier to compute :: Percentiles are not easier to compute than averages.
 + Averages hide slow requests affecting a small share of users
-- Percentiles are always smaller
-- Averages cannot be stored
+- Percentiles are always smaller :: Percentiles are usually larger than the average.
+- Averages cannot be stored :: Averages can be stored like any metric.
 > The tail of the distribution is where users often hurt.
 
 Q: What is the cheapest way to connect logs, metrics and traces?
-- Larger disks
+- Larger disks :: Larger disks store more data but do not link different signals.
 + A request ID included in every log line and passed between services
-- More dashboards
-- Longer retention
+- More dashboards :: More dashboards show more views, not the connection.
+- Longer retention :: Longer retention keeps more data without linking it.
 > A shared identifier lets you pivot between signals.
 ```
 

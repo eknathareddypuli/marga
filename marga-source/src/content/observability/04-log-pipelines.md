@@ -31,7 +31,7 @@ $ kubectl get ds -n logging
 
 ## Collecting with Fluent Bit
 
-Fluent Bit is a lightweight agent that reads, parses and forwards logs.
+Fluent Bit is a lightweight agent that reads, parses and forwards logs. If you use Loki, the Grafana collector is **Alloy**, built on the OpenTelemetry Collector. It replaces Promtail, which reached end of life in March 2026, and the older Grafana Agent. Tutorials that install Promtail need a different collector.
 
 ```text
 [SERVICE]
@@ -145,31 +145,31 @@ Free space (delete the oldest data or expand the volume), restart the writer, an
 
 ```quiz
 Q: What does Loki index?
-- Every word in each log line
+- Every word in each log line :: Loki does not index every word.
 + Only the labels attached to log streams
-- Only timestamps
-- Nothing
+- Only timestamps :: Timestamps are only part of what it indexes.
+- Nothing :: It indexes labels, so the answer is not nothing.
 > This keeps Loki cheap, but queries must start from labels.
 
 Q: Why avoid putting a request ID in a Loki label?
-- Labels must be numbers
+- Labels must be numbers :: Labels are strings and not required to be numbers.
 + Each unique value creates a new stream and causes cardinality problems
-- Request IDs are secret
-- It is slower to type
+- Request IDs are secret :: Request IDs are not secret by definition.
+- It is slower to type :: Typing speed is not the issue.
 > High-cardinality labels bloat the index and slow queries.
 
 Q: Why run the log agent as a DaemonSet?
 + One agent per node can read all container log files on that node
-- DaemonSets are cheaper
-- It avoids using the network
-- It encrypts logs
+- DaemonSets are cheaper :: DaemonSets are not about cost.
+- It avoids using the network :: It does not avoid network use.
+- It encrypts logs :: It does not encrypt logs.
 > Container logs are files on each node's disk.
 
 Q: Where is the best place to drop noisy health-check logs?
-- In the dashboard
+- In the dashboard :: Dropping in the dashboard still stores the logs.
 + In the collection pipeline, before they are stored
-- After one year
-- In the application code only
+- After one year :: Waiting a year stores noise at cost.
+- In the application code only :: Application code only misses other sources.
 > Filtering early saves storage and query cost.
 ```
 

@@ -153,31 +153,31 @@ Do not apply. Revert or correct the module change, and for a rename add a `moved
 
 ```quiz
 Q: How does a caller read a value from inside a module?
-- By referencing the resource directly
+- By referencing the resource directly :: Referencing the resource directly breaks encapsulation.
 + Through the module's outputs, such as module.marketing.bucket_name
-- By reading the state file
-- Through a data source
+- By reading the state file :: The state file is not an interface.
+- Through a data source :: A data source reads something that exists.
 > Modules expose values only through outputs.
 
 Q: Why should reusable modules not contain provider configuration?
-- Providers cannot be configured twice
+- Providers cannot be configured twice :: Providers can be configured twice with aliases.
 + The caller should decide the account and region so the module is reusable
-- It slows down plans
-- Terraform forbids it
+- It slows down plans :: Plans are not slowed.
+- Terraform forbids it :: Terraform does not forbid it.
 > Provider configuration belongs in the root module.
 
 Q: What must you do after adding a new module call?
-- Delete the state
+- Delete the state :: Deleting state is destructive.
 + Run terraform init so the module is loaded
-- Run terraform destroy
-- Nothing
+- Run terraform destroy :: destroy deletes resources.
+- Nothing :: Terraform needs init to load modules.
 > init downloads or links modules referenced in the configuration.
 
 Q: Why give each environment its own state?
-- To save storage
+- To save storage :: Storage is not the reason.
 + So a change or mistake in one environment cannot affect another
-- Terraform requires it
-- To avoid using variables
+- Terraform requires it :: Terraform does not require it.
+- To avoid using variables :: Variables are still used.
 > Separate state isolates blast radius.
 ```
 

@@ -162,31 +162,31 @@ No. Prometheus detects the reset and rate stays correct.
 
 ```quiz
 Q: Which metric type should you wrap in rate() to see requests per second?
-- Gauge
+- Gauge :: A gauge can go up and down and rate() is meant for counters.
 + Counter
-- Label
-- Alert
+- Label :: A label is metadata, not a metric type.
+- Alert :: An alert is a rule outcome, not a metric.
 > Counters only increase; rate() converts the increase into a per-second value.
 
 Q: Why is a label like user_id dangerous on a metric?
-- It breaks PromQL syntax
+- It breaks PromQL syntax :: PromQL syntax is not affected by label values.
 + Each distinct value creates a new time series, causing memory exhaustion
-- Labels cannot contain numbers
-- It slows scraping to one second
+- Labels cannot contain numbers :: Labels can contain numbers.
+- It slows scraping to one second :: Scrape time does not change to one second.
 > Cardinality is the number of unique series; unbounded labels explode it.
 
 Q: What does the up metric show?
-- CPU load
+- CPU load :: CPU load comes from node metrics.
 + Whether the last scrape of the target succeeded
-- Uptime in seconds
-- The Prometheus version
+- Uptime in seconds :: Uptime in seconds is a different metric.
+- The Prometheus version :: The version is exposed by a build info metric.
 > up is 1 on a successful scrape and 0 on failure.
 
 Q: To compute a p95 across many instances, what should you do?
-- Average each instance's p95
+- Average each instance's p95 :: Averaging per instance p95 values is mathematically wrong.
 + Sum the bucket rates by le first, then apply histogram_quantile
-- Use the gauge type
-- Take the maximum of the averages
+- Use the gauge type :: A gauge is not the right type for a latency distribution.
+- Take the maximum of the averages :: The maximum of averages is not a percentile.
 > Quantiles cannot be averaged; aggregate the histogram buckets then compute the quantile.
 ```
 

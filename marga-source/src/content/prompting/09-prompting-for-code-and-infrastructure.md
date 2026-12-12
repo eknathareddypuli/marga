@@ -16,7 +16,7 @@ Prompting for operations work is different from prompting for essays. The output
 ## A good prompt
 
 ```text
-Context: Kubernetes 1.34 on EKS, Helm 4.1, namespace shop, Prometheus Operator installed.
+Context: Kubernetes 1.36 on EKS, Helm 4.1, namespace shop, Prometheus Operator installed.
 Task: Write a PrometheusRule that alerts when the checkout service error ratio is above 2%
 for 10 minutes. The metric is http_requests_total{service="checkout",code=~"5.."}.
 Constraints: Use only the fields in monitoring.coreos.com/v1. Labels: severity=page, team=payments.

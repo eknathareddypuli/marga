@@ -167,31 +167,31 @@ Renew and deploy the certificate, then add the `probe_ssl_earliest_cert_expiry` 
 
 ```quiz
 Q: What can blackbox monitoring detect that whitebox often cannot?
-- Slow SQL queries
+- Slow SQL queries :: Slow SQL needs whitebox data.
 + DNS, TLS and routing failures that stop requests reaching the application
-- Memory leaks
-- Garbage collection pauses
+- Memory leaks :: Memory leaks are internal.
+- Garbage collection pauses :: GC pauses are internal.
 > A probe experiences the service as a user does.
 
 Q: Which metric shows whether a probe succeeded?
-- up
+- up :: up shows the scrape, not the probe.
 + probe_success
-- node_cpu
-- http_requests_total
+- node_cpu :: node_cpu is CPU time.
+- http_requests_total :: http_requests_total counts requests.
 > The blackbox exporter reports 1 for success and 0 for failure.
 
 Q: Why run probes from outside the cluster or region?
-- To save money
+- To save money :: Cost is not the reason.
 + Probes inside the failure domain cannot see failures in the path users take
-- Prometheus requires it
-- To avoid TLS
+- Prometheus requires it :: Prometheus does not require it.
+- To avoid TLS :: TLS is not avoided.
 > Independence from the monitored system makes the signal trustworthy.
 
 Q: How early should a certificate-expiry alert fire?
-- When it expires
+- When it expires :: Alerting at expiry is too late.
 + Weeks ahead, for example 21 days, so renewal problems are fixed calmly
-- Never
-- After customers complain
+- Never :: Never leaves expiry unnoticed.
+- After customers complain :: Waiting for customers is too late.
 > Early warning turns an outage into a ticket.
 ```
 
