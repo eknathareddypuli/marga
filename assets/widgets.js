@@ -35,7 +35,7 @@ HELP.modMoved = function (N) { var c = 0; for (var i = 0; i < 4000; i++) { var h
 var cache = {};
 function compile(expr) {
   if (cache[expr]) return cache[expr];
-  var f = new Function('v', 'with (v) { return (' + expr + '); }');
+  var f = window.MargaExpr.compile(expr);
   cache[expr] = f; return f;
 }
 function scopeFor(w, values) {

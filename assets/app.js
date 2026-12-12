@@ -300,10 +300,10 @@ function renderChrome() {
     '<a href="#/practice" data-nav="practice">Practice</a><a href="#/linux" data-nav="linux">Real Linux labs</a><a href="#/progress" data-nav="progress">Progress</a><a href="#/interview" data-nav="interview">Interview questions</a><a href="#/about" data-nav="about">About</a>' +
     '<div class="nav-more"><button class="nav-more-btn" type="button" data-act="more" aria-expanded="false" aria-controls="nav-more-menu">Explore</button>' +
     '<div class="nav-more-menu" id="nav-more-menu" hidden>' +
-    '<div class="nm-col"><h3>Learn</h3><a href="#/map" data-nav="map"><b>Skill map</b><span>See every skill fill in</span></a><a href="#/learning-tracks" data-nav="ltracks"><b>Learning tracks</b><span>Platform, AI serving, security</span></a><a href="#/build-along" data-nav="buildalong"><b>Build-alongs</b><span>Four projects with checkpoints</span></a><a href="#/watch" data-nav="watch"><b>Watch a lesson</b><span>Guided, no video</span></a><a href="#/studio" data-nav="studio"><b>Studio</b><span>Mastery map, architectures, replays</span></a></div>' +
+    '<div class="nm-col"><h3>Learn</h3><a href="#/map" data-nav="map"><b>Skill map</b><span>See every skill fill in</span></a><a href="#/learning-tracks" data-nav="ltracks"><b>Learning tracks</b><span>Platform, AI serving, security</span></a><a href="#/build-along" data-nav="buildalong"><b>Build-alongs</b><span>Four projects with checkpoints</span></a><a href="#/five" data-nav="five"><b>Five minute mode</b><span>One small thing, any time</span></a><a href="#/interview-mode" data-nav="interviewmode"><b>Interview a skill</b><span>Five questions, rated by you</span></a><a href="#/days" data-nav="days"><b>A day in the life</b><span>Make the calls of a real role</span></a><a href="#/type-drill" data-nav="practice"><b>Command speed drills</b><span>Type the command, timed</span></a><a href="#/incident-sim" data-nav="practice"><b>Incident simulator</b><span>On call, against the clock</span></a><a href="#/watch" data-nav="watch"><b>Watch a lesson</b><span>Guided, no video</span></a><a href="#/studio" data-nav="studio"><b>Studio</b><span>Mastery map, architectures, replays</span></a></div>' +
     '<div class="nm-col"><h3>Challenge</h3><a href="#/puzzle" data-nav="puzzle"><b>Daily puzzle</b><span>Spot the bug</span></a><a href="#/fixit" data-nav="fixit"><b>Fix the config</b><span>Find the line, pick the fix</span></a><a href="#/logs" data-nav="logs"><b>Read the logs</b><span>Find the cause</span></a><a href="#/cmd" data-nav="cmd"><b>Command of the day</b><span>Type it to learn it</span></a><a href="#/speed" data-nav="speed"><b>Speed round</b><span>60 seconds of cards</span></a><a href="#/weekly" data-nav="weekly"><b>What broke this week</b><span>One real incident</span></a><a href="#/series" data-nav="series"><b>30 day series</b><span>One task a day</span></a><a href="#/daily" data-nav="daily"><b>Daily question</b><span>Keep the streak</span></a></div>' +
     '<div class="nm-col"><h3>Resources</h3><a href="#/runbooks" data-nav="runbooks"><b>Runbooks</b><span>Step by step fixes</span></a><a href="#/versus" data-nav="versus"><b>Tool comparisons</b><span>Which one to pick</span></a><a href="#/cheatsheets" data-nav="cheatsheets"><b>Cheat sheets</b><span>Printable, with watermark</span></a><a href="#/cases" data-nav="cases"><b>Case studies</b><span>Real outages explained</span></a><a href="#/beginner-glossary" data-nav="bglossary"><b>Beginner glossary</b><span>Plain words, with examples</span></a><a href="#/reading-list" data-nav="readinglist"><b>Reading list</b><span>Books and papers, summarised</span></a><a href="errors/"><b>Common errors</b><span>Causes and fixes</span></a></div>' +
-    '<div class="nm-col"><h3>Elsewhere</h3><a class="nav-ih" href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener" title="InterviewHub (opens in a new tab)"><b>InterviewHub</b><span>Question bank, new tab</span></a><a class="nav-certs" href="https://certs.eknathalabs.com" target="_blank" rel="noopener" title="Certifications (opens in a new tab)"><b>Certifications</b><span>Exam prep, new tab</span></a></div></div></div></nav>' +
+    '<div class="nm-col"><h3>Elsewhere</h3><a class="nav-ih" href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener" title="InterviewHub (opens in a new tab)"><b>InterviewHub</b><span>Question bank, new tab</span></a><a class="nav-kd" href="https://kubedrill.eknathalabs.com" target="_blank" rel="noopener" title="KubeDrill (opens in a new tab)"><b>KubeDrill</b><span>Kubernetes practice, new tab</span></a><a class="nav-kd nav-ak" href="https://aatakode.eknathalabs.com" target="_blank" rel="noopener" title="AataKode (opens in a new tab)"><b>AataKode</b><span>Coding practice, new tab</span></a><a class="nav-kd nav-hh" href="https://hopbyhop.eknathalabs.com" target="_blank" rel="noopener" title="Hop by Hop (opens in a new tab)"><b>Hop by Hop</b><span>Watch a packet travel, new tab</span></a><a class="nav-kd nav-db" href="https://db.eknathalabs.com" target="_blank" rel="noopener" title="DB Encyclopedia (opens in a new tab)"><b>DB Encyclopedia</b><span>Database reference, new tab</span></a><a class="nav-certs" href="https://certs.eknathalabs.com" target="_blank" rel="noopener" title="Certifications (opens in a new tab)"><b>Certifications</b><span>Exam prep, new tab</span></a></div></div></div></nav>' +
     '<div class="tools">' +
     '<button class="btn btn-quiet search-btn" type="button" data-act="search" aria-label="Search lessons and cheat sheets">' + ICON.search + '<span>Search</span><kbd>/</kbd></button>' +
     '<a class="streak' + (st.cur ? ' on' : '') + '" href="#/progress" title="Current streak ' + plural(st.cur, 'day') + ', best ' + plural(st.best, 'day') + '" aria-label="Current streak ' + plural(st.cur, 'day') + '">' + ICON.flame + '<b>' + st.cur + '</b></a>' +
@@ -315,7 +315,7 @@ function renderChrome() {
   $('#footer').innerHTML =
     '<footer class="foot"><div class="wrap foot-in">' +
     '<span>MARGA by EknathaLabs</span>' +
-    '<a href="cheatsheets/">Printable cheat sheets</a><a href="packs/">PDF packs</a><a href="#/studio">Studio</a><a href="#/tour">Take the tour</a><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="#/interview">Interview questions</a><a href="#/practice">Practice</a><a href="#/glossary">Glossary</a><a href="#/terminal-labs">Terminal labs</a><a href="#/badges">Badges</a><a href="#/license">Open content license</a>' +
+    '<a href="cheatsheets/">Printable cheat sheets</a><a href="packs/">PDF packs</a><a href="#/studio">Studio</a><a href="#/tour">Take the tour</a><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="https://kubedrill.eknathalabs.com" target="_blank" rel="noopener">KubeDrill<span class="sr"> (opens in a new tab)</span></a><a href="https://aatakode.eknathalabs.com" target="_blank" rel="noopener">AataKode<span class="sr"> (opens in a new tab)</span></a><a href="https://hopbyhop.eknathalabs.com" target="_blank" rel="noopener">Hop by Hop<span class="sr"> (opens in a new tab)</span></a><a href="https://db.eknathalabs.com" target="_blank" rel="noopener">DB Encyclopedia<span class="sr"> (opens in a new tab)</span></a><a href="#/interview">Interview questions</a><a href="#/practice">Practice</a><a href="#/glossary">Glossary</a><a href="#/terminal-labs">Terminal labs</a><a href="#/badges">Badges</a><a href="#/license">Open content license</a>' +
     '<span class="foot-note">Progress is saved in this browser only.</span>' +
     '<p class="foot-proof">' + plural(Object.keys(LES).length, 'lesson') + ' and ' + plural((D.games || []).length, 'game') + ', free, and they work offline once loaded.' +
     (D.counter ? ' <span class="visitors" id="visitors" role="status" aria-label="Visitor count" hidden></span>' : '') + '</p>' +
@@ -886,9 +886,9 @@ function lessonView(mid, slug) {
   if (!LOADED[mid]) {
     var here = location.hash; view.after = null; view.cleanup = null;
     view.title = l.title + ' | MARGA by EknathaLabs'; view.nav = 'paths';
-    view.html = '<section class="page-head wrap"><h1>' + e(l.title) + '</h1><p class="lede" role="status" id="lload">Loading the lesson.</p></section>';
+    view.html = '<section class="page-head wrap"><h1>' + e(l.title) + '</h1><p class="lede" role="status" id="lload">Loading the lesson.</p><span class="r68-sk" style="height:1.1rem;width:70%;margin:.6rem 0" aria-hidden="true"></span><span class="r68-sk" style="height:1.1rem;width:55%;margin:.6rem 0" aria-hidden="true"></span><span class="r68-sk" style="height:7rem;width:100%;margin:.9rem 0" aria-hidden="true"></span></section>';
     loadModule(mid).then(function () { if (location.hash === here) route(); }, function () {
-      var n = $('#lload'); if (n) n.innerHTML = 'This lesson could not load. Check your connection, then <a href="' + e(here) + '" onclick="location.reload();return false">reload the page</a>.';
+      var n = $('#lload'); if (n) n.innerHTML = 'This lesson could not load. Check your connection, then <a href="' + e(here) + '" data-reload="1">reload the page</a>.'; var rl = n && n.querySelector('[data-reload]'); if (rl) rl.addEventListener('click', function (ev) { ev.preventDefault(); location.reload(); });
     });
     return;
   }
@@ -963,7 +963,7 @@ function nextButton(id, nxt) {
 
 /* ----- quiz ----- */
 function wrongExplain(q, oi, ok) {
-  var ox = q.ox || [], any = ox.some(function (x) { return x; }), h = '';
+  var ox = (q.ox || []).map(function (x) { return x && String(x).trim().length >= 15 ? x : ''; }), any = ox.some(function (x) { return x; }), h = '';
   if (!ok) {
     h += '<p class="wrong-pick"><strong>You chose:</strong> ' + e(q.options[oi]) + (ox[oi] ? '. ' + e(ox[oi]) : '. It does not answer the question as asked.') + '</p>' +
       '<p class="wrong-right"><strong>The correct answer:</strong> ' + e(q.options[q.answer]) + '</p>';
@@ -1231,10 +1231,56 @@ function labsView() {
   view.after = null;
 }
 
+/* ----- error log on this device: the last 20 script errors, never sent anywhere; copied by hand into a bug report ----- */
+(function () {
+  function add(msg, src, line) {
+    try {
+      var l = JSON.parse(localStorage.getItem('ea.errlog') || '[]'); if (!Array.isArray(l)) l = [];
+      l.push({ t: new Date().toISOString(), m: String(msg || '').slice(0, 300), s: String(src || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 120), l: line || 0, h: String(location.hash || '').slice(0, 80) });
+      localStorage.setItem('ea.errlog', JSON.stringify(l.slice(-20)));
+    } catch (x) { /* ignore */ }
+  }
+  window.addEventListener('error', function (ev) { if (ev && ev.message) add(ev.message, ev.filename, ev.lineno); });
+  window.addEventListener('unhandledrejection', function (ev) { add('Unhandled promise: ' + (ev && ev.reason && (ev.reason.message || ev.reason)), '', 0); });
+})();
+function diagText() {
+  var v = ''; try { var sc = document.querySelector('script[src*="bundle.js"],script[src*="app.js"]'); v = ((sc && sc.getAttribute('src')) || '').split('v=')[1] || ''; } catch (x) { /* ignore */ }
+  var l = []; try { l = JSON.parse(localStorage.getItem('ea.errlog') || '[]'); } catch (x) { l = []; }
+  return 'MARGA diagnostics\nBuild: ' + v + '\nBrowser: ' + navigator.userAgent + '\nScreen: ' + screen.width + 'x' + screen.height + '\nOffline files: ' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'active' : 'not active') + '\nErrors kept on this device: ' + l.length + '\n' +
+    l.map(function (x) { return x.t + ' ' + x.m + ' (' + x.s + ':' + x.l + ') at ' + x.h; }).join('\n');
+}
+
 /* ----- progress ----- */
+/* An import file is data from outside: keep only plain JSON values, drop dangerous or odd keys, cap depth, lengths and sizes. */
+function cleanImport(x, depth) {
+  if (x === null || typeof x === 'boolean') return x;
+  if (typeof x === 'number') return isFinite(x) ? x : 0;
+  if (typeof x === 'string') return x.length > 4000 ? x.slice(0, 4000) : x;
+  if (depth > 7) return undefined;
+  if (Array.isArray(x)) { var a = []; for (var i = 0; i < x.length && i < 2000; i++) { var v = cleanImport(x[i], depth + 1); if (v !== undefined) a.push(v); } return a; }
+  if (typeof x === 'object') {
+    var o = {}, n = 0;
+    for (var k in x) {
+      if (!Object.prototype.hasOwnProperty.call(x, k) || k === '__proto__' || k === 'constructor' || k === 'prototype' || !/^[A-Za-z0-9_.:#\/ -]{1,160}$/.test(k)) continue;
+      if (++n > 5000) break;
+      var cv = cleanImport(x[k], depth + 1); if (cv !== undefined) o[k] = cv;
+    }
+    return o;
+  }
+  return undefined;
+}
+/* backup reminder: quiet, once a month at most, only when there is progress worth keeping */
+function daysSince(key) { try { var t = parseInt(localStorage.getItem(key) || '0', 10); return t ? Math.floor((Date.now() - t) / 86400000) : null; } catch (x) { return null; } }
+function backupLine() { var d = daysSince('ea.lastExport'); return d === null ? 'You have not exported a backup yet.' : d === 0 ? 'Last backup: today.' : 'Last backup: ' + d + (d === 1 ? ' day ago.' : ' days ago.'); }
+function backupDue() {
+  var n = 0; for (var k in S.lessons) { if (S.lessons[k] && S.lessons[k].done) n++; }
+  if (n < 10) return false;
+  var x = daysSince('ea.lastExport'), l = daysSince('ea.backupLater');
+  return (x === null || x >= 30) && (l === null || l >= 30);
+}
 function importText(text) {
         try {
-          var o = JSON.parse(text);
+          var o = cleanImport(JSON.parse(text), 0);
           if (!o || o.v !== 1 || !o.lessons || typeof o.lessons !== 'object' || Array.isArray(o.lessons) || !Array.isArray(o.days)) throw new Error('bad');
           var added = 0, k;
           /* merge, never lose local progress: a lesson stays done if either side has it done */
@@ -1293,7 +1339,10 @@ function progressView() {
     '<h2 class="sub-h">Your callsign</h2><div class="actions"><button class="btn btn-quiet" type="button" data-act="me">' + 'Change callsign</button></div><p class="small">Saved only on this device. Resetting progress keeps your callsign.</p>' +
     '<h2 class="sub-h">Your data</h2><div class="actions"><button class="btn btn-quiet" type="button" data-act="export">Export progress</button>' +
     '<label class="btn btn-quiet file">Import progress<input type="file" accept="application/json" id="import-file"></label>' +
-    '<button class="btn btn-quiet danger" type="button" data-act="reset" id="reset-btn">Reset all progress</button></div></div>';
+    '<button class="btn btn-quiet" type="button" data-act="clear-offline">Clear offline copy</button>' +
+    '<button class="btn btn-quiet" type="button" data-act="copy-diag">Copy diagnostics</button>' +
+    '<button class="btn btn-quiet danger" type="button" data-act="reset" id="reset-btn">Reset all progress</button></div>' +
+    '<p class="small">' + backupLine() + ' Clearing the offline copy removes saved page files only. Your progress stays.</p></div>';
   view.after = function () {
     $('#import-file').addEventListener('change', function (ev) {
       var f = ev.target.files[0]; if (!f) return;
@@ -1550,7 +1599,20 @@ document.addEventListener('click', function (ev) {
     var url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = 'marga-progress-' + dayKey() + '.json'; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    try { localStorage.setItem('ea.lastExport', String(Date.now())); } catch (x) { /* ignore */ }
     toast('Progress exported.');
+  } else if (a === 'clear-offline') {
+    if (act.getAttribute('data-armed')) {
+      var done = function () { toast('Offline copy cleared. The page reloads and downloads fresh files.'); setTimeout(function () { location.reload(); }, 600); };
+      Promise.all([(navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : Promise.resolve()), (window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve())]).then(done, done);
+    } else { act.setAttribute('data-armed', '1'); act.textContent = 'Select again to clear the offline copy'; setTimeout(function () { if (act.isConnected) { act.removeAttribute('data-armed'); act.textContent = 'Clear offline copy'; } }, 5000); }
+  } else if (a === 'copy-diag') {
+    var dt = diagText();
+    var okc = function () { toast('Diagnostics copied. Paste them into a bug report. They contain no progress data.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(dt).then(okc, function () { toast('Could not copy. Select and copy this instead: ' + dt.slice(0, 80)); }); else toast('Copy is not available in this browser.');
+  } else if (a === 'backup-later') {
+    try { localStorage.setItem('ea.backupLater', String(Date.now())); } catch (x) { /* ignore */ }
+    var bn = act.closest('.r68-backup'); if (bn) bn.remove();
   } else if (a === 'reset') {
     if (act.getAttribute('data-armed')) { S = fresh(); save(); renderChrome(); toast('Progress reset. Your callsign is kept.'); route(); }
     else { act.setAttribute('data-armed', '1'); act.textContent = 'Select again to confirm reset'; setTimeout(function () { if (act.isConnected) { act.removeAttribute('data-armed'); act.textContent = 'Reset all progress'; } }, 5000); }
@@ -1568,7 +1630,26 @@ window.addEventListener('hashchange', function () { pmOpen(false); moreOpen(fals
 var actions = {};
 actions['mod-filter'] = function (el) { modFilter = el.getAttribute('data-f'); applyModView(); };
 actions['mod-compact'] = function (el) { try { localStorage.setItem('ea.modcompact', el.checked ? '1' : '0'); } catch (x) { /* ignore */ } applyModView(); };
-var afterHooks = [];
+var afterHooks = [function (h) {
+  /* next steps: one row at the end of every lesson that links to the practice for the same skill */
+  var lm = h.match(/^\/lesson\/([\w-]+)\/([\w-]+)$/); if (!lm || $('#main .r68-next')) return;
+  var mid = lm[1], lid = lm[1] + '/' + lm[2], items = [];
+  var tl = (D.termlabs || []).filter(function (x) { return x.lesson === lid; })[0] || (D.termlabs || []).filter(function (x) { return x.module === mid; })[0];
+  if (tl) items.push(['#/terminal-lab/' + tl.id, 'Terminal lab', tl.title]);
+  if (SHEETS && SHEETS[mid]) items.push(['#/cheatsheet/' + mid, 'Cheat sheet', SHEETS[mid].title]);
+  if ((D.drills || []).some(function (x) { return x.module === mid; })) items.push(['#/drills/' + mid, 'Troubleshooting drills', 'Five short cases']);
+  var gm = (D.games || []).filter(function (x) { return x.module === mid; })[0]; if (gm) items.push(['#/game/' + gm.id, 'Incident game', gm.title]);
+  if ((IV || []).some(function (x) { return x.module === mid; })) items.push(['#/interview/' + mid, 'Interview questions', 'Practise your answers']);
+  if (!items.length) return;
+  var box = document.createElement('nav'); box.className = 'wrap r68-next'; box.setAttribute('aria-label', 'Practise this skill');
+  box.innerHTML = '<h2 class="sub-h">Practise this skill</h2><ul>' + items.map(function (i) { return '<li><a href="' + e(i[0]) + '"><strong>' + e(i[1]) + '</strong><span>' + e(i[2]) + '</span></a></li>'; }).join('') + '</ul>';
+  $('#main').appendChild(box);
+}, function (h) {
+  if (h !== '/' || !backupDue() || $('#main .r68-backup')) return;
+  var box = document.createElement('div'); box.className = 'wrap r68-backup';
+  box.innerHTML = '<p class="small" role="note">Your progress lives only in this browser. <button type="button" class="btn btn-quiet" data-act="export">Export a backup</button> <button type="button" class="btn btn-quiet" data-act="backup-later">Not now</button></p>';
+  var m = $('#main'); m.insertBefore(box, m.firstChild);
+}];
 var api = {
   extraIndex: [], D: D, MODS: MODS, MOD: MOD, LES: LES, LIVE: LIVE, PATH: PATH, LEVELS: LEVELS, IV: IV,
   $: $, $$: $$, e: e, plural: plural, shuffle: shuffle, hours: hours, whyLine: whyLine,
@@ -1623,6 +1704,10 @@ if (typeof window.MargaR61 === "function") window.MargaR61(api);
 if (typeof window.MargaR62 === "function") window.MargaR62(api);
 if (typeof window.MargaR63 === "function") window.MargaR63(api);
 if (typeof window.MargaR64 === "function") window.MargaR64(api);
+if (typeof window.MargaR65 === "function") window.MargaR65(api);
+if (typeof window.MargaR66 === "function") window.MargaR66(api);
+if (typeof window.MargaR67 === "function") window.MargaR67(api);
+if (typeof window.MargaR68 === "function") window.MargaR68(api);
 if (typeof window.MargaTour === "function") window.MargaTour(api);
 if (typeof window.MargaGuru === "function") window.MargaGuru(api);
 if (typeof window.MargaJourney === "function") window.MargaJourney(api);

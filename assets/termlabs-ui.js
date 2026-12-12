@@ -32,10 +32,13 @@ function loadEngine() {
 }
 
 /* ---------------------------------------------------------------- index */
+function isCap(l) { return !!l && /^cap-/.test(l.id); }
+var CAP_CHECKS = 3;
+function capLabel(n) { return 'Hints unlock after ' + CAP_CHECKS + ' checks (' + Math.min(n, CAP_CHECKS) + ' of ' + CAP_CHECKS + ' done)'; }
 function labRow(l) {
   var lesson = l.lesson && A.LES[l.lesson] ? A.LES[l.lesson] : null;
   return '<li class="tl-item"><div><h3><a href="#/terminal-lab/' + e(l.id) + '">' + e(l.title) + '</a></h3><p>' + e(l.summary) + '</p>' +
-    '<p class="small">' + e(l.level) + ' | ' + l.minutes + ' min' + (lesson ? ' | Goes with the lesson <a href="' + A.hrefLesson(l.lesson) + '">' + e(lesson.title) + '</a>' : '') + '</p></div>' +
+    '<p class="small">' + (isCap(l) ? 'Capstone | ' : '') + e(l.level) + ' | ' + l.minutes + ' min' + (lesson ? ' | Goes with the lesson <a href="' + A.hrefLesson(l.lesson) + '">' + e(lesson.title) + '</a>' : '') + '</p></div>' +
     '<span class="chip' + (isDone(l.id) ? ' pass' : '') + '">' + (isDone(l.id) ? 'Done' : 'Not done') + '</span></li>';
 }
 function indexView(mod) {
@@ -255,6 +258,8 @@ async function runChecks() {
   var rs;
   try { rs = await cur.T.evalChecks(cur.s, cur.lab.checks); } catch (x) { rs = [{ ok: false, label: 'The checker failed', detail: String(x && x.message || x) }]; }
   setBusy(false); btn.disabled = false;
+  cur.checks = (cur.checks || 0) + 1;
+  if (isCap(cur.lab)) { var hb1 = $('#tl-hint'); if (hb1 && cur.hintsShown < cur.lab.hints.length && !cur.hardMode) { if (cur.checks >= CAP_CHECKS) { hb1.disabled = false; hb1.textContent = 'Show the next hint (' + cur.hintsShown + ' of ' + cur.lab.hints.length + ' shown)'; } else hb1.textContent = capLabel(cur.checks); } }
   var pass = rs.filter(function (r) { return r.ok; }).length, all = pass === rs.length;
   var html = '<div class="drill-res ' + (all ? 'ok' : 'no') + '"><p><strong>' + (all ? 'All checks passed.' : pass + ' of ' + rs.length + ' checks passed.') + '</strong></p>' + resultsHtml(rs) + '</div>';
   if (all) {
@@ -274,6 +279,7 @@ A.onAct('tl-check', runChecks);
 function rung(i, n) { return n < 2 || i === 0 ? 'Nudge' : i >= n - 1 ? 'Nearly the answer' : 'Pointer'; }
 A.onAct('tl-hint', function () {
   var l = cur.lab; if (cur.hintsShown >= l.hints.length) return;
+  if (isCap(l) && (cur.checks || 0) < CAP_CHECKS) return;
   cur.hintsShown++;
   var ol = $('#tl-hints'); ol.hidden = false;
   var li = document.createElement('li'); li.innerHTML = '<span class="rung">' + rung(cur.hintsShown - 1, l.hints.length) + '.</span> ' + plain(l.hints[cur.hintsShown - 1]); ol.appendChild(li);
@@ -346,7 +352,7 @@ async function startSession(reset) {
   var T = cur.T, lab = cur.lab;
   cur.s = T.newLab(lab, { tty: true, edit: editHook, python: pyHook });
   cur.hist = []; cur.hi = 0; cur.pending = ''; cur.busy = false; cur.last = null;
-  if (cur.hardMode) { cur.hardMode = false; var shown = $('#tl-hints') ? $('#tl-hints').children.length : 0; cur.hintsShown = shown; var hb = $('#tl-hint'), sb2 = $('#tl-sol'); if (hb) hb.disabled = shown >= lab.hints.length; if (sb2) sb2.disabled = false; }
+  if (cur.hardMode) { cur.hardMode = false; var shown = $('#tl-hints') ? $('#tl-hints').children.length : 0; cur.hintsShown = shown; var hb = $('#tl-hint'), sb2 = $('#tl-sol'); if (hb) hb.disabled = shown >= lab.hints.length || (isCap(lab) && (cur.checks || 0) < CAP_CHECKS); if (sb2) sb2.disabled = false; }
   var xb = $('#tl-explain'); if (xb) xb.innerHTML = ''; var wb0 = $('#tl-whybtn'); if (wb0) wb0.hidden = true;
   var o = out(); o.textContent = '';
   put((reset ? 'The lab was reset to its starting state.\n' : '') + 'Simulated terminal. Type help to list the commands. Tab completes, Up and Down show history.\n', 'tl-note');
@@ -388,6 +394,7 @@ function labView(id) {
     '<p class="small tl-help">Press Enter to run a command. Press Escape and then Tab to move focus out of the terminal. <span id="tl-leave" role="status"></span></p></div></div></div></div>';
   view.after = function () {
     cur = { lab: lab, base: lab, vi: 0, T: null, s: null, hist: [], hi: 0, pending: '', busy: false, hintsShown: 0, solShown: false, leave: false };
+    if (isCap(lab)) { var hb0 = $('#tl-hint'); if (hb0) { hb0.disabled = true; hb0.textContent = capLabel(0); } }
     var o = out(); o.textContent = 'Loading the terminal...\n';
     loadEngine().then(function (T) {
       if (!cur || cur.lab !== lab || !$('#tl-out')) return;

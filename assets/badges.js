@@ -6,9 +6,20 @@
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 var CAUTION1 = 'Self-reported completion record from MARGA by EknathaLabs. Not a certification, degree or qualification.';
 var CAUTION2 = 'The verification code only checks that the name, badge and date match each other. It does not confirm identity.';
-var HUES = { 'cilium-ebpf': 175, 'ai-serving-k8s': 305, 'delivery-tooling': 100, 'agent-platforms': 280, 'finops': 142, 'secrets-pki': 335, 'linux-internals': 48, 'troubleshooting-scenarios': 12, 'reliability-practice': 170, 'infra-design': 262, 'data-platform': 190, 'multi-cloud': 210, 'platform-tools': 160, 'obs-deep': 22, 'k8s-supply-chain': 318, 'iac-beyond': 272, 'leadership': 38, 'ai-infra': 300, 'rust-infra': 25, 'db-ops': 200, 'python-ops': 55, platform: 292, 'k8s-exam': 215, cka: 235, cks: 350, 'k8s-control-plane': 245, 'k8s-lifecycle': 228, 'k8s-network': 188, 'k8s-resources': 150, 'k8s-security': 5, kubevirt: 205, ceph: 12, vault: 45, proxies: 100, messaging: 320, 'cfn-bicep': 255, gcp: 225, baremetal: 18, 'service-mesh': 175, 'system-design': 48, 'cloud-iam': 200, 'k8s-ops': 250, argocd: 28, llm: 262, prompting: 292, 'claude-skills': 20, mcp: 168, mlops: 142, aiops: 330, 'aiops-practice': 346, ai: 262, linux: 28, git: 12, go: 190, helm: 222, bash: 150, python: 52, networking: 195, docker: 212, cicd: 120, kubernetes: 235, terraform: 268, ansible: 352, cloud: 176, databases: 305, observability: 18, sre: 78, security: 332, devops: 215, devsecops: 332, virtualization: 160, storage: 38, 'sql-ops': 290, 'gpu-serving': 120, openstack: 8 };
+var HUES = { 'backup-recovery': 205, 'ai-observability': 265, 'caching': 18, 'k3s-edge': 172, 'linux-perf': 35, 'cloud-networking': 195, 'k8s-databases': 215, 'devsecops-pipeline': 265, 'k8s-dr': 205, 'k8s-autoscaling': 128, 'policy-as-code': 325, 'cilium-ebpf': 175, 'ai-serving-k8s': 305, 'delivery-tooling': 100, 'agent-platforms': 280, 'finops': 142, 'secrets-pki': 335, 'linux-internals': 48, 'troubleshooting-scenarios': 12, 'reliability-practice': 170, 'infra-design': 262, 'data-platform': 190, 'multi-cloud': 210, 'platform-tools': 160, 'obs-deep': 22, 'k8s-supply-chain': 318, 'iac-beyond': 272, 'leadership': 38, 'ai-infra': 300, 'rust-infra': 25, 'db-ops': 200, 'python-ops': 55, platform: 292, 'k8s-exam': 215, cka: 235, cks: 350, 'k8s-control-plane': 245, 'k8s-lifecycle': 228, 'k8s-network': 188, 'k8s-resources': 150, 'k8s-security': 5, kubevirt: 205, ceph: 12, vault: 45, proxies: 100, messaging: 320, 'cfn-bicep': 255, gcp: 225, baremetal: 18, 'service-mesh': 175, 'system-design': 48, 'cloud-iam': 200, 'k8s-ops': 250, argocd: 28, llm: 262, prompting: 292, 'claude-skills': 20, mcp: 168, mlops: 142, aiops: 330, 'aiops-practice': 346, ai: 262, linux: 28, git: 12, go: 190, helm: 222, bash: 150, python: 52, networking: 195, docker: 212, cicd: 120, kubernetes: 235, terraform: 268, ansible: 352, cloud: 176, databases: 305, observability: 18, sre: 78, security: 332, devops: 215, devsecops: 332, virtualization: 160, storage: 38, 'sql-ops': 290, 'gpu-serving': 120, openstack: 8 };
 /* Each symbol is drawn on a 24 by 24 grid so the shape, not only the colour, tells badges apart. */
 var SYM = {
+  'backup-recovery': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>',
+  'ai-observability': '<path d="M3 12h4l3-8 4 16 3-8h4"/><circle cx="12" cy="12" r="10"/>',
+  'caching': '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  'k3s-edge': '<path d="M4 18h16"/><path d="M7 18v-6h10v6"/><path d="M12 12V6"/><path d="M9 8a4 4 0 0 1 6 0"/>',
+  'linux-perf': '<path d="M3 17a9 9 0 0 1 18 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1"/>',
+  'cloud-networking': '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7 8l4 8M17 8l-4 8"/>',
+  'k8s-databases': '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  'devsecops-pipeline': '<path d="M5 6h14M5 12h14M5 18h14"/><path d="M15 3l2 3-2 3M9 15l-2 3 2 3"/>',
+  'k8s-dr': '<path d="M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 5"/>',
+  'k8s-autoscaling': '<path d="M4 20V4M4 20h16"/><path d="M8 16l4-4 3 3 5-6"/>',
+  'policy-as-code': '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   'agent-platforms': '<rect x="6" y="7" width="12" height="10" rx="2"/><path d="M12 7V4M9 11h.01M15 11h.01M9.5 14.5h5M4 11v3M20 11v3"/>',
   'finops': '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5c0-1 1-1.7 2.5-1.7s2.5.7 2.5 1.7-1 1.5-2.5 1.8-2.5.8-2.5 1.8 1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>',
   'secrets-pki': '<path d="M14 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><path d="M10 12l-6 6v3h3v-2h2v-2h2"/><circle cx="15.5" cy="8.5" r="1"/>',
@@ -85,6 +96,7 @@ var SYM = {
   devsecops: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9a2 2 0 0 1 4 0v2"/>',
   ai: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>'
 };
+window.MargaBadgeArt = { HUES: HUES, SYM: SYM };
 var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function fnv(str) { var h = 0x811c9dc5; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
 function normName(n) { return String(n || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
