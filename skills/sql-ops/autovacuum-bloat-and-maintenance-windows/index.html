@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autovacuum, bloat and maintenance windows | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep tables healthy by tuning autovacuum, measuring bloat, avoiding transaction ID wraparound and planning safe maintenance. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/autovacuum-bloat-and-maintenance-windows/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Autovacuum, bloat and maintenance windows | SQL performance and database operations">
+<meta property="og:description" content="Keep tables healthy by tuning autovacuum, measuring bloat, avoiding transaction ID wraparound and planning safe maintenance. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/autovacuum-bloat-and-maintenance-windows/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Autovacuum, bloat and maintenance windows | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/autovacuum-bloat-and-maintenance-windows/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Autovacuum, bloat and maintenance windows","description":"Keep tables healthy by tuning autovacuum, measuring bloat, avoiding transaction ID wraparound and planning safe maintenance.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Autovacuum, bloat and maintenance windows</h1><p class="lede">Keep tables healthy by tuning autovacuum, measuring bloat, avoiding transaction ID wraparound and planning safe maintenance.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Updates and deletes in PostgreSQL create new row versions and leave old ones behind. Autovacuum reclaims them in the background. When it cannot keep up, or cannot remove rows because something still needs them, tables bloat and performance drops.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Dead tuples, bloat and what autovacuum does</li>
+<li>Finding what blocks vacuum</li>
+<li>Tuning autovacuum for busy tables</li>
+<li>Transaction ID wraparound and safe maintenance</li>
+</ul>
+<h2 id="watch-vacuum">Watch vacuum</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> relname, n_live_tup, n_dead_tup,
+       last_autovacuum, last_autoanalyze
+<span class="hljs-keyword">FROM</span> pg_stat_user_tables
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> n_dead_tup <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">10</span>;</code></pre></div>
+<p>A growing <code>n_dead_tup</code> with an old <code>last_autovacuum</code> means vacuum is behind. Track table and index size over time, because steady growth with a constant row count is bloat.</p>
+<h2 id="what-blocks-cleanup">What blocks cleanup</h2>
+<p>Vacuum cannot remove a row version that some transaction might still see.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> pid, now() <span class="hljs-operator">-</span> xact_start <span class="hljs-keyword">AS</span> age, state, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity
+<span class="hljs-keyword">WHERE</span> xact_start <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> age <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">5</span>;
+
+<span class="hljs-keyword">SELECT</span> slot_name, active, restart_lsn <span class="hljs-keyword">FROM</span> pg_replication_slots;</code></pre></div>
+<p>Long transactions, idle-in-transaction sessions and inactive replication slots are the usual causes. Fix them first, then tune.</p>
+<h2 id="tuning">Tuning</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">ALTER TABLE</span> events <span class="hljs-keyword">SET</span> (
+  autovacuum_vacuum_scale_factor <span class="hljs-operator">=</span> <span class="hljs-number">0.02</span>,
+  autovacuum_analyze_scale_factor <span class="hljs-operator">=</span> <span class="hljs-number">0.01</span>,
+  autovacuum_vacuum_cost_limit <span class="hljs-operator">=</span> <span class="hljs-number">2000</span>
+);</code></pre></div>
+<p>The default triggers at 20 percent dead rows, which is too late for huge tables. Lower the scale factor per hot table and raise the cost limit so vacuum works faster.</p>
+<h2 id="wraparound-and-maintenance">Wraparound and maintenance</h2>
+<p>Transaction IDs are finite. Monitor <code>age(datfrozenxid)</code> and keep it far from the limit. To shrink an already bloated table, use <code>pg_repack</code> or plan a <code>VACUUM FULL</code>, which locks the table, in a maintenance window with a rollback plan.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Autovacuum, bloat and maintenance windows fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Watch vacuum</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What blocks cleanup</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tuning</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Wraparound and maintenance</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Watch vacuum to What blocks cleanup; 2, What blocks cleanup to Tuning; 3, Tuning to Wraparound and maintenance.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Watch vacuum <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A growing n_dead_tup with an old last_autovacuum means vacuum is behind.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only raising autovacuum frequency when something blocks it.</dd></div><div class="dg-item"><dt>What blocks cleanup <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Vacuum cannot remove a row version that some transaction might still see.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting inactive replication slots.</dd></div><div class="dg-item"><dt>Tuning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The default triggers at 20 percent dead rows, which is too late for huge tables.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running VACUUM FULL during business hours.</dd></div><div class="dg-item"><dt>Wraparound and maintenance <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Transaction IDs are finite. Monitor age(datfrozenxid) and keep it far from the limit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring transaction ID age.</dd></div></dl></figure>
+<h2 id="incident-the-transaction-that-never-ended">Incident: The transaction that never ended</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An idle transaction blocked cleanup for three weeks.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">pid 8841  idle in transaction  xact_start: 21 days ago</span><span class="ln out">n_dead_tup: 184220001  last_autovacuum: 2 minutes ago</span><span class="ln out">table size: 412 GB (live data about 40 GB)</span></code></pre></div>
+<p>A script opened a transaction and never closed it. Autovacuum ran constantly but could not remove old rows. After the session was ended the team added idle_in_transaction_session_timeout and an alert on transactions older than 15 minutes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Only raising autovacuum frequency when something blocks it</li>
+<li>Forgetting inactive replication slots</li>
+<li>Running VACUUM FULL during business hours</li>
+<li>Ignoring transaction ID age</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/autovacuum-bloat-and-maintenance-windows">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../replicas-failover-and-switchover-operations/">Previous: Replicas, switchover and failover operations</a> <a href="../database-incident-runbook/">Next: A database incident runbook</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

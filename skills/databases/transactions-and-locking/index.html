@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transactions, isolation and locking | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn ACID, isolation levels, how locks and long transactions cause stalls, and how to find and resolve blocking and deadlocks. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/transactions-and-locking/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Transactions, isolation and locking | Databases for operators">
+<meta property="og:description" content="Learn ACID, isolation levels, how locks and long transactions cause stalls, and how to find and resolve blocking and deadlocks. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/transactions-and-locking/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Transactions, isolation and locking | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/transactions-and-locking/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Transactions, isolation and locking","description":"Learn ACID, isolation levels, how locks and long transactions cause stalls, and how to find and resolve blocking and deadlocks.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Transactions, isolation and locking</h1><p class="lede">Learn ACID, isolation levels, how locks and long transactions cause stalls, and how to find and resolve blocking and deadlocks.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A bank transfer must either move the money out and in, or do neither. Transactions give databases that promise. They also explain many production stalls, because a transaction that stays open too long holds locks that everyone else waits for.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>ACID in plain terms</li>
+<li>Isolation levels and the anomalies they prevent</li>
+<li>Row locks, table locks and deadlocks</li>
+<li>Finding blocking sessions and long transactions</li>
+</ul>
+<h2 id="acid">ACID</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Letter</th>
+<th>Meaning</th>
+<th>What it protects you from</th>
+</tr>
+</thead><tbody><tr>
+<td>Atomicity</td>
+<td>All statements in a transaction apply, or none</td>
+<td>Half-done transfers</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Constraints hold before and after</td>
+<td>Orphaned or invalid rows</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>Concurrent transactions do not see each other&#39;s partial work</td>
+<td>Reading unfinished data</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Committed data survives a crash</td>
+<td>Losing acknowledged writes</td>
+</tr>
+</tbody></table></div>
+<p>Durability comes from the <strong>write-ahead log (WAL)</strong>: changes are written to the log and flushed to disk before the commit is acknowledged.</p>
+<h2 id="a-transaction">A transaction</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">BEGIN</span>;
+<span class="hljs-keyword">UPDATE</span> accounts <span class="hljs-keyword">SET</span> balance <span class="hljs-operator">=</span> balance <span class="hljs-operator">-</span> <span class="hljs-number">100</span> <span class="hljs-keyword">WHERE</span> id <span class="hljs-operator">=</span> <span class="hljs-number">1</span>;
+<span class="hljs-keyword">UPDATE</span> accounts <span class="hljs-keyword">SET</span> balance <span class="hljs-operator">=</span> balance <span class="hljs-operator">+</span> <span class="hljs-number">100</span> <span class="hljs-keyword">WHERE</span> id <span class="hljs-operator">=</span> <span class="hljs-number">2</span>;
+<span class="hljs-keyword">COMMIT</span>;</code></pre></div>
+<p>If the server crashes between the two updates, neither remains after recovery.</p>
+<h2 id="isolation-levels">Isolation levels</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>Prevents</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>Read committed</td>
+<td>Reading uncommitted data</td>
+<td>Default in PostgreSQL. Each statement sees data committed before it began.</td>
+</tr>
+<tr>
+<td>Repeatable read</td>
+<td>Rows changing between two reads in one transaction</td>
+<td>Default in MySQL InnoDB.</td>
+</tr>
+<tr>
+<td>Serializable</td>
+<td>All anomalies, as if transactions ran one after another</td>
+<td>Can abort transactions that must be retried.</td>
+</tr>
+</tbody></table></div>
+<p>Stronger isolation costs more coordination. Applications using serializable mode must be ready to retry on a serialization failure.</p>
+<h2 id="locks">Locks</h2>
+<p>Writers lock the rows they change until commit or rollback. Readers normally do not block writers (PostgreSQL uses MVCC, keeping old versions visible to readers).</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> accounts <span class="hljs-keyword">WHERE</span> id <span class="hljs-operator">=</span> <span class="hljs-number">1</span> <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">UPDATE</span>;</code></pre></div>
+<p><code>FOR UPDATE</code> locks selected rows so you can safely read then update them. Schema changes (<code>ALTER TABLE</code>) take stronger table-level locks, and a waiting <code>ALTER</code> can queue behind a long transaction while blocking everyone behind it.</p>
+<p><strong>Deadlock</strong>: transaction A holds row 1 and waits for row 2, while B holds row 2 and waits for row 1. The database detects it, aborts one transaction and reports an error. Prevent deadlocks by updating rows in a consistent order and keeping transactions short.</p>
+<h2 id="find-blockers">Find blockers</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> blocked.pid <span class="hljs-keyword">AS</span> blocked_pid, blocking.pid <span class="hljs-keyword">AS</span> blocking_pid,
+       <span class="hljs-keyword">left</span>(blocking.query, <span class="hljs-number">60</span>) <span class="hljs-keyword">AS</span> blocking_query,
+       now() <span class="hljs-operator">-</span> blocking.xact_start <span class="hljs-keyword">AS</span> blocking_for
+<span class="hljs-keyword">FROM</span> pg_stat_activity blocked
+<span class="hljs-keyword">JOIN</span> pg_stat_activity blocking
+  <span class="hljs-keyword">ON</span> blocking.pid <span class="hljs-operator">=</span> <span class="hljs-keyword">ANY</span> (pg_blocking_pids(blocked.pid));
+
+<span class="hljs-keyword">SELECT</span> pid, state, now() <span class="hljs-operator">-</span> xact_start <span class="hljs-keyword">AS</span> xact_age, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity
+<span class="hljs-keyword">WHERE</span> xact_start <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> xact_age <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">5</span>;</code></pre></div>
+<p>Look for sessions in state <code>idle in transaction</code>. They hold locks (and stop cleanup of old row versions) while doing nothing. Protect yourself with timeouts:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">ALTER</span> ROLE app <span class="hljs-keyword">SET</span> idle_in_transaction_session_timeout <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;30s&#x27;</span>;
+<span class="hljs-keyword">ALTER</span> ROLE app <span class="hljs-keyword">SET</span> lock_timeout <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;5s&#x27;</span>;
+<span class="hljs-keyword">ALTER</span> ROLE app <span class="hljs-keyword">SET</span> statement_timeout <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;30s&#x27;</span>;</code></pre></div>
+<p>To end a stuck session: <code>SELECT pg_cancel_backend(pid);</code> cancels the query, and <code>pg_terminate_backend(pid)</code> ends the connection. Fix the cause in the application afterwards.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A developer opens a transaction, runs one UPDATE, and then goes to lunch without committing. What do other sessions experience?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Anyone who wants to change the same rows waits until the transaction ends, and the database cannot clean up old row versions. A lock_timeout or idle_in_transaction_session_timeout limits the damage.</p><p>Open transactions are not free. Keep them short.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How one long transaction becomes an outage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Long open transaction</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Schema change waits</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Queries pile up</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">User-facing outage</span><span class="dg-kind">Client</span></button></div><p class="sr">Flow in order: 1, Long open transaction to Schema change waits; 2, Schema change waits to Queries pile up; 3, Queries pile up to User-facing outage.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Long open transaction <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Holds row locks and an old snapshot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Idle in transaction sessions are invisible without monitoring.</dd></div><div class="dg-item"><dt>Schema change waits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ALTER TABLE queues for a lock behind the transaction.</dd><dd><span class="dg-k">If it fails or is weak:</span> The queued ALTER now blocks every new query.</dd></div><div class="dg-item"><dt>Queries pile up <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Connections fill with waiting statements.</dd><dd><span class="dg-k">If it fails or is weak:</span> The pool is exhausted and the app times out.</dd></div><div class="dg-item"><dt>User-facing outage <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Requests fail across the service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing the wrong session may make it worse.</dd></div></dl></figure>
+<h2 id="incident-the-migration-that-waited-for-a-lock">Incident: the migration that waited for a lock</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A routine ALTER TABLE queued behind a report transaction that had been open for forty minutes. New queries queued behind the ALTER, and the site went down in seconds.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql shop -c <span class="hljs-string">&quot;SELECT pid, state, now()-xact_start AS age FROM pg_stat_activity WHERE xact_start IS NOT NULL ORDER BY age DESC LIMIT 2&quot;</span></span></code></pre></div>
+<p>They cancelled the ALTER first, which freed the queue, set <code>lock_timeout</code> on migrations so they fail fast, and moved reports to a replica.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Holding a transaction open while calling another service</li>
+<li>Running schema changes with no lock timeout</li>
+<li>Ignoring <code>idle in transaction</code> sessions</li>
+<li>Retrying deadlocks forever without finding the order problem</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/transactions-and-locking">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../indexes-and-query-plans/">Previous: Indexes and reading query plans</a> <a href="../backups-and-recovery/">Next: Backups, point-in-time recovery and restore testing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

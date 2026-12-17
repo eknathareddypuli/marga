@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic shifting, retries and timeouts | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Shift traffic gradually between versions, set safe retries and timeouts and avoid retry storms in a service mesh. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/traffic-shifting-retries-and-timeouts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Traffic shifting, retries and timeouts | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Shift traffic gradually between versions, set safe retries and timeouts and avoid retry storms in a service mesh. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/traffic-shifting-retries-and-timeouts/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Traffic shifting, retries and timeouts | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/traffic-shifting-retries-and-timeouts/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Traffic shifting, retries and timeouts","description":"Shift traffic gradually between versions, set safe retries and timeouts and avoid retry storms in a service mesh.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Traffic shifting, retries and timeouts</h1><p class="lede">Shift traffic gradually between versions, set safe retries and timeouts and avoid retry storms in a service mesh.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Mesh routing rules let you release gradually and add resilience without changing code. They also let you hurt yourself with a single setting, so you need to understand how weights, retries and timeouts combine.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Weighted routing for canary releases</li>
+<li>Timeouts and retries that respect idempotency</li>
+<li>Circuit breaking and outlier detection</li>
+<li>Preventing retry storms</li>
+</ul>
+<h2 id="weighted-routing">Weighted routing</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualService</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hosts:</span> [<span class="hljs-string">api</span>]
+  <span class="hljs-attr">http:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">route:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span> {<span class="hljs-attr">host:</span> <span class="hljs-string">api</span>, <span class="hljs-attr">subset:</span> <span class="hljs-string">v1</span>}
+          <span class="hljs-attr">weight:</span> <span class="hljs-number">95</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span> {<span class="hljs-attr">host:</span> <span class="hljs-string">api</span>, <span class="hljs-attr">subset:</span> <span class="hljs-string">v2</span>}
+          <span class="hljs-attr">weight:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-string">3s</span>
+      <span class="hljs-attr">retries:</span>
+        <span class="hljs-attr">attempts:</span> <span class="hljs-number">2</span>
+        <span class="hljs-attr">perTryTimeout:</span> <span class="hljs-string">1s</span>
+        <span class="hljs-attr">retryOn:</span> <span class="hljs-string">connect-failure,refused-stream,503</span></code></pre></div>
+<p>Start the canary at a small weight, compare error rate and latency of the two subsets, and increase in steps. Roll back by setting the weight to zero.</p>
+<h2 id="timeouts-and-retries">Timeouts and retries</h2>
+<p>Work backwards from the user&#39;s deadline. If the caller waits 3 seconds, three tries at 3 seconds each are pointless. Retry only <strong>idempotent</strong> operations or failures that happened before the request was processed, such as connection failures. Retrying a payment POST can charge twice.</p>
+<h2 id="protecting-the-dependency">Protecting the dependency</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">DestinationRule</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">host:</span> <span class="hljs-string">api</span>
+  <span class="hljs-attr">trafficPolicy:</span>
+    <span class="hljs-attr">connectionPool:</span>
+      <span class="hljs-attr">http:</span> {<span class="hljs-attr">http1MaxPendingRequests:</span> <span class="hljs-number">100</span>, <span class="hljs-attr">maxRequestsPerConnection:</span> <span class="hljs-number">50</span>}
+    <span class="hljs-attr">outlierDetection:</span>
+      <span class="hljs-attr">consecutive5xxErrors:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">interval:</span> <span class="hljs-string">10s</span>
+      <span class="hljs-attr">baseEjectionTime:</span> <span class="hljs-string">30s</span></code></pre></div>
+<p><strong>Connection limits</strong> act as circuit breakers by failing fast when a service is overloaded. <strong>Outlier detection</strong> ejects unhealthy endpoints for a time. Together with a <strong>retry budget</strong>, they stop callers from piling more load onto a failing service.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Traffic shifting, retries and timeouts fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Weighted routing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Timeouts and retries</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Protecting the dependency</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Weighted routing to Timeouts and retries; 2, Timeouts and retries to Protecting the dependency.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Weighted routing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Start the canary at a small weight, compare error rate and latency of the two subsets, and increase in steps.</dd><dd><span class="dg-k">If it fails or is weak:</span> Per-try timeouts longer than the overall timeout.</dd></div><div class="dg-item"><dt>Timeouts and retries <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Work backwards from the user's deadline.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retrying non-idempotent requests.</dd></div><div class="dg-item"><dt>Protecting the dependency <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Connection limits act as circuit breakers by failing fast when a service is overloaded.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-retries-tripled-the-load">Incident: Retries tripled the load</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A small slowdown became an outage because every layer retried.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">frontend -&gt; api       attempts: 3</span><span class="ln out">api -&gt; db-proxy       attempts: 3</span><span class="ln out">db-proxy requests per second: 9x normal</span></code></pre></div>
+<p>Each layer added its own retries. A brief slowdown at the database was multiplied by nine, which kept it overloaded. The team kept retries at one layer, added timeouts that fit inside the caller&#39;s deadline and set circuit breakers so overloaded services reject quickly.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Retrying at every layer</li>
+<li>Retrying non-idempotent requests</li>
+<li>Per-try timeouts longer than the overall timeout</li>
+<li>Moving canary weights without watching per-version errors</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/traffic-shifting-retries-and-timeouts">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ingress-gateways-and-the-gateway-api/">Previous: Ingress gateways and the Gateway API</a> <a href="../mesh-authorization-and-zero-trust-policy/">Next: Mesh authorization and zero trust policy</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

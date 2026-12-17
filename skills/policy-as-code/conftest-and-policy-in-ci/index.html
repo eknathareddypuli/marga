@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conftest and policy in CI | Policy as code: Kyverno, OPA, Gatekeeper and Conftest | MARGA by EknathaLabs</title>
+<meta name="description" content="Run the same Rego rules on Kubernetes YAML, Terraform plans and Dockerfiles in the pull request so problems are fixed before merge. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/policy-as-code/conftest-and-policy-in-ci/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Conftest and policy in CI | Policy as code: Kyverno, OPA, Gatekeeper and Conftest">
+<meta property="og:description" content="Run the same Rego rules on Kubernetes YAML, Terraform plans and Dockerfiles in the pull request so problems are fixed before merge. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/policy-as-code/conftest-and-policy-in-ci/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Conftest and policy in CI | Policy as code: Kyverno, OPA, Gatekeeper and Conftest","item":"https://marga.eknathalabs.com/skills/policy-as-code/conftest-and-policy-in-ci/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Conftest and policy in CI","description":"Run the same Rego rules on Kubernetes YAML, Terraform plans and Dockerfiles in the pull request so problems are fixed before merge.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Policy as code: Kyverno, OPA, Gatekeeper and Conftest","url":"https://marga.eknathalabs.com/skills/policy-as-code/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Policy as code: Kyverno, OPA, Gatekeeper and Conftest</a></p><h1>Conftest and policy in CI</h1><p class="lede">Run the same Rego rules on Kubernetes YAML, Terraform plans and Dockerfiles in the pull request so problems are fixed before merge.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The cheapest time to fix a bad manifest is before it is merged. Conftest runs Rego policies against configuration files, so the pipeline can fail a pull request with a clear message and no cluster access.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What Conftest tests and how it finds files</li>
+<li>Writing deny and warn rules</li>
+<li>Testing Terraform plans as JSON</li>
+<li>Sharing a policy bundle between repositories</li>
+<li>Making failures useful to developers</li>
+</ul>
+<h2 id="what-conftest-does">What Conftest does</h2>
+<p>Conftest loads files in formats such as YAML, JSON, HCL, Dockerfile and INI, converts them to a common structure, and evaluates your Rego against each one. Rules named <code>deny</code> fail the run, <code>warn</code> prints a warning, and <code>violation</code> is also supported. The exit code is what the pipeline uses.</p>
+<h2 id="a-policy-for-manifests">A policy for manifests</h2>
+<p>Put policies in a <code>policy</code> folder. This rule rejects containers that use the latest tag or have no tag at all.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">package main
+
+deny[msg] {
+  input.kind == &quot;Deployment&quot;
+  container := input.spec.template.spec.containers[_]
+  not contains(container.image, &quot;:&quot;)
+  msg := sprintf(&quot;container %s must use a version tag&quot;, [container.name])
+}
+
+deny[msg] {
+  input.kind == &quot;Deployment&quot;
+  container := input.spec.template.spec.containers[_]
+  endswith(container.image, &quot;:latest&quot;)
+  msg := sprintf(&quot;container %s must not use the latest tag&quot;, [container.name])
+}</code></pre></div>
+<p>Run it in the repository root.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>conftest <span class="hljs-built_in">test</span> deploy/ --policy policy/</span><span class="ln out">FAIL - deploy/web.yaml - main - container web must not use the latest tag</span><span class="ln out">1 test, 0 passed, 0 warnings, 1 failure, 0 exceptions</span></code></pre></div>
+<h2 id="terraform-plans">Terraform plans</h2>
+<p>Policies on source HCL miss values that are only known at plan time. Produce a JSON plan and test that instead. In the plan, resource changes are listed under <code>resource_changes</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">terraform plan -out tfplan
+terraform show -json tfplan &gt; tfplan.json
+conftest <span class="hljs-built_in">test</span> tfplan.json --policy policy/terraform</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">package main
+
+deny[msg] {
+  rc := input.resource_changes[_]
+  rc.type == &quot;aws_s3_bucket_public_access_block&quot;
+  rc.change.after.block_public_acls == false
+  msg := sprintf(&quot;%s must block public ACLs&quot;, [rc.address])
+}</code></pre></div>
+<h2 id="sharing-policy">Sharing policy</h2>
+<p>Do not copy policy between repositories. Publish a bundle to an OCI registry with <code>conftest push</code> and pull it with <code>conftest pull</code> or the <code>--update</code> flag, pinned to a version. One platform repository owns the rules, application repositories consume them, and a version bump is a pull request.</p>
+<h2 id="making-failures-useful">Making failures useful</h2>
+<p>A developer who sees &quot;policy violation&quot; will ask for an exception. A message that names the resource, the rule and the fix will be followed. Add a link to a short doc in each message. Use <code>warn</code> for new rules for two weeks, then promote them to <code>deny</code>. Keep an exceptions file in the repository with an owner and an end date, reviewed in the same pull request.</p>
+<h2 id="testing-the-policy-itself">Testing the policy itself</h2>
+<p>Policies need tests too. Write <code>test_</code> rules with sample inputs, run <code>conftest verify</code>, and keep fixtures for objects that must pass and must fail. Run these tests in the policy repository so a rule change cannot break every pipeline silently.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Conftest and policy in CI</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pull request</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">CI job</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Policy bundle</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Result</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Pull request to CI job; 2, Policy bundle to CI job; 3, CI job to Result.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pull request <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Changes to YAML and Terraform.</dd><dd><span class="dg-k">If it fails or is weak:</span> Direct apply bypass.</dd></div><div class="dg-item"><dt>CI job <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Runs conftest test.</dd><dd><span class="dg-k">If it fails or is weak:</span> Job optional.</dd></div><div class="dg-item"><dt>Policy bundle <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Versioned Rego in a registry.</dd><dd><span class="dg-k">If it fails or is weak:</span> Floating version.</dd></div><div class="dg-item"><dt>Result <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Pass, warn or fail with a message.</dd><dd><span class="dg-k">If it fails or is weak:</span> Vague message.</dd></div></dl></figure>
+<h2 id="incident-a-policy-update-that-blocked-every-pipeline">Incident: A policy update that blocked every pipeline</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A shared bundle was updated and all pull requests failed with a syntax error.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>conftest <span class="hljs-built_in">test</span> deploy/ --update oci://registry.example.com/policy:latest</span><span class="ln out">Error: running test: load: loading policies: policy/main.rego:14: rego_parse_error: unexpected token</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The pipelines pulled the latest bundle, which contained an untested change. The bundle is now versioned, the policy repository runs conftest verify before publishing, and consuming repositories pin a version and update it by pull request.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Testing only source HCL and not the plan</li>
+<li>Pulling a policy bundle by a moving tag</li>
+<li>Messages that do not say what to change</li>
+<li>No tests for the policies themselves</li>
+<li>Making a new rule a hard failure on day one</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/policy-as-code/conftest-and-policy-in-ci">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/policy-as-code">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../opa-rego-and-gatekeeper/">Previous: OPA, Rego and Gatekeeper</a> <a href="../rolling-out-testing-and-measuring-policy/">Next: Rolling out, testing and measuring policy</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A database incident runbook | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Triage a database incident in order: confirm impact, check locks, connections, disk and replication, mitigate safely and write down what happened. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/database-incident-runbook/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="A database incident runbook | SQL performance and database operations">
+<meta property="og:description" content="Triage a database incident in order: confirm impact, check locks, connections, disk and replication, mitigate safely and write down what happened. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/database-incident-runbook/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"A database incident runbook | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/database-incident-runbook/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"A database incident runbook","description":"Triage a database incident in order: confirm impact, check locks, connections, disk and replication, mitigate safely and write down what happened.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>A database incident runbook</h1><p class="lede">Triage a database incident in order: confirm impact, check locks, connections, disk and replication, mitigate safely and write down what happened.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>During an incident people guess. A written order of checks removes guessing, shortens the time to a diagnosis and leaves evidence for the review afterwards.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The order of checks: scope, connections, locks, resources, replication, changes</li>
+<li>Queries that reveal each cause</li>
+<li>Choosing the smallest safe mitigation</li>
+<li>Capturing evidence for the postmortem</li>
+</ul>
+<h2 id="runbook-order">Runbook order</h2>
+<ol>
+<li><strong>Scope:</strong> who is affected, since when, which endpoints</li>
+<li><strong>Connections:</strong> are we at the limit or waiting on a pool</li>
+<li><strong>Long queries and locks:</strong> who blocks whom</li>
+<li><strong>Resources:</strong> CPU, memory, disk space and I/O</li>
+<li><strong>Replication:</strong> lag, broken replica, stuck slot</li>
+<li><strong>Changes:</strong> deploys, migrations, config or traffic changes</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">-- connections by state</span>
+<span class="hljs-keyword">SELECT</span> state, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-number">1</span> <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-number">2</span> <span class="hljs-keyword">DESC</span>;
+
+<span class="hljs-comment">-- longest running queries</span>
+<span class="hljs-keyword">SELECT</span> pid, now() <span class="hljs-operator">-</span> query_start <span class="hljs-keyword">AS</span> runtime, wait_event_type, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">70</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">WHERE</span> state <span class="hljs-operator">&lt;&gt;</span> <span class="hljs-string">&#x27;idle&#x27;</span> <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> runtime <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">5</span>;
+
+<span class="hljs-comment">-- who blocks whom</span>
+<span class="hljs-keyword">SELECT</span> pid, pg_blocking_pids(pid) <span class="hljs-keyword">AS</span> blocked_by, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">cardinality</span>(pg_blocking_pids(pid)) <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>;</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">df</span> -h /var/lib/postgresql
+iostat -x 1 3</code></pre></div>
+<h2 id="mitigate">Mitigate</h2>
+<p>Pick the smallest safe action: cancel a runaway query with <code>pg_cancel_backend</code>, terminate a blocker with <code>pg_terminate_backend</code>, pause a job, shed load or fail over if the server is truly unhealthy. A full disk may need removing old logs or WAL carefully, never deleting files in the data directory by hand. Restarting loses caches and hides evidence, so it is rarely the first step.</p>
+<h2 id="evidence">Evidence</h2>
+<p>Before changing anything, save the output of the queries above with a timestamp. Note each action and its effect. This record turns a stressful hour into a clear timeline for the review.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How A database incident runbook fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Runbook order</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Mitigate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Evidence</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Runbook order to Mitigate; 2, Mitigate to Evidence.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Runbook order <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Scope: who is affected, since when, which endpoints.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting WAL or data files to free space.</dd></div><div class="dg-item"><dt>Mitigate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pick the smallest safe action: cancel a runaway query with pg_cancel_backend, terminate a blocker with pg_terminate_backend, pause a job, shed load or fail over if the...</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting before collecting evidence.</dd></div><div class="dg-item"><dt>Evidence <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Before changing anything, save the output of the queries above with a timestamp.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing queries without finding the blocker.</dd></div></dl></figure>
+<h2 id="incident-afternoon-latency-spikes">Incident: Afternoon latency spikes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A report query held locks and used all connections each afternoon.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">active: 96 of 100 connections</span><span class="ln out">pid 7314  runtime 00:41:12  report_daily_totals</span><span class="ln out">54 queries blocked by pid 7314</span></code></pre></div>
+<p>An analyst&#39;s report ran in a transaction with an update, blocking the application. The on-call engineer cancelled it, saved the output, and the team moved reporting to a replica with a statement timeout and a lower connection limit for the reporting role.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting before collecting evidence</li>
+<li>Deleting WAL or data files to free space</li>
+<li>Killing queries without finding the blocker</li>
+<li>Skipping the review afterwards</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/database-incident-runbook">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../autovacuum-bloat-and-maintenance-windows/">Previous: Autovacuum, bloat and maintenance windows</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

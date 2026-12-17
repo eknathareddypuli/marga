@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replication lag, vacuum and day-two operations | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Monitor replication, understand autovacuum and bloat, and run changes and backups so the database stays healthy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/replication-lag-vacuum-and-day-two-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Replication lag, vacuum and day-two operations | SQL performance and database operations">
+<meta property="og:description" content="Monitor replication, understand autovacuum and bloat, and run changes and backups so the database stays healthy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/replication-lag-vacuum-and-day-two-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Replication lag, vacuum and day-two operations | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/replication-lag-vacuum-and-day-two-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Replication lag, vacuum and day-two operations","description":"Monitor replication, understand autovacuum and bloat, and run changes and backups so the database stays healthy.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Replication lag, vacuum and day-two operations</h1><p class="lede">Monitor replication, understand autovacuum and bloat, and run changes and backups so the database stays healthy.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A database that works on launch day needs care for years: copies must keep up, old rows must be cleaned out, backups must restore, and changes must not hurt users.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Streaming replication and how to measure lag</li>
+<li>Vacuum, autovacuum and table bloat</li>
+<li>Safe schema changes</li>
+<li>Backups, point-in-time recovery and restore tests</li>
+</ul>
+<h2 id="replication-and-lag">Replication and lag</h2>
+<p>A <strong>primary</strong> sends its write-ahead log (WAL) to <strong>standbys</strong>, which replay it. Lag is the delay before a change on the primary is visible on a standby. Reading from a standby that is behind can show old data, such as a user&#39;s order missing right after it was placed.</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">primary$ psql -c &quot;SELECT client_addr, state, pg_wal_lsn_diff(sent_lsn, replay_lsn) AS bytes_behind, replay_lag FROM pg_stat_replication;&quot;</span><span class="ln out"> client_addr | state     | bytes_behind | replay_lag</span><span class="ln out">-------------+-----------+--------------+-----------------</span><span class="ln out"> 10.0.2.21   | streaming |   1572864000 | 00:07:41.28</span><span class="ln out">standby$ psql -c &quot;SELECT now() - pg_last_xact_replay_timestamp() AS delay;&quot;</span><span class="ln out"> delay</span><span class="ln out">-----------------</span><span class="ln out"> 00:07:44.1</span></code></pre></div>
+<p>Common causes of lag: a heavy write burst, a slow standby disk, a long query on the standby that conflicts with replay (the setting <code>max_standby_streaming_delay</code> decides who gives way), or the network. A <strong>replication slot</strong> keeps WAL for a standby that is offline, and if the standby never returns the primary&#39;s disk fills with WAL. Monitor slots and drop abandoned ones.</p>
+<h2 id="vacuum-and-bloat">Vacuum and bloat</h2>
+<p>When a row is updated or deleted, the old version stays until <strong>vacuum</strong> removes it. <strong>Autovacuum</strong> runs vacuum automatically when about 20 percent of a table (the <code>autovacuum_vacuum_scale_factor</code>) plus a small base has changed. On a table with 500 million rows that means 100 million dead rows before it starts, which is far too late. Lower the factor for big, busy tables:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ALTER TABLE events SET (autovacuum_vacuum_scale_factor = 0.02);</code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT relname, n_live_tup, n_dead_tup, last_autovacuum FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 2;&quot;</span></span><span class="ln out"> relname | n_live_tup | n_dead_tup | last_autovacuum</span><span class="ln out">---------+------------+------------+---------------------</span><span class="ln out"> events  |  412000000 |   96000000 | 2026-09-30 03:12:10</span></code></pre></div>
+<p>Vacuum cannot remove a row version that some open transaction might still see, so a long transaction (see the locks lesson) keeps dead rows alive. <strong>Bloat</strong> is the wasted space left behind. <code>VACUUM</code> marks it reusable; it does not shrink the file. To shrink a table, use <code>pg_repack</code> or <code>VACUUM FULL</code> (which locks the table).</p>
+<p>A related risk is <strong>transaction ID wraparound</strong>: transaction numbers are finite, and vacuum must freeze old rows. If autovacuum cannot keep up, PostgreSQL eventually refuses writes to protect data. Monitor <code>age(datfrozenxid)</code>.</p>
+<h2 id="safe-schema-changes">Safe schema changes</h2>
+<ul>
+<li>Add columns as nullable with no default or with a constant default (cheap on current versions), then backfill in batches.</li>
+<li>Create indexes with <code>CONCURRENTLY</code>.</li>
+<li>Add constraints as <code>NOT VALID</code> and validate later, so the lock is short.</li>
+<li>Set <code>lock_timeout</code> for the migration, and run it when traffic is low.</li>
+<li>Keep changes backward compatible, so old and new application versions both work during a deploy.</li>
+</ul>
+<h2 id="backups">Backups</h2>
+<ul>
+<li><strong>Logical</strong> backups (<code>pg_dump</code>) are portable and slow to restore on big databases.</li>
+<li><strong>Physical</strong> backups with WAL archiving (tools such as pgBackRest) allow <strong>point-in-time recovery</strong>: restore to the minute before the bad change.</li>
+<li>Replication is not a backup: a mistaken <code>DELETE</code> replicates to every standby in seconds.</li>
+<li>Decide RPO and RTO, then restore to a scratch server regularly and run a query that checks the data.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Replication lag, vacuum and day-two operations fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replication and lag</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Vacuum and bloat</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Safe schema changes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backups</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Replication and lag to Vacuum and bloat; 2, Vacuum and bloat to Safe schema changes; 3, Safe schema changes to Backups.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Replication and lag <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A primary sends its write-ahead log (WAL) to standbys, which replay it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading important data from a lagging standby.</dd></div><div class="dg-item"><dt>Vacuum and bloat <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> When a row is updated or deleted, the old version stays until vacuum removes it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving autovacuum defaults on very large tables.</dd></div><div class="dg-item"><dt>Safe schema changes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add columns as nullable with no default or with a constant default (cheap on current versions), then backfill in batches.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Backups <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Logical backups (pg_dump) are portable and slow to restore on big databases.</dd><dd><span class="dg-k">If it fails or is weak:</span> Believing a replica is a backup.</dd></div></dl></figure>
+<h2 id="incident-the-standby-that-was-always-behind">Incident: The standby that was always behind</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Customers saw their new orders missing for several minutes, and then the primary ran out of disk.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">primary$ psql -c &quot;SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained FROM pg_replication_slots;&quot;</span><span class="ln out"> slot_name    | active | retained</span><span class="ln out">--------------+--------+----------</span><span class="ln out"> reporting_s1 | f      | 412 GB</span></code></pre></div>
+<p>A reporting replica had been switched off a week earlier but its replication slot remained. The primary kept every WAL file since then, 412 GB, until the disk filled. Another standby was lagging because a long report on it conflicted with replay. Dropping the dead slot with <code>pg_drop_replication_slot</code> freed the disk, and reports were moved to a replica with its own conflict settings. Replication needs monitoring just as the primary does.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading important data from a lagging standby</li>
+<li>Leaving autovacuum defaults on very large tables</li>
+<li>Believing a replica is a backup</li>
+<li>Never restoring a backup to see if it works</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/replication-lag-vacuum-and-day-two-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../connections-pooling-and-capacity/">Previous: Connections, pooling and capacity</a> <a href="../pg-stat-statements-and-query-tuning/">Next: Finding the worst queries with pg_stat_statements</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

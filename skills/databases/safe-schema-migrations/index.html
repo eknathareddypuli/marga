@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safe schema migrations and zero-downtime changes | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Change a live schema without outages using the expand and contract pattern, online index and column changes, batched backfills and migration tooling. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/safe-schema-migrations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Safe schema migrations and zero-downtime changes | Databases for operators">
+<meta property="og:description" content="Change a live schema without outages using the expand and contract pattern, online index and column changes, batched backfills and migration tooling. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/safe-schema-migrations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Safe schema migrations and zero-downtime changes | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/safe-schema-migrations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Safe schema migrations and zero-downtime changes","description":"Change a live schema without outages using the expand and contract pattern, online index and column changes, batched backfills and migration tooling.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Safe schema migrations and zero-downtime changes</h1><p class="lede">Change a live schema without outages using the expand and contract pattern, online index and column changes, batched backfills and migration tooling.</p><p class="small">13 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Application code can be rolled back in seconds. A schema change on a table with a hundred million rows may lock it for minutes and cannot be undone by redeploying. Safe migrations are a skill of their own.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Migration tools and versioned changes</li>
+<li>Which operations take dangerous locks</li>
+<li>The expand and contract pattern</li>
+<li>Backfilling data in batches</li>
+<li>Checks before running a migration in production</li>
+</ul>
+<h2 id="versioned-migrations">Versioned migrations</h2>
+<p>Keep every schema change as a numbered file in version control, applied in order by a tool (Flyway, Liquibase, Alembic, Rails or Django migrations, or Atlas). The tool records what has run in a table, so every environment ends in the same state and reviewers see the change before it ships.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">-- 0042_add_orders_status.sql</span>
+<span class="hljs-keyword">ALTER TABLE</span> orders <span class="hljs-keyword">ADD</span> <span class="hljs-keyword">COLUMN</span> status text;</code></pre></div>
+<p>Run migrations from the pipeline, not from a laptop, and run them before the code that needs them.</p>
+<h2 id="operations-that-hurt">Operations that hurt</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Operation</th>
+<th>Risk on a large table</th>
+<th>Safer approach</th>
+</tr>
+</thead><tbody><tr>
+<td>Add a column with a volatile default (older versions)</td>
+<td>Rewrites the whole table</td>
+<td>Add nullable, backfill in batches, then set the default</td>
+</tr>
+<tr>
+<td>Add <code>NOT NULL</code></td>
+<td>Scans the table under a strong lock</td>
+<td>Add a <code>CHECK ... NOT VALID</code> constraint, validate separately</td>
+</tr>
+<tr>
+<td>Add a foreign key</td>
+<td>Locks and validates both tables</td>
+<td>Add <code>NOT VALID</code>, then <code>VALIDATE CONSTRAINT</code></td>
+</tr>
+<tr>
+<td>Create an index</td>
+<td>Blocks writes</td>
+<td><code>CREATE INDEX CONCURRENTLY</code></td>
+</tr>
+<tr>
+<td>Change a column type</td>
+<td>Rewrites the table</td>
+<td>Add a new column and migrate</td>
+</tr>
+<tr>
+<td>Rename a column</td>
+<td>Breaks running code</td>
+<td>Expand and contract</td>
+</tr>
+</tbody></table></div>
+<p>Always set a lock timeout, so a migration that cannot get its lock fails fast instead of queueing:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SET</span> lock_timeout <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;3s&#x27;</span>;
+<span class="hljs-keyword">SET</span> statement_timeout <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;60s&#x27;</span>;
+<span class="hljs-keyword">ALTER TABLE</span> orders <span class="hljs-keyword">ADD</span> <span class="hljs-keyword">COLUMN</span> status text;</code></pre></div>
+<p>Retry in a quiet moment if it fails.</p>
+<h2 id="expand-and-contract">Expand and contract</h2>
+<p>To rename <code>customer_name</code> to <code>full_name</code> without downtime, do it in separate deploys:</p>
+<ol>
+<li><strong>Expand</strong>: add the new column <code>full_name</code> (nullable)</li>
+<li><strong>Write both</strong>: deploy code that writes the old and the new column</li>
+<li><strong>Backfill</strong>: copy existing data in batches</li>
+<li><strong>Read the new column</strong>: deploy code that reads <code>full_name</code></li>
+<li><strong>Stop writing the old column</strong></li>
+<li><strong>Contract</strong>: drop <code>customer_name</code> in a later release, after a safety period</li>
+</ol>
+<p>Each step is backward compatible with the previous version of the code, so a rollback is always possible until the final drop.</p>
+<h2 id="backfill-in-batches">Backfill in batches</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">UPDATE</span> orders <span class="hljs-keyword">SET</span> full_name <span class="hljs-operator">=</span> customer_name
+<span class="hljs-keyword">WHERE</span> id <span class="hljs-keyword">BETWEEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">AND</span> <span class="hljs-number">10000</span> <span class="hljs-keyword">AND</span> full_name <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NULL</span>;</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">for</span> start <span class="hljs-keyword">in</span> $(<span class="hljs-built_in">seq</span> 1 10000 1000000); <span class="hljs-keyword">do</span>
+  psql shop -c <span class="hljs-string">&quot;UPDATE orders SET full_name = customer_name WHERE id BETWEEN <span class="hljs-variable">$start</span> AND <span class="hljs-subst">$((start + 9999)</span>) AND full_name IS NULL&quot;</span>
+  <span class="hljs-built_in">sleep</span> 0.5
+<span class="hljs-keyword">done</span></code></pre></div>
+<p>Small batches keep transactions short, avoid replication lag spikes, and can be stopped and resumed. Watch replica lag while it runs and slow down if it grows.</p>
+<h2 id="before-production">Before production</h2>
+<ul>
+<li>Rehearse on a restored copy of production-sized data and record how long it takes</li>
+<li>Review the lock each statement takes</li>
+<li>Have a rollback or forward-fix plan</li>
+<li>Take a fresh backup or know your PITR window</li>
+<li>Do not combine a risky migration with a code release in the same deploy</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You must make a nullable column NOT NULL on a table with 200 million rows. What is a safer approach than ALTER COLUMN SET NOT NULL directly?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Add a CHECK (column IS NOT NULL) constraint as NOT VALID, which is quick, then run VALIDATE CONSTRAINT, which does not block writes for long. On recent PostgreSQL versions the validated constraint can then be used to set NOT NULL cheaply.</p><p>Splitting a change into a quick lock and a slow non-blocking check keeps the site up.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Expand and contract</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Expand</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write both</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read new</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Contract</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Expand to Write both; 2, Write both to Read new; 3, Read new to Contract.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Expand <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add the new column or table, nullable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding it with a heavy default locks the table.</dd></div><div class="dg-item"><dt>Write both <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Code writes old and new, then data is backfilled.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting rows written before dual-write leaves gaps.</dd></div><div class="dg-item"><dt>Read new <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Switch reads to the new column.</dd><dd><span class="dg-k">If it fails or is weak:</span> Switching before the backfill finishes returns missing data.</dd></div><div class="dg-item"><dt>Contract <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Drop the old column after a safe period.</dd><dd><span class="dg-k">If it fails or is weak:</span> Dropping too early removes your rollback.</dd></div></dl></figure>
+<h2 id="incident-the-column-rename">Incident: the column rename</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A single deploy renamed a column and shipped the code that used the new name. During the rolling update, old application instances still queried the old name and returned errors for seven minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/shop | grep -c <span class="hljs-string">&#x27;column &quot;customer_name&quot; does not exist&#x27;</span></span><span class="ln out">18342</span></code></pre></div>
+<p>The team adopted expand and contract for all renames, added a rule that migrations must work with both the old and new code versions, and tested that rule in staging by running the previous release against the new schema.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Add a NOT NULL column with a default to a 200 million row table at peak.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>ALTER TABLE orders ADD COLUMN region text NOT NULL DEFAULT 'eu';</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(waits)
+$ select pid, wait_event from pg_stat_activity;
+ 20 sessions waiting on a lock on orders</code></pre><p class="wp-why"><strong>Why it fails.</strong> On older versions the statement rewrites the whole table while holding an exclusive lock, and every other query queues behind it. The queue grows into an outage.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>SET lock_timeout = '3s';
+ALTER TABLE orders ADD COLUMN region text;
+-- backfill in batches
+UPDATE orders SET region = 'eu' WHERE id BETWEEN 1 AND 100000 AND region IS NULL;
+-- later
+ALTER TABLE orders ALTER COLUMN region SET NOT NULL;</code></pre><p>Add the column nullable, backfill in small batches, then add the constraint, with a lock timeout so the change fails safely.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running a table rewrite at peak time</li>
+<li>Migration and code in one irreversible step</li>
+<li>No lock timeout</li>
+<li>Skipping a rehearsal on realistic data</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/safe-schema-migrations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../performance-and-connection-pooling/">Previous: Database performance, memory and connection pooling</a> <a href="../nosql-caches-and-choosing/">Next: NoSQL, caches and choosing the right data store</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

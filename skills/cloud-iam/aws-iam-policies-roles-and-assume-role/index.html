@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS IAM: policies, roles and assume-role | Cloud security and IAM | MARGA by EknathaLabs</title>
+<meta name="description" content="Read and write AWS IAM policies, use roles instead of users for workloads, and understand how sessions and boundaries combine. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-iam/aws-iam-policies-roles-and-assume-role/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="AWS IAM: policies, roles and assume-role | Cloud security and IAM">
+<meta property="og:description" content="Read and write AWS IAM policies, use roles instead of users for workloads, and understand how sessions and boundaries combine. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-iam/aws-iam-policies-roles-and-assume-role/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"AWS IAM: policies, roles and assume-role | Cloud security and IAM","item":"https://marga.eknathalabs.com/skills/cloud-iam/aws-iam-policies-roles-and-assume-role/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"AWS IAM: policies, roles and assume-role","description":"Read and write AWS IAM policies, use roles instead of users for workloads, and understand how sessions and boundaries combine.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cloud security and IAM","url":"https://marga.eknathalabs.com/skills/cloud-iam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud security and IAM</a></p><h1>AWS IAM: policies, roles and assume-role</h1><p class="lede">Read and write AWS IAM policies, use roles instead of users for workloads, and understand how sessions and boundaries combine.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>AWS Identity and Access Management is the permission system for the whole account. You will meet users, groups, roles and policies. The most important idea is the role: an identity with no permanent password or key that a trusted principal can assume for a short session. If you remember one rule, make it this one: people and workloads should assume roles, not hold long-lived keys.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Read a JSON policy</li>
+<li>Know the difference between identity-based and resource-based policies</li>
+<li>Use roles and assume-role for workloads and cross-account access</li>
+<li>Understand how boundaries and service control policies limit permissions</li>
+</ul>
+<h2 id="reading-a-policy">Reading a policy</h2>
+<p>A policy lists statements. Each has an effect (Allow or Deny), actions, resources and optional conditions.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:GetObject&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::reports-prod/summaries/*&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div>
+<p>This allows reading objects under one prefix of one bucket and nothing else. A wildcard such as <code>&quot;Action&quot;: &quot;*&quot;</code> with <code>&quot;Resource&quot;: &quot;*&quot;</code> is administrator access.</p>
+<h2 id="two-kinds-of-policy">Two kinds of policy</h2>
+<p>An <strong>identity-based policy</strong> is attached to a user, group or role and says what that identity may do. A <strong>resource-based policy</strong> is attached to a resource, such as a bucket or a queue, and says who may use it, including principals from other accounts. A request is allowed when the right policies allow it and nothing denies it.</p>
+<h2 id="roles-and-assume-role">Roles and assume-role</h2>
+<p>A role has two parts: a <strong>trust policy</strong> saying who may assume it, and <strong>permission policies</strong> saying what it can do. A caller asks the Security Token Service to assume the role and receives temporary credentials, usually valid for an hour or less. Compute services attach roles directly: an instance profile for a virtual machine, an execution role for a function, a task role for a container. Cross-account access works the same way: the target account trusts a role in the source account.</p>
+<h2 id="limits-above-policies">Limits above policies</h2>
+<p>A <strong>permissions boundary</strong> caps what an identity can ever be granted. A <strong>service control policy</strong> in AWS Organizations caps what whole accounts can do, even for their administrators. They never grant by themselves; they only restrict. Use them for guardrails such as &quot;no one may disable audit logging&quot; or &quot;only approved regions&quot;.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A role has an allow for s3:* but an organization policy denies deleting objects. Can the role delete?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No, because the organization policy limits the account and an explicit restriction wins.</p><p>Guardrails restrict what policies can allow.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How AWS IAM: policies, roles and assume-role fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reading a policy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Two kinds of policy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Roles and assume-role</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Limits above policies</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Reading a policy to Two kinds of policy; 2, Two kinds of policy to Roles and assume-role; 3, Roles and assume-role to Limits above policies.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Reading a policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A policy lists statements. Each has an effect (Allow or Deny), actions, resources and optional conditions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using IAM users with keys for workloads.</dd></div><div class="dg-item"><dt>Two kinds of policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> An identity-based policy is attached to a user, group or role and says what that identity may do.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting resource-based policies when debugging.</dd></div><div class="dg-item"><dt>Roles and assume-role <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A role has two parts: a trust policy saying who may assume it, and permission policies saying what it can do.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trust policies that allow any principal.</dd></div><div class="dg-item"><dt>Limits above policies <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A permissions boundary caps what an identity can ever be granted.</dd><dd><span class="dg-k">If it fails or is weak:</span> They never grant by themselves; they only restrict.</dd></div></dl></figure>
+<h2 id="incident-the-wildcard-that-opened-the-bucket">Incident: The wildcard that opened the bucket</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A developer fixed an access error by granting s3:* on all buckets to a build role.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws iam get-role-policy --role-name build --policy-name tmp</span><span class="ln out">&quot;Action&quot;: &quot;s3:*&quot;, &quot;Resource&quot;: &quot;*&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::123456789012:role/build --action-names s3:DeleteObject --resource-arns arn:aws:s3:::customer-exports/a.csv</span><span class="ln out">EvalDecision: allowed</span></code></pre></div>
+<p>The simulator showed the build role could delete customer exports. The team replaced the wildcard with the one bucket and prefix the build needs, added a boundary that denies deletes on data buckets, and put policy checks into code review.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Granting &quot;*&quot; to make an error disappear</li>
+<li>Using IAM users with keys for workloads</li>
+<li>Trust policies that allow any principal</li>
+<li>Forgetting resource-based policies when debugging</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-iam/aws-iam-policies-roles-and-assume-role">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-iam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../identities-principals-and-permissions/">Previous: Identities, principals and permissions</a> <a href="../azure-entra-id-rbac-and-managed-identities/">Next: Azure: Entra ID, RBAC and managed identities</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

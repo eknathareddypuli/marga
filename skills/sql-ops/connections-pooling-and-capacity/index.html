@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connections, pooling and capacity | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand why too many connections hurt, how a pooler such as PgBouncer helps, and how to size memory and limits. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/connections-pooling-and-capacity/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Connections, pooling and capacity | SQL performance and database operations">
+<meta property="og:description" content="Understand why too many connections hurt, how a pooler such as PgBouncer helps, and how to size memory and limits. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/connections-pooling-and-capacity/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Connections, pooling and capacity | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/connections-pooling-and-capacity/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Connections, pooling and capacity","description":"Understand why too many connections hurt, how a pooler such as PgBouncer helps, and how to size memory and limits.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Connections, pooling and capacity</h1><p class="lede">Understand why too many connections hurt, how a pooler such as PgBouncer helps, and how to size memory and limits.</p><p class="small">12 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A database does not slow down smoothly when it is overloaded. It runs fine, then it runs out of connections or memory, and fails quickly. The usual cause is that every application instance opens its own pool of connections.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why PostgreSQL connections are expensive</li>
+<li>Connection pool maths for an application fleet</li>
+<li>PgBouncer and its pooling modes</li>
+<li>Memory settings: shared_buffers, work_mem and their traps</li>
+</ul>
+<h2 id="why-connections-cost">Why connections cost</h2>
+<p>PostgreSQL starts a separate process for each client connection. Each one uses memory and a slot in shared structures, and having hundreds of active sessions makes the CPUs spend time switching between them. A server with 16 cores often performs best with a few dozen running queries, not several hundred.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SHOW max_connections;&quot;</span></span><span class="ln out"> max_connections</span><span class="ln out">-----------------</span><span class="ln out"> 200</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT state, count(*) FROM pg_stat_activity GROUP BY state;&quot;</span></span><span class="ln out"> state                | count</span><span class="ln out">----------------------+-------</span><span class="ln out"> active               |    14</span><span class="ln out"> idle                 |   171</span><span class="ln out"> idle in transaction  |     9</span></code></pre></div>
+<p>Most of the 194 sessions are idle. They are still using memory and taking slots. When the limit is reached, new clients get:</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">FATAL:  sorry, too many clients already</span></code></pre></div>
+<h2 id="pool-maths">Pool maths</h2>
+<p>Each application process has its own pool. With 40 pods and a pool of 10 connections each, the application can open 400 connections, which is more than the database allows. Add a second deployment, a cron job and a reporting tool and the limit is crossed with no one noticing, until a deploy restarts all pods at once and every pod reconnects together.</p>
+<p>Work out the total: <strong>instances × pool size</strong> across every client, and keep it below <code>max_connections</code> minus the reserved slots for administrators (<code>superuser_reserved_connections</code>, 3 by default).</p>
+<h2 id="pgbouncer">PgBouncer</h2>
+<p>A <strong>pooler</strong> sits between applications and the database. Applications connect to it by the thousands, and it keeps a small number of real connections.</p>
+<ul>
+<li><strong>Session pooling</strong>: a server connection is assigned for the life of the client connection. Safe, but saves little if clients stay connected.</li>
+<li><strong>Transaction pooling</strong>: a server connection is assigned only during a transaction. This is the most useful mode, and it limits what the application may use: session-level features such as <code>SET</code>, advisory locks, <code>LISTEN</code> and (in older versions) prepared statements may not behave as expected.</li>
+<li><strong>Statement pooling</strong>: one statement at a time. Rarely usable, as it forbids multi-statement transactions.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[databases]
+shop = host=10.0.2.10 port=5432 dbname=shop
+
+[pgbouncer]
+pool_mode = transaction
+max_client_conn = 2000
+default_pool_size = 20</code></pre></div>
+<p>With these settings 2 000 clients can connect and at most 20 server connections per database and user pair are used.</p>
+<h2 id="memory-settings">Memory settings</h2>
+<ul>
+<li><strong>shared_buffers</strong>: the shared cache. A common starting point is about a quarter of RAM on a dedicated server.</li>
+<li><strong>work_mem</strong>: memory for <strong>each</strong> sort or hash step in <strong>each</strong> query. It is not per connection but per operation, so a complex query can use several times this value, and 200 connections doing so can add up to many gigabytes. Raising it globally is risky; raise it per role or per session for the reporting job.</li>
+<li><strong>maintenance_work_mem</strong>: used by vacuum and index builds.</li>
+<li><strong>effective_cache_size</strong>: tells the planner how much the OS is likely to cache. It allocates nothing.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Connections, pooling and capacity fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Why connections cost</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pool maths</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">PgBouncer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Memory settings</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Why connections cost to Pool maths; 2, Pool maths to PgBouncer; 3, PgBouncer to Memory settings.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Why connections cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> PostgreSQL starts a separate process for each client connection.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using transaction pooling with an application that depends on session state.</dd></div><div class="dg-item"><dt>Pool maths <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each application process has its own pool.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not leaving reserved connections for administrators.</dd></div><div class="dg-item"><dt>PgBouncer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A pooler sits between applications and the database.</dd><dd><span class="dg-k">If it fails or is weak:</span> Raising max_connections instead of fixing the pool sizes.</dd></div><div class="dg-item"><dt>Memory settings <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> shared_buffers: the shared cache. A common starting point is about a quarter of RAM on a dedicated server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting work_mem very high globally.</dd></div></dl></figure>
+<h2 id="incident-everyone-reconnected-at-once">Incident: Everyone reconnected at once</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a deploy the database stopped accepting connections for ten minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln out">FATAL:  sorry, too many clients already</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT count(*) FROM pg_stat_activity;&quot;</span></span><span class="ln out"> count</span><span class="ln out">-------</span><span class="ln out">   200</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT application_name, count(*) FROM pg_stat_activity GROUP BY 1 ORDER BY 2 DESC LIMIT 2;&quot;</span></span><span class="ln out"> shop-api     | 170</span><span class="ln out"> shop-worker  |  26</span></code></pre></div>
+<p>The API had 17 pods with a pool of 10 connections each, and a rolling deploy started new pods before closing the old ones, so for a while there were twice as many. The pool fills with failed connection attempts, requests retry, and the load made recovery slower. The team added PgBouncer in transaction mode, set the pool per pod to 5, and limited the surge during deploys.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The database is out of connections, so raise max_connections to 5000.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>ALTER SYSTEM SET max_connections = 5000;</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(after restart)
+$ free -m
+Memory used 98%
+latency up, OOM killer ran</code></pre><p class="wp-why"><strong>Why it fails.</strong> Each connection is a process with its own memory, and many active connections cause contention. Raising the limit hides the problem until the server runs out of memory.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code># keep max_connections modest and add a pooler
+pool_mode = transaction
+default_pool_size = 20
+max_client_conn = 2000</code></pre><p>Use a pooler so a few server connections serve many clients, and find the leak or idle in transaction sessions.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Raising max_connections instead of fixing the pool sizes</li>
+<li>Setting work_mem very high globally</li>
+<li>Using transaction pooling with an application that depends on session state</li>
+<li>Not leaving reserved connections for administrators</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/connections-pooling-and-capacity">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../locks-deadlocks-and-long-transactions/">Previous: Locks, deadlocks and long transactions</a> <a href="../replication-lag-vacuum-and-day-two-operations/">Next: Replication lag, vacuum and day-two operations</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

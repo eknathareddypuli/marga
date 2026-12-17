@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serverless: Lambda, Azure Functions and event-driven design | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Run code without managing servers, connect functions to queues, storage and APIs, understand cold starts, concurrency and limits, and control cost and failures. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/serverless/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Serverless: Lambda, Azure Functions and event-driven design | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Run code without managing servers, connect functions to queues, storage and APIs, understand cold starts, concurrency and limits, and control cost and failures. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/serverless/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Serverless: Lambda, Azure Functions and event-driven design | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/serverless/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Serverless: Lambda, Azure Functions and event-driven design","description":"Run code without managing servers, connect functions to queues, storage and APIs, understand cold starts, concurrency and limits, and control cost and failures.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>Serverless: Lambda, Azure Functions and event-driven design</h1><p class="lede">Run code without managing servers, connect functions to queues, storage and APIs, understand cold starts, concurrency and limits, and control cost and failures.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Serverless does not mean no servers. It means you hand the provider the job of provisioning, patching and scaling, and pay for execution rather than idle time. It fits spiky, event-driven work very well and some steady, latency-sensitive work very badly, so you need to know the trade-offs.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The function model on AWS Lambda and Azure Functions</li>
+<li>Triggers: HTTP, queues, storage events and schedules</li>
+<li>Cold starts, concurrency, timeouts and memory settings</li>
+<li>Failure handling: retries, dead-letter queues and idempotency</li>
+</ul>
+<h2 id="the-model">The model</h2>
+<p>You upload a small unit of code with a handler. The platform runs it on demand in response to an <strong>event</strong>, scales the number of concurrent copies automatically, and bills by invocation count and duration multiplied by memory size.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> json
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> boto3
+
+s3 = boto3.client(<span class="hljs-string">&quot;s3&quot;</span>)
+BUCKET = os.environ[<span class="hljs-string">&quot;REPORT_BUCKET&quot;</span>]
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;Records&quot;</span>]:
+        body = json.loads(record[<span class="hljs-string">&quot;body&quot;</span>])
+        key = <span class="hljs-string">f&quot;reports/<span class="hljs-subst">{body[<span class="hljs-string">&#x27;order_id&#x27;</span>]}</span>.json&quot;</span>
+        s3.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(body).encode())
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;processed&quot;</span>: <span class="hljs-built_in">len</span>(event[<span class="hljs-string">&quot;Records&quot;</span>])}</code></pre></div>
+<p>Initialise clients <strong>outside</strong> the handler, as above, so warm invocations reuse connections instead of rebuilding them.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Concept</th>
+<th>AWS</th>
+<th>Azure</th>
+</tr>
+</thead><tbody><tr>
+<td>Function service</td>
+<td>Lambda</td>
+<td>Azure Functions</td>
+</tr>
+<tr>
+<td>HTTP front door</td>
+<td>API Gateway or function URL</td>
+<td>HTTP trigger, API Management</td>
+</tr>
+<tr>
+<td>Queue trigger</td>
+<td>SQS</td>
+<td>Storage Queue or Service Bus</td>
+</tr>
+<tr>
+<td>Event routing</td>
+<td>EventBridge</td>
+<td>Event Grid</td>
+</tr>
+<tr>
+<td>Workflow</td>
+<td>Step Functions</td>
+<td>Durable Functions, Logic Apps</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Execution role</td>
+<td>Managed identity</td>
+</tr>
+</tbody></table></div>
+<h2 id="triggers">Triggers</h2>
+<ul>
+<li><strong>HTTP</strong>: a request through a gateway invokes the function synchronously</li>
+<li><strong>Queue</strong>: messages are read in batches, with the platform scaling consumers with queue depth</li>
+<li><strong>Storage events</strong>: an object upload invokes a function to create thumbnails or scan files</li>
+<li><strong>Schedule</strong>: a cron expression runs maintenance tasks</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws lambda create-function --function-name order-worker --runtime python3.12 --handler app.handler --zip-file fileb://function.zip --role arn:aws:iam::123456789012:role/order-worker</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws lambda invoke --function-name order-worker --payload <span class="hljs-string">&#x27;{&quot;Records&quot;:[]}&#x27;</span> --cli-binary-format raw-in-base64-out out.json</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws lambda get-function-configuration --function-name order-worker --query <span class="hljs-string">&#x27;[MemorySize,Timeout,Runtime]&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws logs <span class="hljs-built_in">tail</span> /aws/lambda/order-worker --since 15m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>func start</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az functionapp list -o table</span></code></pre></div>
+<h2 id="cold-starts-concurrency-and-limits">Cold starts, concurrency and limits</h2>
+<p>A <strong>cold start</strong> happens when the platform must create a new execution environment: download code, start the runtime, run initialisation. It adds latency from tens of milliseconds to a few seconds, depending on language, package size and VPC attachment. Mitigations are smaller packages, lighter runtimes, provisioned concurrency (AWS) or the Premium plan (Azure), and keeping initialisation lean.</p>
+<p>Limits matter. A function has a maximum duration (15 minutes on Lambda), a memory range, payload size limits and an <strong>account concurrency limit</strong> shared across all functions. A burst can exhaust it and starve unrelated functions, so set <strong>reserved concurrency</strong> on critical functions and a cap on noisy ones. Memory also sets CPU: giving a function more memory often makes it finish faster, sometimes at a lower total cost.</p>
+<h2 id="failure-handling">Failure handling</h2>
+<p>Queue and event triggers retry on error, so your code runs <strong>at least once</strong>. It must be safe to run twice.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;Records&quot;</span>]:
+        body = json.loads(record[<span class="hljs-string">&quot;body&quot;</span>])
+        <span class="hljs-keyword">if</span> already_processed(body[<span class="hljs-string">&quot;order_id&quot;</span>]):
+            <span class="hljs-keyword">continue</span>
+        process(body)
+        mark_processed(body[<span class="hljs-string">&quot;order_id&quot;</span>])</code></pre></div>
+<p>Configure a <strong>dead-letter queue</strong> so messages that fail repeatedly are kept for inspection rather than retried forever or dropped. Set the queue&#39;s visibility timeout longer than the function&#39;s timeout, or messages will be delivered again while the first attempt is still running.</p>
+<h2 id="serverless-cost-thinking">Serverless cost thinking</h2>
+<p>Cost scales with usage, which is wonderful at low volume and can become the expensive choice at constant high volume, where a container or VM may be cheaper. Watch for a recursive trigger (a function that writes to the bucket that triggers it), unbounded retries, and over-provisioned memory.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Serverless: Lambda, Azure Functions and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The model</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Triggers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cold starts, concurrency and limits</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Failure handling</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Serverless cost thinking</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The model to Triggers; 2, Triggers to Cold starts, concurrency and limits; 3, Cold starts, concurrency and limits to Failure handling; 4, Failure handling to Serverless cost thinking.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The model <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You upload a small unit of code with a handler.</dd><dd><span class="dg-k">If it fails or is weak:</span> Creating clients inside the handler on every call.</dd></div><div class="dg-item"><dt>Triggers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> HTTP: a request through a gateway invokes the function synchronously.</dd><dd><span class="dg-k">If it fails or is weak:</span> No concurrency limits, letting one function starve others.</dd></div><div class="dg-item"><dt>Cold starts, concurrency and limits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A cold start happens when the platform must create a new execution environment: download code, start the runtime, run initialisation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Triggering a function from its own output.</dd></div><div class="dg-item"><dt>Failure handling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Queue and event triggers retry on error, so your code runs at least once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming exactly-once delivery.</dd></div><div class="dg-item"><dt>Serverless cost thinking <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cost scales with usage, which is wonderful at low volume and can become the expensive choice at constant high volume, where a container or VM may be cheaper.</dd><dd><span class="dg-k">If it fails or is weak:</span> Choosing serverless for steady heavy load without comparing cost.</dd></div></dl></figure>
+<h2 id="incident-the-function-that-triggered-itself">Incident: the function that triggered itself</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A function resizes images uploaded to a bucket and writes the result back to the same bucket. Within minutes the invocation count explodes to millions, the bill alarm fires, and the account&#39;s concurrency limit throttles every other function, including checkout.</p>
+</aside>
+<p>Writing to the trigger bucket created a loop. Break it quickly, then fix the design:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws lambda put-function-concurrency --function-name image-resizer --reserved-concurrent-executions 0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3api get-bucket-notification-configuration --bucket acme-uploads</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws lambda delete-function-event-source-mapping --uuid 1234abcd</span></code></pre></div>
+<p>Setting reserved concurrency to zero stops execution immediately. Then write outputs to a <strong>different bucket or prefix</strong>, filter the trigger by prefix (<code>uploads/</code>), set budget alarms and concurrency caps on every function, and use a dead-letter queue.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Creating clients inside the handler on every call</li>
+<li>Assuming exactly-once delivery</li>
+<li>No concurrency limits, letting one function starve others</li>
+<li>Triggering a function from its own output</li>
+<li>Choosing serverless for steady heavy load without comparing cost</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/serverless">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns-and-cdn/">Previous: DNS, CDN and global traffic on AWS and Azure</a> <a href="../kubernetes-on-cloud/">Next: Managed Kubernetes: EKS and AKS</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinOps: Kubernetes cost allocation and resource requests | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Show which team and workload costs what in a shared cluster, set requests and limits from real usage, and use autoscaling and node choices to cut idle capacity. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/finops-kubernetes-cost-allocation-and-requests/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="FinOps: Kubernetes cost allocation and resource requests | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Show which team and workload costs what in a shared cluster, set requests and limits from real usage, and use autoscaling and node choices to cut idle capacity. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/finops-kubernetes-cost-allocation-and-requests/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"FinOps: Kubernetes cost allocation and resource requests | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/finops-kubernetes-cost-allocation-and-requests/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"FinOps: Kubernetes cost allocation and resource requests","description":"Show which team and workload costs what in a shared cluster, set requests and limits from real usage, and use autoscaling and node choices to cut idle capacity.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>FinOps: Kubernetes cost allocation and resource requests</h1><p class="lede">Show which team and workload costs what in a shared cluster, set requests and limits from real usage, and use autoscaling and node choices to cut idle capacity.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>In a shared cluster the cloud bill shows nodes, not teams. A pod that asks for 8 CPUs and uses 0.3 still blocks the capacity it requested. Kubernetes cost work therefore starts with requests, because the scheduler packs by what pods ask for, not by what they use.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why requests, not usage, decide how many nodes you pay for</li>
+<li>Allocate node cost to namespaces and workloads</li>
+<li>Set requests from observed usage and use autoscalers</li>
+<li>Find idle capacity and fix bin-packing problems</li>
+</ul>
+<h2 id="requests-drive-node-count">Requests drive node count</h2>
+<p>The scheduler places a pod on a node if the node has enough <strong>unrequested</strong> CPU and memory. If teams copy large requests &quot;to be safe&quot;, nodes look full while real utilization is low, and the cluster autoscaler adds more nodes. The gap between requested and used resources is waste you pay for. Compare the two for each workload.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -A --sort-by=cpu | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,CPUREQ:.spec.containers[*].resources.requests.cpu,MEMREQ:.spec.containers[*].resources.requests.memory | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node node-a | grep -A6 <span class="hljs-string">&quot;Allocated resources&quot;</span></span></code></pre></div>
+<p><code>kubectl top</code> needs the metrics server and shows current use only. For decisions use a longer window from your monitoring system (for example the 95th percentile over two weeks).</p>
+<h2 id="allocate-cost-to-teams">Allocate cost to teams</h2>
+<p>Split node cost by what each workload reserves (requests), blended with usage where available. Group by the labels <code>team</code>, <code>service</code> and <code>env</code> that you require on every namespace and workload. Tools such as OpenCost, Kubecost and the cloud providers&#39; own allocation features calculate this, and add the shared and idle parts: unrequested node capacity is <strong>idle cost</strong>, spread across teams by an agreed rule or reported separately. Show each team their share weekly, next to their unit cost.</p>
+<h2 id="set-requests-and-limits-well">Set requests and limits well</h2>
+<ul>
+<li><strong>Memory</strong>: set the request close to the working set plus headroom, and a limit at or slightly above it, since memory cannot be shared by throttling and over-use means a kill.</li>
+<li><strong>CPU</strong>: set a request at typical load. Be careful with tight CPU limits, which can throttle latency-sensitive services even when the node has spare CPU. Many teams set requests but no CPU limit.</li>
+<li>Use the <strong>Vertical Pod Autoscaler</strong> in recommendation mode to learn sensible values, and the <strong>Horizontal Pod Autoscaler</strong> to change replica counts with load.</li>
+<li>Use <strong>ResourceQuotas</strong> and <strong>LimitRanges</strong> per namespace so one team cannot reserve the whole cluster.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ResourceQuota</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">team-checkout</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">checkout</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hard:</span>
+    <span class="hljs-attr">requests.cpu:</span> <span class="hljs-string">&quot;40&quot;</span>
+    <span class="hljs-attr">requests.memory:</span> <span class="hljs-string">160Gi</span>
+    <span class="hljs-attr">limits.memory:</span> <span class="hljs-string">200Gi</span></code></pre></div>
+<h2 id="nodes-and-packing">Nodes and packing</h2>
+<p>Mix node sizes to fit pod shapes, use autoscalers that choose instance types for pending pods (such as Karpenter), consolidate underused nodes, and run fault-tolerant workloads on spot pools. Pod disruption budgets make consolidation safe. Look at DaemonSets as well: ten small agents on every node add up on big fleets.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A node shows 90 percent of CPU requested but 15 percent used. The autoscaler keeps adding nodes. What do you fix?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The requests are too large. Lower them to match observed usage with headroom, and the same pods fit on fewer nodes.</p><p>Requests, not usage, drive scheduling.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How FinOps: Kubernetes cost allocation and resource... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Requests drive node count</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Allocate cost to teams</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Set requests and limits well</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Nodes and packing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Requests drive node count to Allocate cost to teams; 2, Allocate cost to teams to Set requests and limits well; 3, Set requests and limits well to Nodes and packing.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Requests drive node count <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> The scheduler places a pod on a node if the node has enough unrequested CPU and memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Large requests &quot;just in case&quot;.</dd></div><div class="dg-item"><dt>Allocate cost to teams <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Split node cost by what each workload reserves (requests), blended with usage where available.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tight CPU limits that throttle a latency-sensitive service.</dd></div><div class="dg-item"><dt>Set requests and limits well <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Memory: set the request close to the working set plus headroom, and a limit at or slightly above it, since memory cannot be shared by throttling and over-use means a...</dd><dd><span class="dg-k">If it fails or is weak:</span> No quotas, so one namespace takes the cluster.</dd></div><div class="dg-item"><dt>Nodes and packing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mix node sizes to fit pod shapes, use autoscalers that choose instance types for pending pods (such as Karpenter), consolidate underused nodes, and run fault-tolerant...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-forty-nodes-for-the-work-of-twelve">Incident: Forty nodes for the work of twelve</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cluster grew from 12 to 40 nodes over a quarter, while traffic grew by only 20 percent.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node ip-10-0-3-41 | grep -A5 <span class="hljs-string">&quot;Allocated resources&quot;</span></span><span class="ln out">  cpu      15700m (98%)</span><span class="ln out">  memory   52Gi (83%)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top node ip-10-0-3-41</span><span class="ln out">cpu 2100m (13%)   memory 21Gi (33%)</span></code></pre></div>
+<p>Teams had copied a template with 4 CPU and 8 GiB requests per pod, and pods used a fraction of it. The nodes were full on paper and idle in practice. The team ran a recommendation pass with VPA, lowered requests by workload in steps, added quotas and a monthly cost report per namespace, and the cluster settled at 16 nodes with the same traffic and no new incidents.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Large requests &quot;just in case&quot;</li>
+<li>Reading <code>kubectl top</code> once and deciding</li>
+<li>Tight CPU limits that throttle a latency-sensitive service</li>
+<li>No quotas, so one namespace takes the cluster</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/finops-kubernetes-cost-allocation-and-requests">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../finops-commitments-savings-plans-and-spot/">Previous: FinOps: commitments, savings plans and spot capacity</a> <a href="../finops-data-transfer-storage-and-hidden-costs/">Next: FinOps: data transfer, storage tiers and hidden costs</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

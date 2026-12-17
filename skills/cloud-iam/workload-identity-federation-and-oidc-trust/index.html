@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workload identity federation and OIDC trust | Cloud security and IAM | MARGA by EknathaLabs</title>
+<meta name="description" content="Let CI systems and clusters call the cloud without stored keys by trusting signed tokens from an identity provider, and write tight trust conditions. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-iam/workload-identity-federation-and-oidc-trust/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Workload identity federation and OIDC trust | Cloud security and IAM">
+<meta property="og:description" content="Let CI systems and clusters call the cloud without stored keys by trusting signed tokens from an identity provider, and write tight trust conditions. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-iam/workload-identity-federation-and-oidc-trust/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Workload identity federation and OIDC trust | Cloud security and IAM","item":"https://marga.eknathalabs.com/skills/cloud-iam/workload-identity-federation-and-oidc-trust/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Workload identity federation and OIDC trust","description":"Let CI systems and clusters call the cloud without stored keys by trusting signed tokens from an identity provider, and write tight trust conditions.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Cloud security and IAM","url":"https://marga.eknathalabs.com/skills/cloud-iam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud security and IAM</a></p><h1>Workload identity federation and OIDC trust</h1><p class="lede">Let CI systems and clusters call the cloud without stored keys by trusting signed tokens from an identity provider, and write tight trust conditions.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Long-lived access keys in CI systems are a top cause of cloud breaches. OpenID Connect federation removes them: the platform proves a job&#39;s identity and the cloud issues credentials that last minutes.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How OIDC token exchange works</li>
+<li>Claims that matter: issuer, audience and subject</li>
+<li>Writing a narrow trust policy</li>
+<li>Debugging a failed exchange</li>
+</ul>
+<h2 id="the-flow">The flow</h2>
+<ol>
+<li>The job requests an ID token from its platform, with an audience such as <code>sts.amazonaws.com</code>.</li>
+<li>The token is a signed JWT with claims about the issuer, subject, repository, branch and more.</li>
+<li>The cloud checks the signature with the issuer&#39;s public keys and compares the claims with the trust policy.</li>
+<li>If they match, it returns temporary credentials.</li>
+</ol>
+<h2 id="a-narrow-trust-policy">A narrow trust policy</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;Federated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::123456789012:oidc-provider/token.actions.example.com&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRoleWithWebIdentity&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;token.actions.example.com:aud&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts.amazonaws.com&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;token.actions.example.com:sub&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;repo:acme/shop:ref:refs/heads/main&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div>
+<p>Always check <strong>audience</strong> and <strong>subject</strong>. Use exact <code>StringEquals</code> where you can. A wildcard on the subject, such as <code>repo:acme/*</code>, lets every repository assume the role.</p>
+<h2 id="inspect-and-debug">Inspect and debug</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># decode a token payload (never share tokens)</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">$TOKEN</span>&quot;</span> | <span class="hljs-built_in">cut</span> -d. -f2 | <span class="hljs-built_in">base64</span> -d 2&gt;/dev/null | jq <span class="hljs-string">&#x27;{iss,aud,sub}&#x27;</span>
+aws sts get-caller-identity</code></pre></div>
+<p>Common failures are a wrong audience, a subject that differs from the policy because of the environment or branch name, an issuer certificate change or a clock difference. Compare the token&#39;s claims with the policy line by line.</p>
+<h2 id="operate">Operate</h2>
+<p>Give each pipeline a separate role with minimal permissions, log every assumed role session and alert on use from unexpected subjects.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Workload identity federation and OIDC trust fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The flow</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A narrow trust policy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Inspect and debug</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Operate</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The flow to A narrow trust policy; 2, A narrow trust policy to Inspect and debug; 3, Inspect and debug to Operate.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The flow <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The job requests an ID token from its platform, with an audience such as sts.amazonaws.com.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wildcard subjects in trust policies.</dd></div><div class="dg-item"><dt>A narrow trust policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Always check audience and subject. Use exact StringEquals where you can.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not checking the audience.</dd></div><div class="dg-item"><dt>Inspect and debug <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Common failures are a wrong audience, a subject that differs from the policy because of the environment or branch name, an issuer certificate change or a clock...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Operate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Give each pipeline a separate role with minimal permissions, log every assumed role session and alert on use from unexpected subjects.</dd><dd><span class="dg-k">If it fails or is weak:</span> One role for all pipelines.</dd></div></dl></figure>
+<h2 id="incident-any-repository-could-deploy">Incident: Any repository could deploy</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A trust policy used a wildcard subject.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">Condition: sub StringLike repo:acme/*</span><span class="ln out">AssumeRoleWithWebIdentity by repo:acme/playground</span><span class="ln out">role assumed: prod-deploy</span></code></pre></div>
+<p>A test repository could assume the production deploy role because the subject condition matched the whole organization. The team narrowed the condition to one repository and branch, split roles by environment and added alerts for new subjects.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Wildcard subjects in trust policies</li>
+<li>Not checking the audience</li>
+<li>One role for all pipelines</li>
+<li>Keeping a stored key as a fallback</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-iam/workload-identity-federation-and-oidc-trust">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-iam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../gcp-iam-and-service-accounts/">Previous: GCP IAM and service accounts</a> <a href="../permission-boundaries-scps-and-guardrails/">Next: Permission boundaries, SCPs and guardrails</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

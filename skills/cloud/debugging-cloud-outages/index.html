@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging cloud problems: permissions, networking and quotas | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Trace cloud failures through identity, network path, quotas and service health using audit logs, policy simulation and flow logs instead of guessing. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/debugging-cloud-outages/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging cloud problems: permissions, networking and quotas | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Trace cloud failures through identity, network path, quotas and service health using audit logs, policy simulation and flow logs instead of guessing. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/debugging-cloud-outages/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging cloud problems: permissions, networking and quotas | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/debugging-cloud-outages/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging cloud problems: permissions, networking and quotas","description":"Trace cloud failures through identity, network path, quotas and service health using audit logs, policy simulation and flow logs instead of guessing.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>Debugging cloud problems: permissions, networking and quotas</h1><p class="lede">Trace cloud failures through identity, network path, quotas and service health using audit logs, policy simulation and flow logs instead of guessing.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Cloud problems often look like application bugs. A request times out, an upload fails, or a deploy is denied. The causes are usually one of four things: an identity policy, a network rule, a quota or limit, or a service problem on the provider side. Each leaves a record if you know where to look.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading &quot;access denied&quot; correctly</li>
+<li>Network path checks: security groups, route tables, network ACLs, flow logs</li>
+<li>Quotas and limits</li>
+<li>Provider status and who changed what</li>
+</ul>
+<h2 id="identity-who-was-denied-and-why">Identity: who was denied, and why</h2>
+<p>An AccessDenied error names the principal (the role or user), the action and the resource. Check them in order:</p>
+<ol>
+<li>Is the caller the identity you think it is?</li>
+<li>Does an identity policy allow the action on that resource?</li>
+<li>Does a resource policy, permissions boundary, organisation policy or explicit deny override it?</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">aws sts get-caller-identity                                     <span class="hljs-comment"># which identity am I?</span>
+aws iam simulate-principal-policy --policy-source-arn ROLE_ARN \
+  --action-names s3:GetObject --resource-arns arn:aws:s3:::shop-data/*
+aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=GetObject --max-results 5</code></pre></div>
+<p>Audit logs show the exact denied call with the error code and the calling role.</p>
+<h2 id="network-follow-the-packet">Network: follow the packet</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Check</th>
+<th>What to look for</th>
+</tr>
+</thead><tbody><tr>
+<td>Security group</td>
+<td>Inbound and outbound rules on both ends; the source and port</td>
+</tr>
+<tr>
+<td>Route table</td>
+<td>A route to the destination (gateway, NAT, peering, endpoint)</td>
+</tr>
+<tr>
+<td>Network ACL</td>
+<td>Stateless rules: both directions must allow</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Private zone attached to the right network</td>
+</tr>
+<tr>
+<td>Flow logs</td>
+<td><code>REJECT</code> records show who was blocked</td>
+</tr>
+</tbody></table></div>
+<p>A private instance with no route to a NAT gateway cannot reach package repositories, and the error is a plain timeout.</p>
+<h2 id="quotas-and-capacity">Quotas and capacity</h2>
+<p>&quot;Limit exceeded&quot;, &quot;InsufficientInstanceCapacity&quot; and throttling errors are not bugs in your code. Check service quotas, request an increase early, and add retries with backoff and jitter. Capacity errors for one instance type in one zone can be avoided by allowing several types and zones.</p>
+<h2 id="who-changed-what">Who changed what</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudtrail lookup-events --lookup-attributes AttributeKey=ResourceName,AttributeValue=sg-0abc --max-results 3</span><span class="ln out">EventName: RevokeSecurityGroupIngress   Username: deploy-role   EventTime: 09:12</span></code></pre></div>
+<p>A change record near the start of an outage is the strongest lead. Also check the provider&#39;s status page and your account&#39;s health notices, but confirm with your own metrics.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> An instance in a private subnet cannot download updates; connections time out. Name two things to check.</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The route table for a route to a NAT gateway, and the security group and network ACL outbound rules.</p><p>A timeout means packets are dropped or have no path. Refusals and name errors point elsewhere.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Where a cloud request can be stopped</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="87.5" y2="50.0"/><line x1="37.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="87.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Identity</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Network path</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Quota and capacity</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Service health</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Audit and flow logs</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Identity to Audit and flow logs; 2, Network path to Audit and flow logs; 3, Quota and capacity to Audit and flow logs; 4, Service health to Audit and flow logs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Identity <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Credentials, role and policies decide whether the call is allowed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong role, explicit deny or boundary gives AccessDenied.</dd></div><div class="dg-item"><dt>Network path <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Security groups, routes, ACLs and endpoints decide whether packets arrive.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing route or rule shows as a timeout.</dd></div><div class="dg-item"><dt>Quota and capacity <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Service limits and regional capacity cap what you can create.</dd><dd><span class="dg-k">If it fails or is weak:</span> Limit errors look like random API failures.</dd></div><div class="dg-item"><dt>Service health <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The provider service itself may be degraded.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming your code while the provider has an incident.</dd></div><div class="dg-item"><dt>Audit and flow logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> CloudTrail-style logs and flow logs show what happened and who did it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging that was never enabled leaves no evidence.</dd></div></dl></figure>
+<h2 id="incident-the-deployment-that-lost-s3-access">Incident: the deployment that lost S3 access</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At 14:05 the nightly job begins failing with AccessDenied on a storage bucket it has used for a year.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=PutBucketPolicy --max-results 1</span><span class="ln out">Username: platform-admin   EventTime: 14:02</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3api get-bucket-policy --bucket shop-data | jq -r .Policy | grep -i -B2 -A4 Deny</span><span class="ln out">&quot;Effect&quot;:&quot;Deny&quot;,&quot;Principal&quot;:&quot;*&quot;,&quot;Condition&quot;:{&quot;StringNotEquals&quot;:{&quot;aws:SourceVpce&quot;:&quot;vpce-0abc&quot;}}</span></code></pre></div>
+<p>Three minutes earlier a new bucket policy denied access except through one VPC endpoint. The job ran from another network, so it was blocked. The team added the second endpoint to the policy, and made bucket policy changes go through review with a simulation step.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Granting broad permissions &quot;to test&quot;</li>
+<li>Ignoring explicit denies</li>
+<li>No audit logging or flow logs when the incident happens</li>
+<li>Retrying without backoff, which worsens throttling</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/debugging-cloud-outages">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../hybrid-connectivity-and-peering/">Previous: Connecting networks: peering, VPN and private links</a> <a href="../finops-reading-a-cloud-bill-and-tagging/">Next: FinOps: reading a cloud bill and tagging for ownership</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

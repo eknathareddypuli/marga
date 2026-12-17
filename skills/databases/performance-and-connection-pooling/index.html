@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database performance, memory and connection pooling | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Find slow queries with statistics, understand memory and cache behaviour, size connections with a pooler, and spot bloat and vacuum problems. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/performance-and-connection-pooling/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Database performance, memory and connection pooling | Databases for operators">
+<meta property="og:description" content="Find slow queries with statistics, understand memory and cache behaviour, size connections with a pooler, and spot bloat and vacuum problems. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/performance-and-connection-pooling/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Database performance, memory and connection pooling | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/performance-and-connection-pooling/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Database performance, memory and connection pooling","description":"Find slow queries with statistics, understand memory and cache behaviour, size connections with a pooler, and spot bloat and vacuum problems.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Database performance, memory and connection pooling</h1><p class="lede">Find slow queries with statistics, understand memory and cache behaviour, size connections with a pooler, and spot bloat and vacuum problems.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>When a service slows down, the database is often involved, but guessing wastes hours. A few views and settings tell you whether the problem is bad queries, too many connections, memory pressure or maintenance falling behind.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Finding the most expensive queries</li>
+<li>Cache hit ratio and memory settings</li>
+<li>Why connections are expensive, and what a pooler does</li>
+<li>Vacuum, bloat and statistics</li>
+</ul>
+<h2 id="find-the-worst-queries">Find the worst queries</h2>
+<p>Enable the <code>pg_stat_statements</code> extension. It records time and calls per normalised query.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> calls, round(total_exec_time::<span class="hljs-type">numeric</span>, <span class="hljs-number">0</span>) <span class="hljs-keyword">AS</span> total_ms,
+       round(mean_exec_time::<span class="hljs-type">numeric</span>, <span class="hljs-number">2</span>) <span class="hljs-keyword">AS</span> mean_ms, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">70</span>) <span class="hljs-keyword">AS</span> query
+<span class="hljs-keyword">FROM</span> pg_stat_statements
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> total_exec_time <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span>;</code></pre></div>
+<p>Sort by <strong>total</strong> time first. A query that takes 5 ms but runs 10 million times costs more than one that takes 2 seconds once a day. MySQL has the slow query log and the Performance Schema for the same job. Take the worst few to <code>EXPLAIN ANALYZE</code>.</p>
+<h2 id="memory-and-cache">Memory and cache</h2>
+<p>Databases are fast when working data fits in memory.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> round(<span class="hljs-number">100.0</span> <span class="hljs-operator">*</span> <span class="hljs-built_in">sum</span>(blks_hit) <span class="hljs-operator">/</span> <span class="hljs-built_in">nullif</span>(<span class="hljs-built_in">sum</span>(blks_hit) <span class="hljs-operator">+</span> <span class="hljs-built_in">sum</span>(blks_read), <span class="hljs-number">0</span>), <span class="hljs-number">2</span>) <span class="hljs-keyword">AS</span> cache_hit_pct
+<span class="hljs-keyword">FROM</span> pg_stat_database;</code></pre></div>
+<p>A persistently low hit ratio on an OLTP database suggests too little memory or queries that scan too much. Key PostgreSQL settings:</p>
+<ul>
+<li><code>shared_buffers</code>: the database&#39;s own cache, commonly around a quarter of RAM</li>
+<li><code>work_mem</code>: memory per sort or hash <strong>per operation</strong>, so a large value times many sessions can exhaust RAM</li>
+<li><code>effective_cache_size</code>: a hint about how much memory the OS cache provides</li>
+</ul>
+<p>Treat default settings as a starting point and change one thing at a time with measurements.</p>
+<h2 id="connections-are-expensive">Connections are expensive</h2>
+<p>Each PostgreSQL connection is a separate process that uses memory. Hundreds of idle connections from many application instances waste resources and make the server slow. A <strong>connection pooler</strong> such as PgBouncer sits in front and shares a small number of real connections among many clients.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[pgbouncer]
+pool_mode = transaction
+max_client_conn = 2000
+default_pool_size = 20</code></pre></div>
+<ul>
+<li><code>transaction</code> mode returns a server connection to the pool after each transaction, which gives the best sharing but breaks features that rely on session state</li>
+<li>Size the pool near the number of CPU cores times two or so, not the number of clients</li>
+<li>Check also the connection pool in your application framework. Many pools times many instances can still overload the database.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> state, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> state;
+<span class="hljs-keyword">SHOW</span> max_connections;</code></pre></div>
+<h2 id="vacuum-and-bloat">Vacuum and bloat</h2>
+<p>PostgreSQL does not overwrite rows. Updates and deletes leave old row versions that <strong>autovacuum</strong> removes later. If vacuum falls behind, tables and indexes grow (<strong>bloat</strong>) and queries slow. Long transactions prevent cleanup, which is another reason to keep them short.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> relname, n_dead_tup, last_autovacuum
+<span class="hljs-keyword">FROM</span> pg_stat_user_tables
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> n_dead_tup <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">5</span>;</code></pre></div>
+<p>Vacuum also freezes old transaction IDs. If that is blocked for too long, the database can stop accepting writes to avoid wraparound, a failure that has hit well-known services.</p>
+<h2 id="quick-triage-order">Quick triage order</h2>
+<ol>
+<li>CPU, memory, disk latency and disk space on the server</li>
+<li>Connection count and waiting sessions</li>
+<li>Top queries by total time</li>
+<li>Locks and long transactions</li>
+<li>Replication lag and vacuum progress</li>
+</ol>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Latency rises and max_connections is nearly reached, but CPU is low. Most sessions are idle. What is the likely fix?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Too many connections held by application instances. Add a pooler such as PgBouncer or reduce the per-instance pool size, rather than raising max_connections.</p><p>More connections means more memory and context switching, not more throughput.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Slow database triage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Host resources</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Connections</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Top queries</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Locks and vacuum</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Change one thing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Host resources to Connections; 2, Host resources to Top queries; 3, Connections to Locks and vacuum; 4, Top queries to Locks and vacuum; 5, Locks and vacuum to Change one thing.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Host resources <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> CPU, memory, disk latency, free space.</dd><dd><span class="dg-k">If it fails or is weak:</span> A full or slow disk makes every query slow.</dd></div><div class="dg-item"><dt>Connections <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Count, state and waiting sessions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Exhausted connections cause timeouts with low CPU.</dd></div><div class="dg-item"><dt>Top queries <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> pg_stat_statements sorted by total time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixing a rare slow query ignores the frequent cheap one.</dd></div><div class="dg-item"><dt>Locks and vacuum <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Long transactions, blocked sessions, dead rows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bloat grows quietly until it hurts.</dd></div><div class="dg-item"><dt>Change one thing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add an index, pool, tune or rewrite, then measure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Several changes at once hide what worked.</dd></div></dl></figure>
+<h2 id="incident-the-connection-storm">Incident: the connection storm</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a deploy, forty new application instances each opened a pool of fifty connections. The database ran out of memory and every service using it slowed down.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT count(*) FROM pg_stat_activity&quot;</span></span><span class="ln out"> count</span><span class="ln out">-------</span><span class="ln out">  1987</span></code></pre></div>
+<p>The team reduced each pool to five connections, placed PgBouncer in front and added an alert on connection use. They also made the deploy tool compute pool sizes from a shared connection budget.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Raising max_connections instead of pooling</li>
+<li>Setting work_mem huge for all sessions</li>
+<li>Looking only at the slowest single query</li>
+<li>Ignoring autovacuum warnings</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/performance-and-connection-pooling">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../replication-and-failover/">Previous: Replication, high availability and failover</a> <a href="../safe-schema-migrations/">Next: Safe schema migrations and zero-downtime changes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

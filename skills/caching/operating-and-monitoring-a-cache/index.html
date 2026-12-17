@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operating and monitoring a cache | Caching and Redis in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Watch the signals that matter, design the application to survive a cache outage, and warm a cold cache without hurting the database. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/caching/operating-and-monitoring-a-cache/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Operating and monitoring a cache | Caching and Redis in production">
+<meta property="og:description" content="Watch the signals that matter, design the application to survive a cache outage, and warm a cold cache without hurting the database. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/caching/operating-and-monitoring-a-cache/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Operating and monitoring a cache | Caching and Redis in production","item":"https://marga.eknathalabs.com/skills/caching/operating-and-monitoring-a-cache/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Operating and monitoring a cache","description":"Watch the signals that matter, design the application to survive a cache outage, and warm a cold cache without hurting the database.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Caching and Redis in production","url":"https://marga.eknathalabs.com/skills/caching/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Caching and Redis in production</a></p><h1>Operating and monitoring a cache</h1><p class="lede">Watch the signals that matter, design the application to survive a cache outage, and warm a cold cache without hurting the database.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Most cache incidents are not Redis crashing. They are a cache that was slowly filling, a hit ratio that fell unnoticed, or an application that fell over when the cache did. Monitoring and a safe fallback prevent all three.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The five metrics to watch</li>
+<li>Latency and the slow log</li>
+<li>Fallback when the cache is down</li>
+<li>Warming a cold cache</li>
+<li>Naming and ownership of keys</li>
+</ul>
+<h2 id="five-metrics">Five metrics</h2>
+<p>Watch hit ratio, memory use against maxmemory, evicted keys, connected clients and command latency. Add replication lag and the age of the last snapshot where persistence matters. Alert on a falling hit ratio and on memory above a set percentage, not only on the server being down.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli info stats | egrep <span class="hljs-string">&quot;keyspace_hits|keyspace_misses|evicted_keys&quot;</span>
+redis-cli info memory | egrep <span class="hljs-string">&quot;used_memory_human|maxmemory_human&quot;</span>
+redis-cli slowlog get 5</code></pre></div>
+<h2 id="latency-and-the-slow-log">Latency and the slow log</h2>
+<p>Redis is fast, so a slow command stands out. The slow log lists commands that exceeded a threshold, with their duration. Common causes are big keys, <code>KEYS</code>, huge sorted set operations and a fork for persistence on a large dataset. Check network latency too, since a remote cache adds a trip for each call.</p>
+<h2 id="survive-a-cache-outage">Survive a cache outage</h2>
+<p>Set short timeouts on cache calls so a slow cache does not hold every request. If the cache fails, fall back to the database, but limit the load with a circuit breaker or rate limit, because the database may not handle the full traffic. Serving a degraded response is better than taking everything down.</p>
+<h2 id="warm-a-cold-cache">Warm a cold cache</h2>
+<p>After a restart the cache is empty and every request misses. Bring traffic back in steps, or pre-load the hottest keys from a script, and use the stampede defences from the earlier lesson. A restart at peak time is a risk even when Redis comes back in seconds.</p>
+<h2 id="key-hygiene">Key hygiene</h2>
+<p>Use a clear naming scheme such as <code>service:type:id</code> and record which team owns each prefix and what its TTL is. Without it nobody dares to delete anything, and memory fills with keys nobody remembers.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Operating and monitoring a cache</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Metrics</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Timeouts</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fallback</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Warm up</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Metrics to Timeouts; 2, Timeouts to Fallback; 3, Fallback to Warm up.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Metrics <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Hit ratio, memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unwatched.</dd></div><div class="dg-item"><dt>Timeouts <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Short.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hold requests.</dd></div><div class="dg-item"><dt>Fallback <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Limited load.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overloads db.</dd></div><div class="dg-item"><dt>Warm up <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Staged return.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cold flood.</dd></div></dl></figure>
+<h2 id="incident-the-restart-at-peak">Incident: The restart at peak</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A routine Redis restart at noon made the site fail for ten minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>redis-cli info keyspace</span><span class="ln out"># Keyspace</span><span class="ln out">(empty)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Redis came back in seconds with an empty cache, so every request went to the database, which could not cope. After the incident the team restarted off peak, added a circuit breaker to limit fallback load and pre-loaded the hottest keys before routing traffic back.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Alerting only when Redis is down.</li>
+<li>Having no timeout on cache calls.</li>
+<li>Falling back to the database with no limit.</li>
+<li>Restarting a cache at peak traffic.</li>
+<li>Using key names nobody owns.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/caching/operating-and-monitoring-a-cache">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/caching">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../persistence-replication-and-failover/">Previous: Persistence, replication and failover</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

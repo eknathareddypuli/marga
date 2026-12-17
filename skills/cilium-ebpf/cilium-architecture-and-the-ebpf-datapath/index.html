@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cilium architecture and the eBPF datapath | Cilium and eBPF in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how Cilium uses eBPF programs in the kernel to route, filter and observe traffic, and what runs in the cluster to make that work. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cilium-ebpf/cilium-architecture-and-the-ebpf-datapath/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Cilium architecture and the eBPF datapath | Cilium and eBPF in practice">
+<meta property="og:description" content="Understand how Cilium uses eBPF programs in the kernel to route, filter and observe traffic, and what runs in the cluster to make that work. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cilium-ebpf/cilium-architecture-and-the-ebpf-datapath/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Cilium architecture and the eBPF datapath | Cilium and eBPF in practice","item":"https://marga.eknathalabs.com/skills/cilium-ebpf/cilium-architecture-and-the-ebpf-datapath/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Cilium architecture and the eBPF datapath","description":"Understand how Cilium uses eBPF programs in the kernel to route, filter and observe traffic, and what runs in the cluster to make that work.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Cilium and eBPF in practice","url":"https://marga.eknathalabs.com/skills/cilium-ebpf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cilium and eBPF in practice</a></p><h1>Cilium architecture and the eBPF datapath</h1><p class="lede">Understand how Cilium uses eBPF programs in the kernel to route, filter and observe traffic, and what runs in the cluster to make that work.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes needs a network plugin to give pods addresses and connect them. Cilium does this with eBPF, small programs that run inside the Linux kernel when a packet arrives. That changes how fast the network decides, and how much you can see.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What eBPF is and why it suits networking</li>
+<li>The parts of a Cilium install: agent, operator and CLI</li>
+<li>Identity based policy and the datapath</li>
+<li>Replacing kube-proxy with eBPF load balancing</li>
+<li>Kernel and mode requirements</li>
+</ul>
+<h2 id="what-ebpf-gives-the-network">What eBPF gives the network</h2>
+<p>eBPF lets a verified program run at hooks in the kernel, such as when a packet leaves a pod or reaches a network device. The kernel checks the program for safety before it loads, so it cannot crash the host. For networking this means the decision is made once, in the kernel, without sending the packet through long chains of iptables rules.</p>
+<h2 id="what-runs-in-the-cluster">What runs in the cluster</h2>
+<p>The <strong>Cilium agent</strong> runs on every node as a DaemonSet. It watches the Kubernetes API, compiles and loads eBPF programs, and keeps maps (fast kernel tables) up to date. The <strong>operator</strong> handles cluster wide jobs such as IP address management. The <strong>cilium CLI</strong> installs and tests the setup.</p>
+<h2 id="identity-instead-of-addresses">Identity instead of addresses</h2>
+<p>Pods come and go and their IP addresses change. Cilium gives each set of pods with the same labels a numeric <strong>identity</strong> and writes policy against it. A packet carries or maps to that identity, so a rule such as &quot;frontend may call api&quot; keeps working when pods are replaced.</p>
+<h2 id="replacing-kube-proxy">Replacing kube-proxy</h2>
+<p>Service load balancing is normally done by kube-proxy with iptables or IPVS. With <strong>kube-proxy replacement</strong> Cilium does it in eBPF, using hash maps for lookups. Lookups stay fast as services grow, and the same code can do direct server return and source IP preservation.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Cilium agent and the kernel datapath</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Kubernetes API</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cilium agent</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">eBPF maps</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod traffic</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Kubernetes API to Cilium agent; 2, Cilium agent to eBPF maps; 3, eBPF maps to Pod traffic.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Kubernetes API <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Pods, services, policy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow API delays updates.</dd></div><div class="dg-item"><dt>Cilium agent <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compiles programs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Agent down means stale maps.</dd></div><div class="dg-item"><dt>eBPF maps <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Fast lookups.</dd><dd><span class="dg-k">If it fails or is weak:</span> Full maps drop entries.</dd></div><div class="dg-item"><dt>Pod traffic <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Packets decided in kernel.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad policy drops.</dd></div></dl></figure>
+<h2 id="requirements">Requirements</h2>
+<p>Cilium needs a recent enough Linux kernel for the features you enable, and a supported mode for your cloud: overlay with VXLAN or Geneve, or native routing. Check the compatibility table in the documentation before choosing, and test on one node pool first.</p>
+<h2 id="incident-slow-service-updates-during-rollouts">Incident: Slow service updates during rollouts</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Large rollouts left new endpoints without traffic for several seconds.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system <span class="hljs-built_in">exec</span> ds/cilium -- cilium status --brief</span><span class="ln out">OK</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system <span class="hljs-built_in">exec</span> ds/cilium -- cilium status | grep KubeProxyReplacement</span><span class="ln out">KubeProxyReplacement:   True   [eth0 10.0.0.12 (Direct Routing)]</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A platform team ran thousands of services with kube-proxy in iptables mode. Every endpoint change rewrote long rule chains on every node, and during big rollouts the rule sync fell behind. Requests to new pods failed until the rules caught up. They enabled Cilium kube-proxy replacement on a canary node pool, confirmed service lookups stayed fast, and moved the other pools over one at a time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enabling features that need a newer kernel than the nodes run</li>
+<li>Replacing kube-proxy on every node at once</li>
+<li>Treating identities as IP addresses when writing rules</li>
+<li>Ignoring agent health, since a stopped agent leaves stale maps</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cilium-ebpf/cilium-architecture-and-the-ebpf-datapath">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cilium-ebpf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../network-policy-from-l3-to-l7-with-cilium/">Next: Network policy from layer 3 to layer 7 with Cilium</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

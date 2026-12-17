@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hubble: flows and network observability | Cilium and eBPF in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Use Hubble to see which workloads talk to which, why packets were dropped, and how to turn flows into metrics and a service map. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cilium-ebpf/hubble-flows-and-network-observability/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Hubble: flows and network observability | Cilium and eBPF in practice">
+<meta property="og:description" content="Use Hubble to see which workloads talk to which, why packets were dropped, and how to turn flows into metrics and a service map. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cilium-ebpf/hubble-flows-and-network-observability/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Hubble: flows and network observability | Cilium and eBPF in practice","item":"https://marga.eknathalabs.com/skills/cilium-ebpf/hubble-flows-and-network-observability/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hubble: flows and network observability","description":"Use Hubble to see which workloads talk to which, why packets were dropped, and how to turn flows into metrics and a service map.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Cilium and eBPF in practice","url":"https://marga.eknathalabs.com/skills/cilium-ebpf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cilium and eBPF in practice</a></p><h1>Hubble: flows and network observability</h1><p class="lede">Use Hubble to see which workloads talk to which, why packets were dropped, and how to turn flows into metrics and a service map.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most network problems are hard because you cannot see them. Hubble reads the flow events that Cilium already produces and shows them with the workload identity attached, so a drop has a reason.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Flows, verdicts and identities</li>
+<li>The hubble CLI and the UI</li>
+<li>Metrics and dashboards from flows</li>
+<li>Finding drops and slow DNS</li>
+<li>What flows can and cannot show</li>
+</ul>
+<h2 id="what-a-flow-is">What a flow is</h2>
+<p>A flow records one connection event: source and destination identity, ports, protocol, and a <strong>verdict</strong> such as forwarded, dropped or denied by policy. Because flows carry labels and namespaces, you read them in Kubernetes terms, not as bare addresses.</p>
+<h2 id="asking-questions-with-the-cli">Asking questions with the CLI</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">hubble observe --namespace shop --follow
+hubble observe --verdict DROPPED --from-pod shop/web
+hubble observe --protocol dns --to-fqdn <span class="hljs-string">&quot;*.example.com&quot;</span></code></pre></div>
+<p>Filter by namespace, pod, port, protocol or verdict. For incidents, start with drops, then widen to the traffic around them.</p>
+<h2 id="the-service-map-and-metrics">The service map and metrics</h2>
+<p><strong>Hubble UI</strong> draws a service map from live flows. <strong>Hubble metrics</strong> export counts for flows, drops, DNS queries and HTTP requests to Prometheus, so you can alert on a rising drop rate or on DNS failures. Keep label cardinality under control, because labels such as pod names multiply series.</p>
+<h2 id="limits">Limits</h2>
+<p>Flows show that a connection was attempted and what the datapath decided. They do not show application errors inside an encrypted payload, and the buffer on each node holds only recent flows. Export flows to storage if you need history.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">From a packet to a decision you can read</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Packet</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">eBPF datapath</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Flow buffer</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CLI and UI</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Packet to eBPF datapath; 2, eBPF datapath to Flow buffer; 3, Flow buffer to CLI and UI.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Packet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Enters the datapath.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lost if not recorded.</dd></div><div class="dg-item"><dt>eBPF datapath <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Verdict decided.</dd><dd><span class="dg-k">If it fails or is weak:</span> Verdict may be drop.</dd></div><div class="dg-item"><dt>Flow buffer <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Recent events.</dd><dd><span class="dg-k">If it fails or is weak:</span> Small buffer loses old flows.</dd></div><div class="dg-item"><dt>CLI and UI <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Filtered view.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong filter hides the cause.</dd></div></dl></figure>
+<h2 id="incident-timeouts-for-one-namespace">Incident: Timeouts for one namespace</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One namespace had timeouts while others were healthy, and application logs showed nothing.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>hubble observe --namespace orders --verdict DROPPED --last 2</span><span class="ln out">orders/worker-9c -&gt; data/pg-0 TCP 5432 Policy denied DROPPED</span><span class="ln out">orders/worker-9c -&gt; data/pg-0 TCP 5432 Policy denied DROPPED</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A team chased a database client for hours because requests from one namespace timed out. A single Hubble command filtered by that namespace and the DROPPED verdict. It showed a policy denial on port 5432 after a label change on the database pods. They fixed the label, and the timeouts stopped.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading application logs first for a network symptom</li>
+<li>Exporting metrics with a label for every pod name</li>
+<li>Expecting old flows to still be in the buffer</li>
+<li>Assuming flows show payload contents</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cilium-ebpf/hubble-flows-and-network-observability">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cilium-ebpf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-policy-from-l3-to-l7-with-cilium/">Previous: Network policy from layer 3 to layer 7 with Cilium</a> <a href="../tetragon-runtime-security-and-enforcement/">Next: Tetragon: runtime security and enforcement</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

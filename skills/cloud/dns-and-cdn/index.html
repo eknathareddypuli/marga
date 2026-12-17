@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, CDN and global traffic on AWS and Azure | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Host DNS zones with Route 53 and Azure DNS, choose routing policies, put a CDN in front of applications, and manage certificates and cache behaviour. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/dns-and-cdn/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, CDN and global traffic on AWS and Azure | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Host DNS zones with Route 53 and Azure DNS, choose routing policies, put a CDN in front of applications, and manage certificates and cache behaviour. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/dns-and-cdn/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, CDN and global traffic on AWS and Azure | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/dns-and-cdn/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, CDN and global traffic on AWS and Azure","description":"Host DNS zones with Route 53 and Azure DNS, choose routing policies, put a CDN in front of applications, and manage certificates and cache behaviour.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>DNS, CDN and global traffic on AWS and Azure</h1><p class="lede">Host DNS zones with Route 53 and Azure DNS, choose routing policies, put a CDN in front of applications, and manage certificates and cache behaviour.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Users reach your application through a name, and often through a content delivery network before they ever touch your servers. Getting DNS, caching and certificates right makes a site faster and far more resilient, while getting them wrong causes outages that are hard to see from inside the cloud.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Managed DNS: hosted zones, record types and alias records</li>
+<li>Routing policies for failover and latency</li>
+<li>What a CDN does and how caching is controlled</li>
+<li>TLS certificates at the edge and common pitfalls</li>
+</ul>
+<h2 id="managed-dns">Managed DNS</h2>
+<p><strong>Route 53</strong> on AWS and <strong>Azure DNS</strong> (or Azure Traffic Manager for routing) host the authoritative records for your domain. You create a zone, then point the registrar&#39;s name servers at the zone&#39;s name servers.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws route53 list-hosted-zones --query <span class="hljs-string">&#x27;HostedZones[].[Name,Id]&#x27;</span> --output text</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws route53 list-resource-record-sets --hosted-zone-id Z0123456789ABC --query <span class="hljs-string">&#x27;ResourceRecordSets[?Type==`A`].[Name,AliasTarget.DNSName]&#x27;</span> --output text</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az network dns zone list --query <span class="hljs-string">&#x27;[].name&#x27;</span> -o tsv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az network dns record-set a list -g rg-dns -z example.com -o table</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short NS example.com</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short shop.example.com</span></code></pre></div>
+<p>Apex domains (<code>example.com</code>) cannot be a CNAME. Route 53 and Azure DNS offer <strong>alias records</strong> that behave like a CNAME at the apex and point to a load balancer, CDN distribution or storage endpoint, with no extra query cost.</p>
+<h2 id="records-worth-knowing">Records worth knowing</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Type</th>
+<th>Use</th>
+</tr>
+</thead><tbody><tr>
+<td>A / AAAA</td>
+<td>Name to IPv4 / IPv6 address</td>
+</tr>
+<tr>
+<td>CNAME</td>
+<td>Name to another name (not at the apex)</td>
+</tr>
+<tr>
+<td>ALIAS (cloud-specific)</td>
+<td>Apex or name to a cloud resource</td>
+</tr>
+<tr>
+<td>MX</td>
+<td>Mail servers</td>
+</tr>
+<tr>
+<td>TXT</td>
+<td>Verification, SPF, DKIM, DMARC</td>
+</tr>
+<tr>
+<td>CAA</td>
+<td>Which certificate authorities may issue</td>
+</tr>
+</tbody></table></div>
+<p>TTL controls caching. Lower it to 60 seconds <strong>before</strong> a planned migration, so the change takes effect quickly, and raise it again afterwards.</p>
+<h2 id="routing-policies">Routing policies</h2>
+<p>Beyond a simple answer, DNS can steer traffic:</p>
+<ul>
+<li><strong>Weighted</strong>: send 5 percent of traffic to a new stack for a canary</li>
+<li><strong>Latency-based</strong>: answer with the region closest to the user</li>
+<li><strong>Failover</strong>: answer with a standby when a health check on the primary fails</li>
+<li><strong>Geolocation</strong>: answer by the user&#39;s country, for compliance or content</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_route53_record&quot;</span> <span class="hljs-string">&quot;shop_primary&quot;</span> {
+<span class="hljs-attr">  zone_id</span>        = aws_route53_zone.main.zone_id
+<span class="hljs-attr">  name</span>           = <span class="hljs-string">&quot;shop.example.com&quot;</span>
+<span class="hljs-attr">  type</span>           = <span class="hljs-string">&quot;A&quot;</span>
+<span class="hljs-attr">  set_identifier</span> = <span class="hljs-string">&quot;eu-primary&quot;</span>
+
+  failover_routing_policy {
+<span class="hljs-attr">    type</span> = <span class="hljs-string">&quot;PRIMARY&quot;</span>
+  }
+<span class="hljs-attr">
+  health_check_id</span> = aws_route53_health_check.eu.id
+
+  alias {
+<span class="hljs-attr">    name</span>                   = aws_lb.eu.dns_name
+<span class="hljs-attr">    zone_id</span>                = aws_lb.eu.zone_id
+<span class="hljs-attr">    evaluate_target_health</span> = <span class="hljs-literal">true</span>
+  }
+}</code></pre></div>
+<p>Health-check-driven failover depends on honest health checks. A check that only tests the load balancer will keep sending users to a region whose application is broken.</p>
+<h2 id="cdn-cloudfront-and-azure-front-door">CDN: CloudFront and Azure Front Door</h2>
+<p>A <strong>content delivery network</strong> has many edge locations that cache responses near users and terminate TLS there. It reduces latency, offloads your origin and absorbs spikes and some attacks. Azure offers Front Door and Azure CDN; AWS offers CloudFront.</p>
+<p>Caching is controlled by headers from the origin and by CDN rules:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI https://shop.example.com/static/app.js | grep -iE <span class="hljs-string">&quot;cache-control|etag|x-cache|age|via&quot;</span></span><span class="ln out">cache-control: public, max-age=31536000, immutable</span><span class="ln out">x-cache: Hit from cloudfront</span><span class="ln out">age: 4821</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI https://shop.example.com/api/orders | grep -iE <span class="hljs-string">&quot;cache-control|x-cache&quot;</span></span><span class="ln out">cache-control: no-store</span><span class="ln out">x-cache: Miss from cloudfront</span></code></pre></div>
+<p>Cache static assets for a long time with <strong>versioned file names</strong> (<code>app.3f9a1.js</code>), so a new release uses a new URL and nothing needs purging. Never cache personalised or authenticated responses unless the cache key includes what makes them different. Purging (invalidation) exists but is slow and sometimes billed, so design to avoid it.</p>
+<h2 id="certificates-and-the-edge">Certificates and the edge</h2>
+<p>Use managed certificates (AWS Certificate Manager, Azure-managed certificates) that renew automatically. CloudFront requires the certificate in the <code>us-east-1</code> region. Set CAA records, enforce HTTPS with a redirect, enable HSTS once you are certain everything serves HTTPS, and keep the origin reachable only from the CDN using a shared secret header or private connectivity.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, CDN and global traffic on AWS and Azure fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-edge" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Managed DNS</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Records worth knowing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Routing policies</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-external" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">CDN: CloudFront and Azure Front Door</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-security" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Certificates and the edge</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Managed DNS to Records worth knowing; 2, Records worth knowing to Routing policies; 3, Routing policies to CDN: CloudFront and Azure Front Door; 4, CDN: CloudFront and Azure Front Door to Certificates and the edge.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Managed DNS <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Route 53 on AWS and Azure DNS (or Azure Traffic Manager for routing) host the authoritative records for your domain.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using a CNAME at the zone apex.</dd></div><div class="dg-item"><dt>Records worth knowing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> TTL controls caching. Lower it to 60 seconds before a planned migration, so the change takes effect quickly, and raise it again afterwards.</dd><dd><span class="dg-k">If it fails or is weak:</span> Caching personalised pages at the CDN.</dd></div><div class="dg-item"><dt>Routing policies <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Beyond a simple answer, DNS can steer traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Failover that depends on a shallow health check.</dd></div><div class="dg-item"><dt>CDN: CloudFront and Azure Front Door <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> A content delivery network has many edge locations that cache responses near users and terminate TLS there.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing DNS with a long TTL and no plan to wait.</dd></div><div class="dg-item"><dt>Certificates and the edge <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Use managed certificates (AWS Certificate Manager, Azure-managed certificates) that renew automatically.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting the origin accept traffic directly, bypassing the CDN and its protections.</dd></div></dl></figure>
+<h2 id="incident-the-migration-that-took-a-day-to-complete">Incident: the migration that took a day to complete</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team cuts <code>shop.example.com</code> over to a new load balancer by editing the record. Some customers reach the new stack immediately, others still hit the old one eight hours later, and the old stack has already been shut down.</p>
+</aside>
+<p>The record had a TTL of 86400 seconds, so resolvers cached the old answer for up to a day.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +noall +answer shop.example.com</span><span class="ln out">shop.example.com. 83100 IN A 198.51.100.10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +noall +answer shop.example.com @ns-123.awsdns-45.com</span><span class="ln out">shop.example.com. 86400 IN A 203.0.113.50</span></code></pre></div>
+<p>The authoritative server already returns the new address, while resolvers hold the old one. Restore the old backend while the cache expires. Next time, lower the TTL to 60 seconds a full TTL-period before the change, make the switch, verify with several resolvers, and only decommission the old stack after the original TTL has passed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Changing DNS with a long TTL and no plan to wait</li>
+<li>Using a CNAME at the zone apex</li>
+<li>Caching personalised pages at the CDN</li>
+<li>Failover that depends on a shallow health check</li>
+<li>Letting the origin accept traffic directly, bypassing the CDN and its protections</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/dns-and-cdn">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../compute-and-storage/">Previous: Compute and storage</a> <a href="../serverless/">Next: Serverless: Lambda, Azure Functions and event-driven design</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

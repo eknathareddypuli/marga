@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replicas, switchover and failover operations | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Run streaming replicas, tell planned switchover from emergency failover, avoid split brain and handle replication lag. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/replicas-failover-and-switchover-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Replicas, switchover and failover operations | SQL performance and database operations">
+<meta property="og:description" content="Run streaming replicas, tell planned switchover from emergency failover, avoid split brain and handle replication lag. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/replicas-failover-and-switchover-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Replicas, switchover and failover operations | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/replicas-failover-and-switchover-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Replicas, switchover and failover operations","description":"Run streaming replicas, tell planned switchover from emergency failover, avoid split brain and handle replication lag.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Replicas, switchover and failover operations</h1><p class="lede">Run streaming replicas, tell planned switchover from emergency failover, avoid split brain and handle replication lag.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Replicas give you read capacity and a way to survive a lost server. The hard part is the moment of change: promoting a replica safely without two servers believing they are the primary.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Streaming replication and measuring lag</li>
+<li>Planned switchover versus emergency failover</li>
+<li>Split brain and fencing</li>
+<li>Rebuilding a failed primary</li>
+</ul>
+<h2 id="replication-and-lag">Replication and lag</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">-- on the primary</span>
+<span class="hljs-keyword">SELECT</span> client_addr, state, sent_lsn, replay_lsn,
+       pg_wal_lsn_diff(sent_lsn, replay_lsn) <span class="hljs-keyword">AS</span> lag_bytes
+<span class="hljs-keyword">FROM</span> pg_stat_replication;
+
+<span class="hljs-comment">-- on a replica</span>
+<span class="hljs-keyword">SELECT</span> now() <span class="hljs-operator">-</span> pg_last_xact_replay_timestamp() <span class="hljs-keyword">AS</span> replay_delay;</code></pre></div>
+<p>Lag grows when replicas are slow, the network is busy or a long query on the replica conflicts with replay. Alert on both bytes and seconds. Reads from a lagging replica can return old data, so route read-your-own-write traffic to the primary.</p>
+<h2 id="switchover-and-failover">Switchover and failover</h2>
+<p>A <strong>switchover</strong> is planned: stop writes, let the replica catch up fully, promote it and demote the old primary with no data loss. A <strong>failover</strong> is unplanned: the primary is gone, you promote the most up-to-date replica and accept that some recent transactions may be lost if replication was asynchronous.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">patronictl -c /etc/patroni.yml list
+patronictl -c /etc/patroni.yml switchover --candidate db2 --scheduled now</code></pre></div>
+<p>Synchronous replication reduces data loss at the price of write latency and availability if the replica is down.</p>
+<h2 id="avoiding-split-brain">Avoiding split brain</h2>
+<p>Use a <strong>consensus</strong> store and <strong>fencing</strong>: the old primary must be unable to accept writes before another is promoted, for example by losing its leader lock, being shut down or being cut off at the network layer. Clients should connect through a virtual address, proxy or DNS name that follows the leader.</p>
+<h2 id="rebuild">Rebuild</h2>
+<p>An old primary may have extra transactions. Rewind it with <code>pg_rewind</code> or rebuild it from a base backup, then join it as a replica. Never simply restart it as a primary.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Replicas, switchover and failover operations fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replication and lag</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Switchover and failover</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Avoiding split brain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rebuild</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Replication and lag to Switchover and failover; 2, Switchover and failover to Avoiding split brain; 3, Avoiding split brain to Rebuild.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Replication and lag <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Lag grows when replicas are slow, the network is busy or a long query on the replica conflicts with replay.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring replica lag in application reads.</dd></div><div class="dg-item"><dt>Switchover and failover <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A switchover is planned: stop writes, let the replica catch up fully, promote it and demote the old primary with no data loss.</dd><dd><span class="dg-k">If it fails or is weak:</span> Automatic failover that was never tested.</dd></div><div class="dg-item"><dt>Avoiding split brain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use a consensus store and fencing: the old primary must be unable to accept writes before another is promoted, for example by losing its leader lock, being shut down or...</dd><dd><span class="dg-k">If it fails or is weak:</span> Promoting without fencing the old primary.</dd></div><div class="dg-item"><dt>Rebuild <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An old primary may have extra transactions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting a failed primary as a primary.</dd></div></dl></figure>
+<h2 id="incident-two-primaries">Incident: Two primaries</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A partitioned old primary kept accepting writes after promotion.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">db1: still accepting writes (leader lock lost 4m ago)</span><span class="ln out">db2: promoted to primary</span><span class="ln out">diverged writes: 1,842 rows on db1 only</span></code></pre></div>
+<p>The failover manager promoted db2 but nothing stopped db1 from running. Some application servers kept writing to it. The team enabled a watchdog so a node without the leader lock shuts down its database, moved clients behind a proxy that follows the leader, and wrote a runbook for reconciling data if it happens again.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Promoting without fencing the old primary</li>
+<li>Restarting a failed primary as a primary</li>
+<li>Ignoring replica lag in application reads</li>
+<li>Automatic failover that was never tested</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/replicas-failover-and-switchover-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../online-schema-changes-without-downtime/">Previous: Online schema changes without downtime</a> <a href="../autovacuum-bloat-and-maintenance-windows/">Next: Autovacuum, bloat and maintenance windows</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

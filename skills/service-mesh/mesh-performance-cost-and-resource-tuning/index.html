@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh performance, cost and resource tuning | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure the latency and resource cost of a mesh, scope proxy configuration and tune limits and telemetry to keep it affordable. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/mesh-performance-cost-and-resource-tuning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Mesh performance, cost and resource tuning | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Measure the latency and resource cost of a mesh, scope proxy configuration and tune limits and telemetry to keep it affordable. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/mesh-performance-cost-and-resource-tuning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Mesh performance, cost and resource tuning | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/mesh-performance-cost-and-resource-tuning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Mesh performance, cost and resource tuning","description":"Measure the latency and resource cost of a mesh, scope proxy configuration and tune limits and telemetry to keep it affordable.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Mesh performance, cost and resource tuning</h1><p class="lede">Measure the latency and resource cost of a mesh, scope proxy configuration and tune limits and telemetry to keep it affordable.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A mesh is software in the request path, so it needs capacity planning like any other service. Most surprises come from proxies holding too much configuration or from too many metric labels.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Measuring added latency and resource use</li>
+<li>Scoping proxy configuration to what a workload needs</li>
+<li>Reducing telemetry cost</li>
+<li>Sizing the control plane and proxies</li>
+</ul>
+<h2 id="measure">Measure</h2>
+<p>Run the same load test against a service with and without the mesh, and compare p50 and p99 latency, CPU and memory. Typical sidecar overhead is small per request, but it adds up across many hops and many pods.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl top pod -n shop --containers
+istioctl proxy-status
+istioctl proxy-config clusters deploy/web -n shop | <span class="hljs-built_in">wc</span> -l</code></pre></div>
+<p>The last line counts how many clusters, meaning upstream services, the proxy holds. A large number means high memory.</p>
+<h2 id="scope-configuration">Scope configuration</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Sidecar</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">egress:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">hosts:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;./*&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;platform/*&quot;</span></code></pre></div>
+<p>By default each proxy learns about every service in the mesh. A <strong>Sidecar</strong> resource limits it to the namespaces a workload really calls, which saves memory and speeds configuration pushes.</p>
+<h2 id="telemetry">Telemetry</h2>
+<p>High-cardinality labels, such as user IDs or full paths, can explode metric series. Remove unneeded dimensions, sample traces and access logs, and keep detailed telemetry for important services only.</p>
+<h2 id="sizing">Sizing</h2>
+<p>Set requests and limits on proxies based on measurements, and size the control plane for the number of proxies and changes. Watch control plane push latency and rejected configuration, since slow pushes mean stale routing.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Mesh performance, cost and resource tuning fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Measure</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Scope configuration</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Telemetry</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Sizing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Measure to Scope configuration; 2, Scope configuration to Telemetry; 3, Telemetry to Sizing.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Measure <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run the same load test against a service with and without the mesh, and compare p50 and p99 latency, CPU and memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never benchmarking with and without the mesh.</dd></div><div class="dg-item"><dt>Scope configuration <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> By default each proxy learns about every service in the mesh.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving every proxy with global configuration.</dd></div><div class="dg-item"><dt>Telemetry <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> High-cardinality labels, such as user IDs or full paths, can explode metric series.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping all metric labels.</dd></div><div class="dg-item"><dt>Sizing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Set requests and limits on proxies based on measurements, and size the control plane for the number of proxies and changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Proxy limits copied from examples.</dd></div></dl></figure>
+<h2 id="incident-gigabytes-of-proxy-memory">Incident: Gigabytes of proxy memory</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Each proxy held configuration for every service in a large cluster.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">istio-proxy memory: 1.4Gi</span><span class="ln out">clusters in config: 6900</span><span class="ln out">pods OOMKilled in the last hour: 31</span></code></pre></div>
+<p>Nobody had scoped proxy configuration, so each sidecar tracked thousands of services. Proxies hit memory limits and restarted. A default Sidecar resource per namespace reduced configuration and memory sharply, and the team added a dashboard of proxy memory and config size.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Never benchmarking with and without the mesh</li>
+<li>Leaving every proxy with global configuration</li>
+<li>Keeping all metric labels</li>
+<li>Proxy limits copied from examples</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/mesh-performance-cost-and-resource-tuning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../multi-cluster-mesh-and-failover/">Previous: Multi-cluster mesh and failover</a> <a href="../operating-and-upgrading-a-service-mesh/">Next: Operating and upgrading a service mesh</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

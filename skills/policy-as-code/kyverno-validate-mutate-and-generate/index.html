@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kyverno: validate, mutate and generate | Policy as code: Kyverno, OPA, Gatekeeper and Conftest | MARGA by EknathaLabs</title>
+<meta name="description" content="Write Kyverno policies in YAML that block bad pods, add safe defaults and create default objects for new namespaces. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/policy-as-code/kyverno-validate-mutate-and-generate/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kyverno: validate, mutate and generate | Policy as code: Kyverno, OPA, Gatekeeper and Conftest">
+<meta property="og:description" content="Write Kyverno policies in YAML that block bad pods, add safe defaults and create default objects for new namespaces. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/policy-as-code/kyverno-validate-mutate-and-generate/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kyverno: validate, mutate and generate | Policy as code: Kyverno, OPA, Gatekeeper and Conftest","item":"https://marga.eknathalabs.com/skills/policy-as-code/kyverno-validate-mutate-and-generate/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kyverno: validate, mutate and generate","description":"Write Kyverno policies in YAML that block bad pods, add safe defaults and create default objects for new namespaces.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Policy as code: Kyverno, OPA, Gatekeeper and Conftest","url":"https://marga.eknathalabs.com/skills/policy-as-code/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Policy as code: Kyverno, OPA, Gatekeeper and Conftest</a></p><h1>Kyverno: validate, mutate and generate</h1><p class="lede">Write Kyverno policies in YAML that block bad pods, add safe defaults and create default objects for new namespaces.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kyverno policies are Kubernetes resources, so you write, review and apply them like any manifest. You describe which objects to match and what must be true of them, and Kyverno does the rest.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The shape of a ClusterPolicy</li>
+<li>Validate rules with patterns</li>
+<li>Mutate rules and generate rules</li>
+<li>Audit mode and policy reports</li>
+<li>Exceptions with an owner</li>
+</ul>
+<h2 id="a-policy-has-rules">A policy has rules</h2>
+<p>A <strong>ClusterPolicy</strong> holds one or more rules. Each rule has a <strong>match</strong> block that selects kinds, namespaces or labels, optional <strong>exclude</strong> and <strong>preconditions</strong>, and an action. The field <strong>validationFailureAction</strong> is set to Audit to record only, or Enforce to block. The message you write is what the developer sees, so name the fix.</p>
+<h2 id="a-validate-example">A validate example</h2>
+<p>This rule rejects pods whose containers may run as root. The pattern says what a valid object looks like.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kyverno.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ClusterPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">require-run-as-nonroot</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">validationFailureAction:</span> <span class="hljs-string">Audit</span>
+  <span class="hljs-attr">background:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">run-as-non-root</span>
+      <span class="hljs-attr">match:</span>
+        <span class="hljs-attr">any:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span>
+              <span class="hljs-attr">kinds:</span> [<span class="hljs-string">Pod</span>]
+      <span class="hljs-attr">validate:</span>
+        <span class="hljs-attr">message:</span> <span class="hljs-string">&quot;Containers must set runAsNonRoot to true.&quot;</span>
+        <span class="hljs-attr">pattern:</span>
+          <span class="hljs-attr">spec:</span>
+            <span class="hljs-attr">containers:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">securityContext:</span>
+                  <span class="hljs-attr">runAsNonRoot:</span> <span class="hljs-literal">true</span></code></pre></div>
+<h2 id="a-mutate-example">A mutate example</h2>
+<p>A mutate rule can set a safe default so developers get it without asking. This one adds a seccomp profile to pods that do not set one. The plus sign in parentheses means &quot;add only if missing&quot;. Mutation happens before validation, so a later validate rule sees the result.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kyverno.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ClusterPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">add-default-seccomp</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">set-seccomp</span>
+      <span class="hljs-attr">match:</span>
+        <span class="hljs-attr">any:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span>
+              <span class="hljs-attr">kinds:</span> [<span class="hljs-string">Pod</span>]
+      <span class="hljs-attr">mutate:</span>
+        <span class="hljs-attr">patchStrategicMerge:</span>
+          <span class="hljs-attr">spec:</span>
+            <span class="hljs-attr">securityContext:</span>
+              <span class="hljs-string">+(seccompProfile):</span>
+                <span class="hljs-attr">type:</span> <span class="hljs-string">RuntimeDefault</span></code></pre></div>
+<h2 id="a-generate-example">A generate example</h2>
+<p>Generate rules react to an event and create another object. The classic one gives every new namespace a default deny network policy. Because the policy synchronizes, deleting the generated object brings it back.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kyverno.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ClusterPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default-deny</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">deny-all-ingress</span>
+      <span class="hljs-attr">match:</span>
+        <span class="hljs-attr">any:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span>
+              <span class="hljs-attr">kinds:</span> [<span class="hljs-string">Namespace</span>]
+      <span class="hljs-attr">generate:</span>
+        <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+        <span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">default-deny</span>
+        <span class="hljs-attr">namespace:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{request.object.metadata.name}}</span>&quot;</span>
+        <span class="hljs-attr">synchronize:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">data:</span>
+          <span class="hljs-attr">spec:</span>
+            <span class="hljs-attr">podSelector:</span> {}
+            <span class="hljs-attr">policyTypes:</span> [<span class="hljs-string">Ingress</span>]</code></pre></div>
+<h2 id="reports-and-exceptions">Reports and exceptions</h2>
+<p>In Audit mode Kyverno writes PolicyReport objects you can read with kubectl or send to a dashboard. For a workload that must break a rule, use a <strong>PolicyException</strong> that names the policy, the rule and the resource, and put the owner and the end date in the annotations. Review the list every month.</p>
+<h2 id="operating-kyverno">Operating Kyverno</h2>
+<p>Run three replicas of the admission controller, set resource requests, and exclude the kube-system and Kyverno namespaces so a bad rule cannot lock you out of fixing it. Alert when webhook latency or the failure rate rises, because a slow policy engine slows every deploy.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Kyverno: validate, mutate and generate</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="83.3" y1="16.7" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">ClusterPolicy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Admission controller</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod or Namespace</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">PolicyReport</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, ClusterPolicy to Admission controller; 2, Pod or Namespace to Admission controller; 3, Admission controller to PolicyReport.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>ClusterPolicy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Match, preconditions and an action.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rule too broad.</dd></div><div class="dg-item"><dt>Admission controller <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Validates and mutates requests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only one replica.</dd></div><div class="dg-item"><dt>Pod or Namespace <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The object being applied.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing fields.</dd></div><div class="dg-item"><dt>PolicyReport <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Audit results per object.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never read.</dd></div></dl></figure>
+<h2 id="incident-pods-running-as-root-after-an-upgrade">Incident: Pods running as root after an upgrade</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A validate rule missed init containers, and a vulnerable image ran as root for a week.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get policyreport -A | <span class="hljs-built_in">head</span> -3</span><span class="ln out">NAMESPACE   NAME                  PASS   FAIL   WARN</span><span class="ln out">shop        cpol-run-as-nonroot   9      1      0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The audit report showed a failure that the rule pattern did not cover, because it only matched containers. The pattern was extended to initContainers and ephemeralContainers, and a test with a bad pod was added to the policy repository.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Matching containers but not init containers</li>
+<li>Enforcing before reading the policy report</li>
+<li>Mutating without recording what changed</li>
+<li>Excluding too many namespaces</li>
+<li>Running a single admission replica</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/policy-as-code/kyverno-validate-mutate-and-generate">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/policy-as-code">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../why-policy-as-code-and-where-it-runs/">Previous: Why policy as code and where it runs</a> <a href="../opa-rego-and-gatekeeper/">Next: OPA, Rego and Gatekeeper</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

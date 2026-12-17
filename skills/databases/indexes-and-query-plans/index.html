@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indexes and reading query plans | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Know what an index does and costs, read EXPLAIN output to find sequential scans and bad estimates, and add the right index safely on a live system. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/indexes-and-query-plans/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Indexes and reading query plans | Databases for operators">
+<meta property="og:description" content="Know what an index does and costs, read EXPLAIN output to find sequential scans and bad estimates, and add the right index safely on a live system. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/indexes-and-query-plans/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Indexes and reading query plans | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/indexes-and-query-plans/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Indexes and reading query plans","description":"Know what an index does and costs, read EXPLAIN output to find sequential scans and bad estimates, and add the right index safely on a live system.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Indexes and reading query plans</h1><p class="lede">Know what an index does and costs, read EXPLAIN output to find sequential scans and bad estimates, and add the right index safely on a live system.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A table with ten rows is fast however you query it. A table with fifty million rows is only fast when the database can jump straight to the rows it needs. Indexes make that possible, and query plans show whether the database is using them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What an index is and when it helps</li>
+<li>The cost of indexes</li>
+<li>Reading <code>EXPLAIN</code> and <code>EXPLAIN ANALYZE</code></li>
+<li>Why the planner sometimes ignores an index</li>
+<li>Creating indexes without blocking writes</li>
+</ul>
+<h2 id="what-an-index-is">What an index is</h2>
+<p>An index is a separate, sorted structure (usually a B-tree) that maps column values to row locations, like the index at the back of a book. Looking up a value needs a few page reads instead of reading the whole table.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE</span> INDEX idx_orders_customer <span class="hljs-keyword">ON</span> orders (customer_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_orders_recent <span class="hljs-keyword">ON</span> orders (created_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_orders_open <span class="hljs-keyword">ON</span> orders (customer_id) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;open&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">UNIQUE</span> INDEX idx_customers_email <span class="hljs-keyword">ON</span> customers (<span class="hljs-built_in">lower</span>(email));</code></pre></div>
+<ul>
+<li>A <strong>composite index</strong> on <code>(customer_id, created_at)</code> helps queries that filter on <code>customer_id</code>, or on both. It does not help a query that filters only on <code>created_at</code>, because order matters.</li>
+<li>A <strong>partial index</strong> (with <code>WHERE</code>) is small and fast for a common subset.</li>
+<li>A <strong>unique index</strong> also enforces uniqueness.</li>
+</ul>
+<h2 id="the-cost">The cost</h2>
+<p>Every index must be updated on every write, takes disk space and memory, and slows <code>INSERT</code>, <code>UPDATE</code> and <code>DELETE</code>. Add the indexes your queries need, and remove the ones nothing uses.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> relname, indexrelname, idx_scan
+<span class="hljs-keyword">FROM</span> pg_stat_user_indexes
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> idx_scan <span class="hljs-keyword">ASC</span>
+LIMIT <span class="hljs-number">10</span>;</code></pre></div>
+<p>An index with <code>idx_scan</code> of zero for a long time is a candidate for removal (check replicas and rare reports first).</p>
+<h2 id="reading-a-plan">Reading a plan</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">EXPLAIN ANALYZE
+<span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> orders <span class="hljs-keyword">WHERE</span> customer_id <span class="hljs-operator">=</span> <span class="hljs-number">42</span> <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> created_at <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">20</span>;</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">Limit  (cost=0.43..8.10 rows=20) (actual time=0.05..0.09 rows=20 loops=1)
+  -&gt;  Index Scan using idx_orders_customer on orders
+        (cost=0.43..120.5 rows=310) (actual time=0.04..0.08 rows=20 loops=1)
+        Index Cond: (customer_id = 42)
+Planning Time: 0.2 ms
+Execution Time: 0.12 ms</code></pre></div>
+<p>Look for these in order:</p>
+<ol>
+<li><strong>Scan type</strong>: <code>Seq Scan</code> on a big table is a warning. <code>Index Scan</code> or <code>Index Only Scan</code> is usually good.</li>
+<li><strong>Estimated rows versus actual rows</strong>. A large gap means the statistics are stale. Run <code>ANALYZE</code>.</li>
+<li><strong>Where the time goes</strong>: find the node with the largest actual time.</li>
+<li><strong>Sorts that spill to disk</strong> and nested loops over huge row counts.</li>
+</ol>
+<p><code>EXPLAIN</code> alone shows the plan without running the query. <code>EXPLAIN ANALYZE</code> actually runs it, so wrap writes in a transaction you roll back.</p>
+<h2 id="why-an-index-is-not-used">Why an index is not used</h2>
+<ul>
+<li>The query returns a large share of the table, so a sequential scan is genuinely cheaper</li>
+<li>A function or cast on the column (<code>WHERE lower(email) = ...</code> needs an index on <code>lower(email)</code>)</li>
+<li>A leading wildcard (<code>LIKE &#39;%abc&#39;</code>)</li>
+<li>Mismatched types, such as comparing text to a number</li>
+<li>Stale statistics</li>
+</ul>
+<h2 id="adding-an-index-on-a-live-system">Adding an index on a live system</h2>
+<p>A plain <code>CREATE INDEX</code> blocks writes to the table while it builds. On a busy table use:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE</span> INDEX CONCURRENTLY idx_orders_customer <span class="hljs-keyword">ON</span> orders (customer_id);</code></pre></div>
+<p>It takes longer and cannot run inside a transaction, and a failed build leaves an invalid index that you must drop and retry. MySQL uses online DDL with <code>ALGORITHM=INPLACE</code> for similar results.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A table has an index on (customer_id, created_at). Does a query with only WHERE created_at &gt; '2025-01-01' use it efficiently?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Not efficiently. The index is sorted by customer_id first, so a filter on created_at alone cannot use it as a range seek. A separate index on created_at would help.</p><p>Column order in a composite index decides which queries it serves.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Finding why a query is slow</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Slow query found</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">EXPLAIN ANALYZE</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find the cause</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix and measure</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Slow query found to EXPLAIN ANALYZE; 2, EXPLAIN ANALYZE to Find the cause; 3, Find the cause to Fix and measure.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Slow query found <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> From slow query log or monitoring.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tuning random queries wastes time. Start with the worst by total time.</dd></div><div class="dg-item"><dt>EXPLAIN ANALYZE <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Shows scan type, row estimates and time per step.</dd><dd><span class="dg-k">If it fails or is weak:</span> Plain EXPLAIN hides the real timings.</dd></div><div class="dg-item"><dt>Find the cause <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Missing index, stale statistics, bad predicate or too many rows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding an index without reading the plan may not help.</dd></div><div class="dg-item"><dt>Fix and measure <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add an index concurrently or rewrite the query, then compare.</dd><dd><span class="dg-k">If it fails or is weak:</span> No before and after number means no proof.</dd></div></dl></figure>
+<h2 id="incident-the-index-build-that-blocked-checkout">Incident: the index build that blocked checkout</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At peak traffic, a plain CREATE INDEX on the orders table blocked every insert for eleven minutes. Checkout timed out for customers.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql shop -c <span class="hljs-string">&quot;SELECT pid, wait_event_type, left(query,50) FROM pg_stat_activity WHERE wait_event_type = &#x27;Lock&#x27; LIMIT 3&quot;</span></span></code></pre></div>
+<p>The team cancelled the build, re-ran it with <code>CREATE INDEX CONCURRENTLY</code> in a quiet period, and added index creation to the migration checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Indexing every column</li>
+<li>Reading only plain EXPLAIN</li>
+<li>Wrong column order in composite indexes</li>
+<li>Building indexes without CONCURRENTLY at peak time</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/indexes-and-query-plans">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../relational-fundamentals-and-sql/">Previous: Relational databases and SQL for operators</a> <a href="../transactions-and-locking/">Next: Transactions, isolation and locking</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

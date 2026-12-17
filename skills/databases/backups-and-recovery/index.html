@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backups, point-in-time recovery and restore testing | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose between logical and physical backups, use WAL archiving for point-in-time recovery, set RPO and RTO targets, and prove restores work. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/backups-and-recovery/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backups, point-in-time recovery and restore testing | Databases for operators">
+<meta property="og:description" content="Choose between logical and physical backups, use WAL archiving for point-in-time recovery, set RPO and RTO targets, and prove restores work. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/backups-and-recovery/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backups, point-in-time recovery and restore testing | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/backups-and-recovery/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backups, point-in-time recovery and restore testing","description":"Choose between logical and physical backups, use WAL archiving for point-in-time recovery, set RPO and RTO targets, and prove restores work.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Backups, point-in-time recovery and restore testing</h1><p class="lede">Choose between logical and physical backups, use WAL archiving for point-in-time recovery, set RPO and RTO targets, and prove restores work.</p><p class="small">13 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A backup you have never restored is a hope, not a backup. Databases are the part of your system that cannot be rebuilt from code, so backup design and restore practice are core operator skills.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Logical and physical backups</li>
+<li>Point-in-time recovery (PITR)</li>
+<li>RPO and RTO as targets</li>
+<li>Storing backups safely</li>
+<li>Restore drills</li>
+</ul>
+<h2 id="two-kinds-of-backup">Two kinds of backup</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Kind</th>
+<th>Example</th>
+<th>Good for</th>
+<th>Weak at</th>
+</tr>
+</thead><tbody><tr>
+<td>Logical</td>
+<td><code>pg_dump</code>, <code>mysqldump</code></td>
+<td>Small databases, moving between versions, single tables</td>
+<td>Slow on large data, restores rebuild indexes</td>
+</tr>
+<tr>
+<td>Physical</td>
+<td><code>pg_basebackup</code>, volume snapshots</td>
+<td>Fast restore of large databases, replicas</td>
+<td>Same major version and platform</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pg_dump --format=custom --file=shop.dump shop
+pg_restore --dbname=shop_restored --<span class="hljs-built_in">jobs</span>=4 shop.dump
+pg_basebackup -h db1.example.com -D /backups/base -X stream -P</code></pre></div>
+<p>Snapshots of a disk are only safe if the database is consistent at that moment. Use the database&#39;s backup mode or a snapshot method that is crash-consistent and combine with the log archive.</p>
+<h2 id="point-in-time-recovery">Point-in-time recovery</h2>
+<p>A base backup plus the continuous archive of the write-ahead log lets you restore to any moment, for example &quot;one minute before the bad delete&quot;.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># postgresql.conf on the primary
+wal_level = replica
+archive_mode = on
+archive_command = &#x27;test ! -f /archive/%f &amp;&amp; cp %p /archive/%f&#x27;</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># recovery settings when restoring
+restore_command = &#x27;cp /archive/%f %p&#x27;
+recovery_target_time = &#x27;2026-03-04 09:41:00+00&#x27;
+recovery_target_action = &#x27;promote&#x27;</code></pre></div>
+<p>Real systems copy the archive to remote object storage with a tool such as pgBackRest or WAL-G rather than a plain <code>cp</code>. Managed services (RDS, Cloud SQL, Azure Database) offer PITR as a feature, but you still decide retention and test the restore.</p>
+<h2 id="targets-rpo-and-rto">Targets: RPO and RTO</h2>
+<ul>
+<li><strong>RPO</strong> (recovery point objective): how much data you can afford to lose. With PITR and continuous archiving it is seconds to minutes. With nightly dumps it is up to 24 hours.</li>
+<li><strong>RTO</strong> (recovery time objective): how long recovery may take. Restoring 2 TB takes hours, so test it.</li>
+</ul>
+<p>Agree these numbers with the business first. They decide cost.</p>
+<h2 id="store-them-safely">Store them safely</h2>
+<ul>
+<li>Keep copies in a different account or region than the primary</li>
+<li>Encrypt backups and protect the keys separately</li>
+<li>Make a copy immutable or write-once, so ransomware or a mistaken delete cannot erase it</li>
+<li>Monitor that backups finished and that the archive is not falling behind</li>
+<li>Keep retention rules, and delete data you must delete under privacy rules</li>
+</ul>
+<h2 id="prove-it-works">Prove it works</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">createdb shop_check
+pg_restore --dbname=shop_check --exit-on-error shop.dump
+psql shop_check -c <span class="hljs-string">&quot;SELECT count(*) FROM orders;&quot;</span></code></pre></div>
+<p>A restore drill checks that the files are complete, the keys work, the procedure is written correctly and the time matches the RTO. Run it on a schedule and automate it where possible: restore to a scratch instance, run a few sanity queries and compare row counts, then discard it.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You take a nightly dump at 02:00, and an engineer drops a table at 14:00. Using only the dump, how much data do you lose?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Everything written between 02:00 and the restore, about twelve hours. PITR with archived WAL would let you restore to 13:59 instead.</p><p>That gap is your RPO, so choose the backup method to match.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Point-in-time recovery</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Base backup</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">WAL archive</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replay to target</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Verify and promote</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Base backup to Replay to target; 2, WAL archive to Replay to target; 3, Replay to target to Verify and promote.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Base backup <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A full physical copy taken at a known time.</dd><dd><span class="dg-k">If it fails or is weak:</span> An untested or corrupt base makes the archive useless.</dd></div><div class="dg-item"><dt>WAL archive <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A continuous stream of changes copied off the server.</dd><dd><span class="dg-k">If it fails or is weak:</span> A gap in the archive stops recovery at that point.</dd></div><div class="dg-item"><dt>Replay to target <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Restore the base, then apply logs up to the chosen time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Picking the wrong target time restores the bad change too.</dd></div><div class="dg-item"><dt>Verify and promote <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check data, then open for writes or extract the needed rows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Promoting before checking can cement a mistake.</dd></div></dl></figure>
+<h2 id="incident-the-backups-that-were-empty">Incident: the backups that were empty</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A company lost its production database to a mistaken deletion and found that none of its backup methods produced a usable copy: one failed silently for months, one had the wrong version and one was never configured.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -la /backups/nightly | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">-rw-r--r-- 1 postgres postgres 0 Jan 12 02:00 shop.dump</span><span class="ln out">-rw-r--r-- 1 postgres postgres 0 Jan 13 02:00 shop.dump</span></code></pre></div>
+<p>The company recovered data from a staging copy that was six hours old. Many teams have been in a similar position, and the lesson is the same: monitor backup size and age, and restore regularly.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> We have nightly backups, so we are safe.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># cron
+0 2 * * * pg_dump shop &gt; /backup/shop.sql</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(runs every night for a year)
+# during a disaster
+psql shop &lt; shop.sql
+ERROR: unexpected end of file</code></pre><p class="wp-why"><strong>Why it fails.</strong> Nobody ever restored the file. The dump was truncated when the disk was full, and the job still reported success. A backup is only proven by a restore.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>pg_dump -Fc shop &gt; /backup/shop.dump &amp;&amp; pg_restore --list /backup/shop.dump &gt;/dev/null
+# weekly: restore to a scratch database and compare counts
+createdb scratch &amp;&amp; pg_restore -d scratch /backup/shop.dump</code></pre><p>Check the exit status, verify the file, restore on a schedule and alert when it fails.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Backups on the same disk or account as the database</li>
+<li>Never testing a restore</li>
+<li>Alerts only on job exit codes, not on backup size or freshness</li>
+<li>Assuming a replica is a backup (it replicates deletions too)</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/backups-and-recovery">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../transactions-and-locking/">Previous: Transactions, isolation and locking</a> <a href="../replication-and-failover/">Next: Replication, high availability and failover</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

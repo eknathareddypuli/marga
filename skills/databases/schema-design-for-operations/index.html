@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schema design that is easy to operate | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose keys, types, constraints and table layouts that keep a database fast, safe to change and easy to run. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/schema-design-for-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Schema design that is easy to operate | Databases for operators">
+<meta property="og:description" content="Choose keys, types, constraints and table layouts that keep a database fast, safe to change and easy to run. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/schema-design-for-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Schema design that is easy to operate | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/schema-design-for-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Schema design that is easy to operate","description":"Choose keys, types, constraints and table layouts that keep a database fast, safe to change and easy to run.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Schema design that is easy to operate</h1><p class="lede">Choose keys, types, constraints and table layouts that keep a database fast, safe to change and easy to run.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The application team picked a text column for dates, no constraints, and one giant table for everything. It worked in the demo. A year later, bad data is everywhere, every migration locks the table, and nobody can say what a column means. Good design is partly an operations decision.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Keys and types that age well</li>
+<li>Constraints as a safety net</li>
+<li>Layouts that ease growth: partitioning and archiving</li>
+<li>Designing for change: nullable columns, defaults and naming</li>
+</ul>
+<h2 id="keys-and-types">Keys and types</h2>
+<p>Use a stable <strong>primary key</strong> that never changes and carries no business meaning: a bigint identity or a UUID. Use proper types: <code>timestamptz</code> for times (stored in UTC), <code>numeric</code> for money, <code>boolean</code>, <code>jsonb</code> for flexible parts. Dates stored as text cannot be compared, indexed or validated correctly. Pick sizes with growth in mind: an <code>integer</code> key overflows at about 2.1 billion rows, and changing it later means rewriting the table.</p>
+<h2 id="constraints">Constraints</h2>
+<p>Let the database refuse bad data:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE TABLE</span> payments (
+  id          <span class="hljs-type">bigint</span> GENERATED ALWAYS <span class="hljs-keyword">AS</span> <span class="hljs-keyword">IDENTITY</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+  order_id    <span class="hljs-type">bigint</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> orders(id),
+  amount      <span class="hljs-type">numeric</span>(<span class="hljs-number">12</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (amount <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>),
+  currency    <span class="hljs-type">char</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+  status      text <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>,<span class="hljs-string">&#x27;paid&#x27;</span>,<span class="hljs-string">&#x27;failed&#x27;</span>)),
+  created_at  timestamptz <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now(),
+  <span class="hljs-keyword">UNIQUE</span> (order_id, created_at)
+);</code></pre></div>
+<p><code>NOT NULL</code>, <code>CHECK</code>, <code>UNIQUE</code> and foreign keys are cheap and catch bugs from every application, script and manual fix. Add them from the start; adding them later requires cleaning existing data first.</p>
+<h2 id="layouts-for-growth">Layouts for growth</h2>
+<p>Tables that grow without limit (events, logs, payments) become slow to vacuum, back up and index. Use <strong>partitioning</strong> by time so old data sits in separate partitions that you can detach and archive quickly:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE TABLE</span> events (
+  id <span class="hljs-type">bigint</span> GENERATED ALWAYS <span class="hljs-keyword">AS</span> <span class="hljs-keyword">IDENTITY</span>,
+  happened_at timestamptz <span class="hljs-keyword">NOT NULL</span>,
+  payload jsonb
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (happened_at);
+
+<span class="hljs-keyword">CREATE TABLE</span> events_2026_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> events
+  <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2026-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2026-02-01&#x27;</span>);</code></pre></div>
+<p>Dropping a month is then an instant <code>DROP TABLE</code>, not a slow delete that leaves bloat. Automate partition creation so you never run out of them.</p>
+<h2 id="designing-for-change">Designing for change</h2>
+<p>Make future migrations safe. Add new columns as nullable or with a cheap default, backfill in batches, then add constraints. Avoid renaming columns used by running code without a compatibility period. Keep names clear and consistent (<code>created_at</code>, <code>customer_id</code>), and document the meaning of non-obvious columns with <code>COMMENT ON</code>. Keep rarely used wide data (big documents, blobs) out of hot tables. Review each schema change with a question: what happens when this table has a hundred times more rows?</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Why is storing dates as text a poor design choice?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The database cannot validate, compare, index or do arithmetic on them reliably, and bad values get in.</p><p>Types are constraints too.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Schema design that is easy to operate fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Keys and types</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Constraints</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Layouts for growth</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Designing for change</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Keys and types to Constraints; 2, Constraints to Layouts for growth; 3, Layouts for growth to Designing for change.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Keys and types <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use a stable primary key that never changes and carries no business meaning: a bigint identity or a UUID.</dd><dd><span class="dg-k">If it fails or is weak:</span> Integer keys on tables that can grow large.</dd></div><div class="dg-item"><dt>Constraints <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Let the database refuse bad data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing constraints, so bad data accumulates.</dd></div><div class="dg-item"><dt>Layouts for growth <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Tables that grow without limit (events, logs, payments) become slow to vacuum, back up and index.</dd><dd><span class="dg-k">If it fails or is weak:</span> One unbounded table with no archive plan.</dd></div><div class="dg-item"><dt>Designing for change <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Make future migrations safe. Add new columns as nullable or with a cheap default, backfill in batches, then add constraints.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renaming or dropping columns without a compatibility period.</dd></div></dl></figure>
+<h2 id="incident-the-table-nobody-could-change">Incident: The table nobody could change</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A 900 million row events table needed a new column, and the migration locked writes long enough to cause an outage.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">=&gt; ALTER TABLE events ALTER COLUMN user_id TYPE bigint;</span><span class="ln out">-- waiting for ACCESS EXCLUSIVE lock ...</span><span class="ln out">=&gt; SELECT count(*) FROM events;</span><span class="ln out">  count</span><span class="ln out">-----------</span><span class="ln out"> 912330417</span></code></pre></div>
+<p>The team had used an integer key that was about to overflow, in a single unpartitioned table. The fix needed a phased plan: a new partitioned table, dual writes, batched copy, and a switch. Afterward the company adopted schema guidelines: bigint keys, timestamptz, constraints from the start, time partitioning for event tables, and a review checklist for every migration.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Integer keys on tables that can grow large</li>
+<li>Missing constraints, so bad data accumulates</li>
+<li>One unbounded table with no archive plan</li>
+<li>Renaming or dropping columns without a compatibility period</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/schema-design-for-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../postgres-vacuum-bloat-and-maintenance/">Previous: Postgres vacuum, bloat and routine maintenance</a> <a href="../debugging-database-problems/">Next: Debugging database problems under pressure</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

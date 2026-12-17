@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCP IAM and service accounts | Cloud security and IAM | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand Google Cloud IAM roles, the resource hierarchy, service accounts and how to avoid long-lived keys. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-iam/gcp-iam-and-service-accounts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="GCP IAM and service accounts | Cloud security and IAM">
+<meta property="og:description" content="Understand Google Cloud IAM roles, the resource hierarchy, service accounts and how to avoid long-lived keys. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-iam/gcp-iam-and-service-accounts/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"GCP IAM and service accounts | Cloud security and IAM","item":"https://marga.eknathalabs.com/skills/cloud-iam/gcp-iam-and-service-accounts/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"GCP IAM and service accounts","description":"Understand Google Cloud IAM roles, the resource hierarchy, service accounts and how to avoid long-lived keys.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Cloud security and IAM","url":"https://marga.eknathalabs.com/skills/cloud-iam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud security and IAM</a></p><h1>GCP IAM and service accounts</h1><p class="lede">Understand Google Cloud IAM roles, the resource hierarchy, service accounts and how to avoid long-lived keys.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Google Cloud IAM has the same goals as other clouds but its own model: a resource hierarchy, role bindings and service accounts that are both identities and resources. Knowing it prevents common mistakes such as broad roles and exported keys.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The resource hierarchy and inheritance</li>
+<li>Roles: basic, predefined and custom</li>
+<li>Service accounts and impersonation</li>
+<li>Avoiding keys with workload identity</li>
+</ul>
+<h2 id="hierarchy">Hierarchy</h2>
+<p>Policies are attached to <strong>organization</strong>, <strong>folder</strong>, <strong>project</strong> or individual resources, and grants are <strong>inherited downward</strong>. A role given at the folder applies to every project beneath it, so grant at the lowest level that works.</p>
+<h2 id="roles">Roles</h2>
+<p><strong>Basic roles</strong> such as Owner, Editor and Viewer are very broad and should be avoided in production. <strong>Predefined roles</strong> are scoped to a service, such as <code>roles/storage.objectViewer</code>. <strong>Custom roles</strong> collect exact permissions when no predefined role fits.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">gcloud projects add-iam-policy-binding shop-prod \
+  --member=<span class="hljs-string">&quot;serviceAccount:api@shop-prod.iam.gserviceaccount.com&quot;</span> \
+  --role=<span class="hljs-string">&quot;roles/storage.objectViewer&quot;</span>
+gcloud projects get-iam-policy shop-prod --format=json | jq <span class="hljs-string">&#x27;.bindings[].role&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c</code></pre></div>
+<h2 id="service-accounts">Service accounts</h2>
+<p>A workload runs <strong>as</strong> a service account. Create one per workload, give it minimal roles and attach it to the resource. To act as another account, use <strong>impersonation</strong>, which requires an explicit role.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">gcloud iam service-accounts create api --display-name <span class="hljs-string">&quot;API workload&quot;</span>
+gcloud auth print-access-token --impersonate-service-account=api@shop-prod.iam.gserviceaccount.com</code></pre></div>
+<h2 id="no-keys">No keys</h2>
+<p>Downloaded JSON keys are long-lived secrets. Prefer service accounts attached to Compute, Cloud Run or GKE through <strong>Workload Identity</strong>, and <strong>Workload Identity Federation</strong> for workloads outside Google Cloud. Enforce an organization policy that disables key creation.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How GCP IAM and service accounts fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hierarchy</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Roles</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Service accounts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">No keys</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Hierarchy to Roles; 2, Roles to Service accounts; 3, Service accounts to No keys.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Hierarchy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Policies are attached to organization, folder, project or individual resources, and grants are inherited downward.</dd><dd><span class="dg-k">If it fails or is weak:</span> Granting roles at the folder when a project is enough.</dd></div><div class="dg-item"><dt>Roles <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Basic roles such as Owner, Editor and Viewer are very broad and should be avoided in production.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using Owner or Editor in production.</dd></div><div class="dg-item"><dt>Service accounts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A workload runs as a service account. Create one per workload, give it minimal roles and attach it to the resource.</dd><dd><span class="dg-k">If it fails or is weak:</span> Downloaded service account keys.</dd></div><div class="dg-item"><dt>No keys <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Downloaded JSON keys are long-lived secrets.</dd><dd><span class="dg-k">If it fails or is weak:</span> One service account shared by many workloads.</dd></div></dl></figure>
+<h2 id="incident-the-key-in-the-repository">Incident: The key in the repository</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A service account key was committed and abused.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">commit a1b2c3: add sa-key.json</span><span class="ln out">audit: storage.objects.list from 203.0.113.50</span><span class="ln out">principal: api@shop-prod.iam.gserviceaccount.com</span></code></pre></div>
+<p>The key never expired and was valid from anywhere. After revoking it the team disabled key creation by organization policy, moved workloads to workload identity and added a scanner that blocks key files in commits.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using Owner or Editor in production</li>
+<li>Downloaded service account keys</li>
+<li>One service account shared by many workloads</li>
+<li>Granting roles at the folder when a project is enough</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-iam/gcp-iam-and-service-accounts">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-iam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-access-denied-and-cloud-security-incidents/">Previous: Debugging access denied and cloud security incidents</a> <a href="../workload-identity-federation-and-oidc-trust/">Next: Workload identity federation and OIDC trust</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

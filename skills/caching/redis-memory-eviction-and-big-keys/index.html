@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redis memory, eviction and big keys | Caching and Redis in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Size Redis memory, choose an eviction policy on purpose, avoid big keys and slow commands, and read memory use correctly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/caching/redis-memory-eviction-and-big-keys/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Redis memory, eviction and big keys | Caching and Redis in production">
+<meta property="og:description" content="Size Redis memory, choose an eviction policy on purpose, avoid big keys and slow commands, and read memory use correctly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/caching/redis-memory-eviction-and-big-keys/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Redis memory, eviction and big keys | Caching and Redis in production","item":"https://marga.eknathalabs.com/skills/caching/redis-memory-eviction-and-big-keys/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Redis memory, eviction and big keys","description":"Size Redis memory, choose an eviction policy on purpose, avoid big keys and slow commands, and read memory use correctly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Caching and Redis in production","url":"https://marga.eknathalabs.com/skills/caching/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Caching and Redis in production</a></p><h1>Redis memory, eviction and big keys</h1><p class="lede">Size Redis memory, choose an eviction policy on purpose, avoid big keys and slow commands, and read memory use correctly.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Redis keeps its data in memory, so memory is the limit. When it is full, what happens next depends on a setting that many teams never choose. Choosing it on purpose, and avoiding commands that block the server, prevents most Redis incidents.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>maxmemory and what happens when it is reached</li>
+<li>Eviction policies</li>
+<li>Big keys and slow commands</li>
+<li>Choosing data types</li>
+<li>Reading memory numbers</li>
+</ul>
+<h2 id="maxmemory-and-eviction">maxmemory and eviction</h2>
+<p>If <code>maxmemory</code> is not set, Redis can grow until the operating system kills it. Set it below the machine memory to leave room for the system and for copy-on-write during persistence. When the limit is reached, the <code>maxmemory-policy</code> setting decides:</p>
+<ul>
+<li><code>noeviction</code>: writes fail with an error, reads continue.</li>
+<li><code>allkeys-lru</code>: evict the least recently used key of any kind. The usual choice for a pure cache.</li>
+<li><code>volatile-lru</code> and <code>volatile-ttl</code>: evict only keys that have a TTL.</li>
+<li><code>allkeys-lfu</code>: evict the least frequently used keys.</li>
+</ul>
+<h2 id="match-the-policy-to-the-role">Match the policy to the role</h2>
+<p>A pure cache fits <code>allkeys-lru</code> or <code>allkeys-lfu</code>. If Redis also holds data you must not lose, such as sessions or queues, <code>noeviction</code> makes writes fail instead of silently dropping them, and you must watch memory closely. With a <code>volatile-*</code> policy and keys that have no TTL, nothing can be evicted and writes may fail.</p>
+<h2 id="big-keys-and-blocking-commands">Big keys and blocking commands</h2>
+<p>Redis runs commands on a single thread, so one slow command delays everyone. Avoid <code>KEYS *</code> and use <code>SCAN</code> instead. Deleting a huge key with <code>DEL</code> can block, so use <code>UNLINK</code>. A single hash or list with millions of entries is a <strong>big key</strong>, slow to read and to replicate. Split it into smaller keys.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli --bigkeys
+redis-cli --scan --pattern <span class="hljs-string">&quot;session:*&quot;</span> | <span class="hljs-built_in">head</span></code></pre></div>
+<h2 id="pick-the-right-type">Pick the right type</h2>
+<p>Use hashes for small objects, sorted sets for leaderboards and time ordered data, and sets for membership. A good type reduces both memory and the amount of code. Many small keys with the same prefix cost more memory than one hash.</p>
+<h2 id="reading-memory">Reading memory</h2>
+<p><code>INFO memory</code> shows <code>used_memory</code> and <code>used_memory_rss</code>. A large gap with RSS higher means fragmentation. <code>evicted_keys</code> rising steadily means the working set no longer fits. Memory that only grows with no evictions suggests keys without a TTL.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Redis memory, eviction and big keys</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">maxmemory</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Policy</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Big keys</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">INFO memory</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, maxmemory to Policy; 2, Policy to Big keys; 3, Big keys to INFO memory.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>maxmemory <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Sets the limit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unset.</dd></div><div class="dg-item"><dt>Policy <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Chooses eviction.</dd><dd><span class="dg-k">If it fails or is weak:</span> Default noeviction.</dd></div><div class="dg-item"><dt>Big keys <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Split up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Block server.</dd></div><div class="dg-item"><dt>INFO memory <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Shows pressure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignored.</dd></div></dl></figure>
+<h2 id="incident-the-full-cache-that-rejected-writes">Incident: The full cache that rejected writes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Sessions failed to save and users were logged out.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>redis-cli <span class="hljs-built_in">set</span> <span class="hljs-built_in">test</span> 1</span><span class="ln out">(error) OOM command not allowed when used memory &gt; maxmemory.</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The server used noeviction and the working set had grown past maxmemory, so writes failed while reads still worked. Because it held sessions, the team raised memory, added a TTL to old keys and set an alert at 80 percent use.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving maxmemory unset on a shared host.</li>
+<li>Using volatile-lru when keys have no TTL.</li>
+<li>Running KEYS * on a production server.</li>
+<li>Storing millions of entries in one key.</li>
+<li>Ignoring evicted_keys until users complain.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/caching/redis-memory-eviction-and-big-keys">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/caching">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../expiry-invalidation-and-stampedes/">Previous: Expiry, invalidation and stampedes</a> <a href="../persistence-replication-and-failover/">Next: Persistence, replication and failover</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

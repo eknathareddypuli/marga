@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mTLS and traffic management | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Turn on mutual TLS, route traffic by weight for canaries, and set timeouts, retries and circuit breaking with VirtualService and DestinationRule. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/mtls-and-traffic-management/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="mTLS and traffic management | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Turn on mutual TLS, route traffic by weight for canaries, and set timeouts, retries and circuit breaking with VirtualService and DestinationRule. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/mtls-and-traffic-management/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"mTLS and traffic management | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/mtls-and-traffic-management/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"mTLS and traffic management","description":"Turn on mutual TLS, route traffic by weight for canaries, and set timeouts, retries and circuit breaking with VirtualService and DestinationRule.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>mTLS and traffic management</h1><p class="lede">Turn on mutual TLS, route traffic by weight for canaries, and set timeouts, retries and circuit breaking with VirtualService and DestinationRule.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Once the proxies are in place, the mesh gives you two big powers: every call can be encrypted and authenticated, and you can steer traffic with configuration instead of code.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Mutual TLS, identity and the PeerAuthentication modes</li>
+<li>Authorisation policy</li>
+<li>VirtualService and DestinationRule for routing</li>
+<li>Canary releases with weights</li>
+<li>Timeouts, retries and circuit breaking, and how they can hurt</li>
+</ul>
+<h2 id="mutual-tls">Mutual TLS</h2>
+<p>With ordinary TLS only the server proves who it is. In <strong>mutual TLS (mTLS)</strong> both sides do. The mesh gives each workload an identity (based on its service account), a short-lived certificate, and rotates it automatically.</p>
+<p><code>PeerAuthentication</code> sets the mode:</p>
+<ul>
+<li><strong>PERMISSIVE</strong>: accepts both mTLS and plain text. Good while you migrate.</li>
+<li><strong>STRICT</strong>: only mTLS. Plain text callers are rejected.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">security.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PeerAuthentication</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">mtls:</span>
+    <span class="hljs-attr">mode:</span> <span class="hljs-string">STRICT</span></code></pre></div>
+<p>An <code>AuthorizationPolicy</code> then says who may call what, for example only the <code>web</code> service account may call <code>GET /orders</code>.</p>
+<h2 id="routing-virtualservice-and-destinationrule">Routing: VirtualService and DestinationRule</h2>
+<ul>
+<li>A <strong>DestinationRule</strong> defines <strong>subsets</strong> of a service, usually by pod label (<code>version: v1</code>, <code>version: v2</code>), and policies such as connection limits.</li>
+<li>A <strong>VirtualService</strong> decides where requests go: by weight, by header, by path.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">DestinationRule</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">reviews</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">host:</span> <span class="hljs-string">reviews</span>
+  <span class="hljs-attr">subsets:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">v1</span>
+    <span class="hljs-attr">labels:</span>
+      <span class="hljs-attr">version:</span> <span class="hljs-string">v1</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">v2</span>
+    <span class="hljs-attr">labels:</span>
+      <span class="hljs-attr">version:</span> <span class="hljs-string">v2</span>
+<span class="hljs-meta">---</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualService</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">reviews</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hosts:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">reviews</span>
+  <span class="hljs-attr">http:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">route:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span>
+        <span class="hljs-attr">host:</span> <span class="hljs-string">reviews</span>
+        <span class="hljs-attr">subset:</span> <span class="hljs-string">v1</span>
+      <span class="hljs-attr">weight:</span> <span class="hljs-number">90</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span>
+        <span class="hljs-attr">host:</span> <span class="hljs-string">reviews</span>
+        <span class="hljs-attr">subset:</span> <span class="hljs-string">v2</span>
+      <span class="hljs-attr">weight:</span> <span class="hljs-number">10</span></code></pre></div>
+<p>This sends 10 percent of calls to version 2: a <strong>canary</strong>. Raise the weight as metrics stay healthy. The weights in one route must add up to 100, and a subset named in a VirtualService must exist in a DestinationRule, or the proxy returns errors.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>istioctl analyze -n shop</span><span class="ln out">Error [IST0101] (VirtualService shop/reviews) Referenced host+subset in destinationrule not found: &quot;reviews+v2&quot;</span></code></pre></div>
+<h2 id="timeouts-retries-and-circuit-breaking">Timeouts, retries and circuit breaking</h2>
+<ul>
+<li>A <strong>timeout</strong> stops a call from waiting forever.</li>
+<li>A <strong>retry</strong> repeats a failed call, which hides short faults but can multiply load.</li>
+<li><strong>Circuit breaking</strong> (connection limits and outlier detection) stops sending traffic to a pod that keeps failing.</li>
+</ul>
+<p>If service A retries three times and calls B, which retries three times and calls C, one slow C produces up to nine calls for each request: a <strong>retry storm</strong>. Put retries at one layer, use short per-try timeouts and cap the total.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Send 10 percent of reviews traffic to version 2 as a canary.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># apply only the VirtualService
+kubectl apply -f reviews-virtualservice.yaml</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ curl -s http://reviews:9080/ -o /dev/null -w &quot;%{http_code}
+&quot;
+503
+$ istioctl analyze -n shop
+Error [IST0101] (VirtualService shop/reviews) Referenced host+subset in destinationrule not found: &quot;reviews+v2&quot;</code></pre><p class="wp-why"><strong>Why it fails.</strong> A VirtualService can name a subset, but the subset is defined in a DestinationRule. Without it the proxy has no endpoints for &quot;v2&quot; and answers 503 to the requests routed there.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl apply -f reviews-destinationrule.yaml
+kubectl apply -f reviews-virtualservice.yaml
+istioctl analyze -n shop</code></pre><p>Create the DestinationRule first, then the VirtualService, and run analyze before you watch the dashboards.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How mTLS and traffic management fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Mutual TLS</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Routing: VirtualService and</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Timeouts, retries and circuit</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Mutual TLS to Routing: VirtualService and; 2, Routing: VirtualService and to Timeouts, retries and circuit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Mutual TLS <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> With ordinary TLS only the server proves who it is.</dd><dd><span class="dg-k">If it fails or is weak:</span> Switching to STRICT before every caller has a sidecar.</dd></div><div class="dg-item"><dt>Routing: VirtualService and <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A DestinationRule defines subsets of a service, usually by pod label (version: v1, version: v2), and policies such as connection limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that a VirtualService needs its subsets to exist.</dd></div><div class="dg-item"><dt>Timeouts, retries and circuit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A timeout stops a call from waiting forever.</dd><dd><span class="dg-k">If it fails or is weak:</span> Weights that do not add up to 100.</dd></div></dl></figure>
+<h2 id="incident-retries-made-the-outage-worse">Incident: Retries made the outage worse</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A slow database caused a full outage of the storefront.</p>
+</aside>
+<p>Three layers each retried failed calls three times with no limit. When the database slowed, each user request became dozens of calls, which overloaded it further. Removing retries from the inner layers, adding per-try timeouts, and enabling outlier detection restored stability.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Switching to STRICT before every caller has a sidecar</li>
+<li>Weights that do not add up to 100</li>
+<li>Retries at several layers</li>
+<li>Forgetting that a VirtualService needs its subsets to exist</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/mtls-and-traffic-management">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../what-a-service-mesh-is-and-how-it-works/">Previous: What a service mesh is and how it works</a> <a href="../observing-and-troubleshooting-the-mesh/">Next: Observing and troubleshooting the mesh</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoSQL, caches and choosing the right data store | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare relational, key-value, document, wide-column and search stores, understand caches such as Redis and their failure modes, and choose with trade-offs in mind. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/nosql-caches-and-choosing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="NoSQL, caches and choosing the right data store | Databases for operators">
+<meta property="og:description" content="Compare relational, key-value, document, wide-column and search stores, understand caches such as Redis and their failure modes, and choose with trade-offs in mind. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/nosql-caches-and-choosing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"NoSQL, caches and choosing the right data store | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/nosql-caches-and-choosing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"NoSQL, caches and choosing the right data store","description":"Compare relational, key-value, document, wide-column and search stores, understand caches such as Redis and their failure modes, and choose with trade-offs in mind.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>NoSQL, caches and choosing the right data store</h1><p class="lede">Compare relational, key-value, document, wide-column and search stores, understand caches such as Redis and their failure modes, and choose with trade-offs in mind.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Relational databases are the right default, but not the only tool. Operators meet caches, queues, document stores and managed key-value services, and each has distinct failure modes. Choosing well starts from the access pattern, not from fashion.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The main families of data stores</li>
+<li>The CAP trade-off and eventual consistency in plain terms</li>
+<li>Caching patterns and cache failure modes</li>
+<li>Operating Redis safely</li>
+<li>A checklist for choosing</li>
+</ul>
+<h2 id="families">Families</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Family</th>
+<th>Examples</th>
+<th>Good at</th>
+<th>Watch out for</th>
+</tr>
+</thead><tbody><tr>
+<td>Relational</td>
+<td>PostgreSQL, MySQL</td>
+<td>Joins, constraints, transactions</td>
+<td>Scaling writes beyond one node</td>
+</tr>
+<tr>
+<td>Key-value</td>
+<td>Redis, DynamoDB</td>
+<td>Fast lookups by key, huge scale</td>
+<td>Limited queries</td>
+</tr>
+<tr>
+<td>Document</td>
+<td>MongoDB</td>
+<td>Flexible records, nested data</td>
+<td>Consistency across documents</td>
+</tr>
+<tr>
+<td>Wide-column</td>
+<td>Cassandra</td>
+<td>High write rates across regions</td>
+<td>Query design must come first</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Elasticsearch, OpenSearch</td>
+<td>Full text and filtering</td>
+<td>Not a primary source of truth</td>
+</tr>
+<tr>
+<td>Time series</td>
+<td>Prometheus, TimescaleDB</td>
+<td>Metrics over time</td>
+<td>High cardinality cost</td>
+</tr>
+</tbody></table></div>
+<h2 id="consistency-in-plain-terms">Consistency in plain terms</h2>
+<p>When data is spread over several machines, a network partition forces a choice: keep answering (<strong>availability</strong>) and risk stale answers, or refuse some requests to stay correct (<strong>consistency</strong>). This is the idea behind CAP. Many stores offer <strong>eventual consistency</strong>: replicas converge shortly after a write, but a read right away may be stale. Some let you pick per request, for instance strongly consistent reads at higher cost.</p>
+<h2 id="caching">Caching</h2>
+<p>A cache keeps copies of expensive results in fast memory. Common patterns:</p>
+<ul>
+<li><strong>Cache-aside</strong>: the application checks the cache, on a miss reads the database and writes the result back with an expiry (TTL)</li>
+<li><strong>Write-through</strong>: writes go to the cache and the database together</li>
+<li><strong>Invalidate on change</strong>: delete or update the cached item when the source changes</li>
+</ul>
+<p>Failure modes to plan for:</p>
+<ul>
+<li><strong>Cold cache</strong>: after a restart every request misses and hits the database at once</li>
+<li><strong>Stampede</strong>: a popular key expires and thousands of requests rebuild it together. Add jitter to TTLs and let only one request rebuild.</li>
+<li><strong>Stale data</strong>: choose TTLs deliberately and invalidate on writes</li>
+<li><strong>Cache as the only copy</strong>: if you cannot rebuild it, it is a database and needs backups and persistence</li>
+</ul>
+<h2 id="operating-redis-safely">Operating Redis safely</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">redis-cli INFO memory | grep -E <span class="hljs-string">&quot;used_memory_human|maxmemory_human&quot;</span>
+redis-cli INFO stats | grep -E <span class="hljs-string">&quot;keyspace_hits|keyspace_misses|evicted_keys&quot;</span>
+redis-cli --scan --pattern <span class="hljs-string">&#x27;session:*&#x27;</span> | <span class="hljs-built_in">head</span>
+redis-cli SLOWLOG GET 5</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">maxmemory 2gb
+maxmemory-policy allkeys-lru
+appendonly yes</code></pre></div>
+<ul>
+<li>Set <code>maxmemory</code> and an eviction policy, or Redis will grow until the host runs out of memory</li>
+<li>Never run <code>KEYS *</code> on production, because it blocks the single-threaded server. Use <code>SCAN</code>.</li>
+<li>Persistence (<code>appendonly</code>, snapshots) is optional for a pure cache and important for queues or sessions</li>
+<li>Do not expose Redis to the internet. Use a private network, authentication and TLS.</li>
+</ul>
+<h2 id="how-to-choose">How to choose</h2>
+<p>Ask in order:</p>
+<ol>
+<li>What are the main queries and how often? Start from reads and writes.</li>
+<li>Do you need transactions and joins across entities? Pick relational.</li>
+<li>How much data and what write rate in a year? Does one node suffice?</li>
+<li>What consistency can users tolerate?</li>
+<li>Who will operate it, and do you have backups, monitoring and skills for it?</li>
+<li>Is a managed service available?</li>
+</ol>
+<p>A boring relational database plus a cache covers a very large share of real systems. Adding another store adds a new thing to back up, secure, monitor and patch.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A popular product page is cached for 60 seconds. At the moment it expires, 5,000 requests arrive. What can happen and how do you reduce it?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> All 5,000 miss at once and hit the database to rebuild the same page, a cache stampede. Use a lock so one request rebuilds, serve slightly stale data while refreshing, and add random jitter to TTLs.</p><p>A cache protects the database only while it is warm.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Cache-aside read path</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/><line x1="83.3" y1="50.0" x2="50.0" y2="16.7"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Application</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-cache" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cache</span><span class="dg-kind">Cache</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Database</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-cache" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Store with TTL</span><span class="dg-kind">Cache</span></button></div><p class="sr">Flow in order: 1, Application to Cache; 2, Application to Database; 3, Database to Store with TTL; 4, Store with TTL to Cache.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-cache" aria-hidden="true"></i>Cache</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Asks the cache first.</dd><dd><span class="dg-k">If it fails or is weak:</span> A cache outage must not take the app down.</dd></div><div class="dg-item"><dt>Cache <span class="dg-kt">Cache</span></dt><dd><span class="dg-k">What it does:</span> Returns a hit, or a miss on absent or expired keys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Eviction and expiry cause sudden misses.</dd></div><div class="dg-item"><dt>Database <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Source of truth for a miss.</dd><dd><span class="dg-k">If it fails or is weak:</span> A mass miss can overload it.</dd></div><div class="dg-item"><dt>Store with TTL <span class="dg-kt">Cache</span></dt><dd><span class="dg-k">What it does:</span> The result is written back with an expiry.</dd><dd><span class="dg-k">If it fails or is weak:</span> A long TTL serves stale data.</dd></div></dl></figure>
+<h2 id="incident-the-restart-that-melted-the-database">Incident: the restart that melted the database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During maintenance a team restarted its Redis cache. Every request missed, the database received the full traffic it normally never saw, and it fell over within a minute.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>redis-cli INFO stats | grep keyspace</span><span class="ln out">keyspace_hits:0</span><span class="ln out">keyspace_misses:482113</span></code></pre></div>
+<p>They added gradual cache warming, rate-limited the rebuilds, replicas for the cache, and load tested the database with the cache turned off to learn its real limits.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Choosing a store because it is popular</li>
+<li>Treating a cache as durable storage</li>
+<li>Running KEYS on production</li>
+<li>No memory limit or eviction policy</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/nosql-caches-and-choosing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../safe-schema-migrations/">Previous: Safe schema migrations and zero-downtime changes</a> <a href="../postgres-vacuum-bloat-and-maintenance/">Next: Postgres vacuum, bloat and routine maintenance</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

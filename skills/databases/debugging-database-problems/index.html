@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging database problems under pressure | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Triage slow, blocked, full or unreachable databases with a fixed order of checks, from connections and locks to disk, replication and recovery. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/debugging-database-problems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging database problems under pressure | Databases for operators">
+<meta property="og:description" content="Triage slow, blocked, full or unreachable databases with a fixed order of checks, from connections and locks to disk, replication and recovery. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/debugging-database-problems/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging database problems under pressure | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/debugging-database-problems/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging database problems under pressure","description":"Triage slow, blocked, full or unreachable databases with a fixed order of checks, from connections and locks to disk, replication and recovery.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Debugging database problems under pressure</h1><p class="lede">Triage slow, blocked, full or unreachable databases with a fixed order of checks, from connections and locks to disk, replication and recovery.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Database incidents are tense because the data matters and everything depends on it. A fixed order of checks keeps you calm and stops you from making an unrecoverable change in a hurry.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A triage order for the four common symptoms</li>
+<li>Queries for connections, locks, disk and replication</li>
+<li>Safe emergency actions and their costs</li>
+<li>When to stop and protect the data</li>
+</ul>
+<h2 id="principle-do-no-harm-first">Principle: do no harm first</h2>
+<p>Before you kill, restart, failover or delete anything, ask: can this lose data, and is there a recent backup? Look before you act, take notes of what you ran, and prefer reversible steps (cancel a query before killing a connection, add capacity before restarting).</p>
+<h2 id="symptom-1-it-is-slow">Symptom 1: it is slow</h2>
+<ol>
+<li>Host: CPU, memory, disk latency (<code>iostat -x 1</code>), swap</li>
+<li>Sessions: how many active, how many waiting</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> wait_event_type, wait_event, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">WHERE</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;active&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-number">1</span>, <span class="hljs-number">2</span> <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-number">3</span> <span class="hljs-keyword">DESC</span>;</code></pre></div>
+<ol start="3">
+<li>Top queries in the last interval (<code>pg_stat_statements</code>), and the plan of the worst</li>
+<li>Recent changes: deploy, migration, traffic spike, stale statistics (<code>ANALYZE</code>)</li>
+</ol>
+<h2 id="symptom-2-queries-hang">Symptom 2: queries hang</h2>
+<p>Look for blocking: long transactions, a queued <code>ALTER</code>, an <code>idle in transaction</code> session.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> pid, pg_blocking_pids(pid) <span class="hljs-keyword">AS</span> blocked_by, state, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>)
+<span class="hljs-keyword">FROM</span> pg_stat_activity <span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">cardinality</span>(pg_blocking_pids(pid)) <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>;</code></pre></div>
+<p>Cancel the <strong>root</strong> blocker, not the victims: <code>SELECT pg_cancel_backend(PID);</code> first, then <code>pg_terminate_backend(PID)</code> if needed.</p>
+<h2 id="symptom-3-out-of-space">Symptom 3: out of space</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">df</span> -h /var/lib/postgresql
+<span class="hljs-built_in">du</span> -sh /var/lib/postgresql/16/main/* | <span class="hljs-built_in">sort</span> -h | <span class="hljs-built_in">tail</span> -5</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) <span class="hljs-keyword">AS</span> retained
+<span class="hljs-keyword">FROM</span> pg_replication_slots;</code></pre></div>
+<p>Common causes: write-ahead logs piling up because of a stuck replica or an unused replication slot, a failing archive command, runaway temp files, bloat, or a huge table that grew. Free space safely by fixing the cause (drop an abandoned slot, repair archiving), or adding disk. <strong>Never delete files inside the data directory by hand</strong>, because that can destroy the database.</p>
+<h2 id="symptom-4-cannot-connect">Symptom 4: cannot connect</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pg_isready -h db1.example.com -p 5432
+ss -tlnp | grep 5432
+journalctl -u postgresql --since <span class="hljs-string">&quot;10 min ago&quot;</span></code></pre></div>
+<p>Check in order: is the process up, is it listening, can the network reach it (firewall, security group, DNS), is it out of connections (<code>FATAL: too many clients</code>), does authentication fail (<code>pg_hba.conf</code>, password, TLS), did a failover move the primary?</p>
+<h2 id="replication-problems">Replication problems</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> client_addr, state, pg_wal_lsn_diff(sent_lsn, replay_lsn) <span class="hljs-keyword">AS</span> bytes_behind
+<span class="hljs-keyword">FROM</span> pg_stat_replication;</code></pre></div>
+<p>A lagging replica may need a long query cancelled, more IO, or a rebuild from a fresh base backup.</p>
+<h2 id="corruption-and-recovery">Corruption and recovery</h2>
+<p>If you see checksum errors, missing files or crash loops, stop writing, <strong>copy the data directory aside if you can</strong>, and use your restore procedure rather than experimenting on the only copy. Document the timeline for the review.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The data disk is 98 percent full and growing, and an unused replication slot shows 400 GB retained. What do you do?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Confirm the slot is truly abandoned, then drop it with pg_drop_replication_slot so the retained logs can be recycled. Do not delete WAL files by hand.</p><p>The database knows what it still needs. The files do not tell you.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Database incident triage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Name the symptom</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Look without changing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Safest action first</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Confirm recovery</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Name the symptom to Look without changing; 2, Look without changing to Safest action first; 3, Safest action first to Confirm recovery.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Name the symptom <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Slow, hanging, full or unreachable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mixing symptoms sends you down the wrong path.</dd></div><div class="dg-item"><dt>Look without changing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Sessions, locks, disk, replication, logs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Acting before looking can lose data.</dd></div><div class="dg-item"><dt>Safest action first <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cancel a query, drop a stale slot, add capacity.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarts hide the evidence and drop the cache.</dd></div><div class="dg-item"><dt>Confirm recovery <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Latency, errors and replication back to normal.</dd><dd><span class="dg-k">If it fails or is weak:</span> Declaring it fixed too early invites a repeat.</dd></div></dl></figure>
+<h2 id="incident-the-full-disk-from-a-forgotten-slot">Incident: the full disk from a forgotten slot</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A replica was decommissioned but its replication slot stayed. The primary kept every write-ahead log segment for it, filled the disk in the early hours and stopped accepting writes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT slot_name, active FROM pg_replication_slots&quot;</span></span><span class="ln out"> slot_name | active</span><span class="ln out">-----------+--------</span><span class="ln out"> replica_old | f</span></code></pre></div>
+<p>The team dropped the slot, the logs were recycled and writes resumed. They added alerts on disk free space, slot lag and WAL size, and a checklist item to remove slots when removing replicas.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Killing victim sessions instead of the root blocker</li>
+<li>Deleting files in the data directory</li>
+<li>Restarting before capturing evidence</li>
+<li>Running heavy diagnostic queries on an overloaded primary without limits</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/debugging-database-problems">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../schema-design-for-operations/">Previous: Schema design that is easy to operate</a> <a href="../database-observability-and-capacity-planning/">Next: Database observability and capacity planning</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

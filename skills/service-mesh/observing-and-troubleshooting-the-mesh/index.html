@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observing and troubleshooting the mesh | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Read mesh metrics and traces, check configuration sync with istioctl, and decode the common 503 and connection errors. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/observing-and-troubleshooting-the-mesh/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Observing and troubleshooting the mesh | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Read mesh metrics and traces, check configuration sync with istioctl, and decode the common 503 and connection errors. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/observing-and-troubleshooting-the-mesh/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Observing and troubleshooting the mesh | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/observing-and-troubleshooting-the-mesh/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Observing and troubleshooting the mesh","description":"Read mesh metrics and traces, check configuration sync with istioctl, and decode the common 503 and connection errors.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Observing and troubleshooting the mesh</h1><p class="lede">Read mesh metrics and traces, check configuration sync with istioctl, and decode the common 503 and connection errors.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A mesh adds a hop to every call, which makes problems harder to place: is it the app, the proxy or the configuration? The same proxies that add the hop also give you the best visibility you will ever have.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The metrics and traces a mesh produces for free</li>
+<li>Checking sync with <code>istioctl proxy-status</code> and <code>analyze</code></li>
+<li>Reading proxy response flags in access logs</li>
+<li>A step-by-step method for a failing call</li>
+</ul>
+<h2 id="what-you-get-for-free">What you get for free</h2>
+<p>Every proxy reports the <strong>golden signals</strong> for each service pair: request rate, error rate, latency and saturation. Add distributed tracing headers and you can see a request&#39;s path through services. Dashboards such as Kiali (a topology graph), Grafana and Jaeger show it.</p>
+<h2 id="is-the-configuration-there">Is the configuration there?</h2>
+<p>Before blaming the app, check that the proxy has the configuration you wrote.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>istioctl proxy-status</span><span class="ln out">NAME             CLUSTER      CDS      LDS      EDS      RDS      ISTIOD</span><span class="ln out">web-7d.shop      Kubernetes   SYNCED   SYNCED   SYNCED   SYNCED   istiod-6d4b9c7f5-xk2lp</span><span class="ln out">reviews-9a.shop  Kubernetes   SYNCED   STALE    SYNCED   SYNCED   istiod-6d4b9c7f5-xk2lp</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>istioctl analyze -n shop</span><span class="ln out">Info [IST0118] (Service shop/web) Port name  (port: 80, targetPort: 8080) doesn't follow the naming convention of Istio port.</span></code></pre></div>
+<ul>
+<li><strong>STALE</strong> or <strong>NOT SENT</strong> means the proxy has not received or accepted the latest configuration.</li>
+<li><code>analyze</code> checks your configuration for mistakes. Port names that do not start with a protocol (<code>http-</code>, <code>grpc-</code>, <code>tcp-</code>) make the mesh treat the traffic as plain TCP, so HTTP features silently do not apply.</li>
+</ul>
+<h2 id="reading-response-flags">Reading response flags</h2>
+<p>Envoy access logs show a short <strong>response flag</strong> that says why a request failed.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Flag</th>
+<th>Meaning</th>
+<th>Look at</th>
+</tr>
+</thead><tbody><tr>
+<td>UF</td>
+<td>Upstream connection failure</td>
+<td>Is the destination pod up? mTLS mode mismatch?</td>
+</tr>
+<tr>
+<td>UC</td>
+<td>Upstream connection terminated</td>
+<td>App closed the connection, timeouts</td>
+</tr>
+<tr>
+<td>NR</td>
+<td>No route configured</td>
+<td>VirtualService host or Gateway</td>
+</tr>
+<tr>
+<td>UH</td>
+<td>No healthy upstream</td>
+<td>Endpoints empty, readiness probes</td>
+</tr>
+<tr>
+<td>URX</td>
+<td>Retry limit exceeded</td>
+<td>Backend failing; retries too high</td>
+</tr>
+<tr>
+<td>DC</td>
+<td>Downstream connection terminated</td>
+<td>Client gave up</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs web-7d -c istio-proxy | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">[2026-11-03T10:12:01.221Z] &quot;GET /orders HTTP/1.1&quot; 503 UH no_healthy_upstream - 0 19 0 - &quot;-&quot; &quot;curl/8&quot; &quot;reviews.shop.svc.cluster.local:9080&quot;</span></code></pre></div>
+<p><code>503 UH</code> for the reviews service tells you no healthy endpoint exists, so check the selector, readiness and rollout of reviews.</p>
+<h2 id="a-method-for-a-failing-call">A method for a failing call</h2>
+<ol>
+<li><strong>Which hop?</strong> Use the trace or the access logs to find the first failing hop.</li>
+<li><strong>Does the proxy have current config?</strong> <code>istioctl proxy-status</code>.</li>
+<li><strong>Is the config valid?</strong> <code>istioctl analyze</code>.</li>
+<li><strong>What does the flag say?</strong> Read the response flag in the log.</li>
+<li><strong>Does the destination have endpoints?</strong> <code>kubectl get endpoints</code>.</li>
+<li><strong>Is it a policy?</strong> Check PeerAuthentication and AuthorizationPolicy.</li>
+<li><strong>Take the mesh out of the picture.</strong> Call the pod IP directly to see whether the app is the problem.</li>
+</ol>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Calls from web to reviews suddenly return 503. Find the cause.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># assume the app is broken and redeploy reviews, then scale it up
+kubectl rollout restart deployment/reviews -n shop
+kubectl scale deployment/reviews --replicas=10 -n shop</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ kubectl logs web-7d -c istio-proxy | tail -1
+&quot;GET /reviews HTTP/1.1&quot; 503 UF upstream_reset_before_response_started{connection_termination}
+# still failing with more pods</code></pre><p class="wp-why"><strong>Why it fails.</strong> UF means the connection to the upstream failed. The new PeerAuthentication in reviews is STRICT, but web has no sidecar so it calls in plain text. More replicas cannot fix a protocol mismatch.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl get pods -n shop
+istioctl proxy-status
+kubectl get peerauthentication -A
+# give web a sidecar, or set PERMISSIVE until it has one</code></pre><p>Read the response flag before changing anything. UF with a recent mTLS change is a mismatch between a plain text caller and a STRICT destination.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Observing and troubleshooting the mesh fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What you get for free</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Is the configuration there?</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reading response flags</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A method for a failing call</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What you get for free to Is the configuration there?; 2, Is the configuration there? to Reading response flags; 3, Reading response flags to A method for a failing call.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What you get for free <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every proxy reports the golden signals for each service pair: request rate, error rate, latency and saturation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looking at the app first when the proxy configuration is stale.</dd></div><div class="dg-item"><dt>Is the configuration there? <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Before blaming the app, check that the proxy has the configuration you wrote.</dd><dd><span class="dg-k">If it fails or is weak:</span> Port names without a protocol prefix.</dd></div><div class="dg-item"><dt>Reading response flags <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Envoy access logs show a short response flag that says why a request failed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring response flags.</dd></div><div class="dg-item"><dt>A method for a failing call <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Which hop?. Use the trace or the access logs to find the first failing hop.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-everything-is-up-nothing-works">Incident: Everything is up, nothing works</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The checkout page returned errors, but every pod was Running.</p>
+</aside>
+<p><code>istioctl proxy-status</code> showed 40 proxies STALE. The control plane had run out of memory and restarted, and it could not push new configuration. Raising its memory limit and adding a second replica fixed it. Without proxy-status the team would have spent hours inspecting healthy pods.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking at the app first when the proxy configuration is stale</li>
+<li>Port names without a protocol prefix</li>
+<li>Ignoring response flags</li>
+<li>Running a single control plane replica</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/observing-and-troubleshooting-the-mesh">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../mtls-and-traffic-management/">Previous: mTLS and traffic management</a> <a href="../sidecar-and-ambient-mesh-data-planes/">Next: Sidecar and ambient mesh data planes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

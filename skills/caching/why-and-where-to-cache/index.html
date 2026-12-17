@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why and where to cache | Caching and Redis in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose what to cache and where, compare cache-aside, write-through and write-behind, and measure whether a cache helps. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/caching/why-and-where-to-cache/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Why and where to cache | Caching and Redis in production">
+<meta property="og:description" content="Choose what to cache and where, compare cache-aside, write-through and write-behind, and measure whether a cache helps. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/caching/why-and-where-to-cache/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Why and where to cache | Caching and Redis in production","item":"https://marga.eknathalabs.com/skills/caching/why-and-where-to-cache/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Why and where to cache","description":"Choose what to cache and where, compare cache-aside, write-through and write-behind, and measure whether a cache helps.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Caching and Redis in production","url":"https://marga.eknathalabs.com/skills/caching/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Caching and Redis in production</a></p><h1>Why and where to cache</h1><p class="lede">Choose what to cache and where, compare cache-aside, write-through and write-behind, and measure whether a cache helps.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A cache keeps a copy of something expensive to compute or fetch, closer to where it is used. It trades freshness and complexity for speed and lower load. It works best on data that is read often and changes rarely.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Which data is a good candidate</li>
+<li>Cache-aside, write-through and write-behind</li>
+<li>Layers from browser to database</li>
+<li>Hit ratio and what it tells you</li>
+<li>What a cache must never be</li>
+</ul>
+<h2 id="pick-the-right-data">Pick the right data</h2>
+<p>Good candidates are read far more than written, costly to produce, and tolerant of being a little stale: product pages, profile lookups, query results, rendered fragments. Poor candidates are data that changes every second or must always be exact, such as account balances at the moment of a payment.</p>
+<h2 id="three-patterns">Three patterns</h2>
+<p><strong>Cache-aside</strong>: the application checks the cache, on a miss reads the database and stores the result. It is simple and the most common. <strong>Write-through</strong>: every write goes to the cache and the database together, so reads stay fresh but writes are slower. <strong>Write-behind</strong>: writes go to the cache and are saved to the database later, which is fast but can lose data if the cache fails before the save.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">value = cache.get(key)
+<span class="hljs-keyword">if</span> value <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:
+    value = db.load(key)
+    cache.<span class="hljs-built_in">set</span>(key, value, ttl=<span class="hljs-number">300</span>)</code></pre></div>
+<h2 id="layers">Layers</h2>
+<p>Caches exist at many levels: the browser, a CDN, a reverse proxy, the application, a shared cache such as Redis, and the database buffer pool. The closer to the user, the faster and the harder to invalidate. A common mistake is adding a layer when a closer one already solves the problem.</p>
+<h2 id="measure-the-hit-ratio">Measure the hit ratio</h2>
+<p>The hit ratio is hits divided by hits plus misses. A ratio near 90 percent or more usually means the cache pays off, and a low ratio means the cache costs memory and a network trip for little. Watch it per key type, since one busy type can hide a poor one.</p>
+<h2 id="a-cache-is-not-the-source-of-truth">A cache is not the source of truth</h2>
+<p>Treat a cache as disposable. The system must still be correct if the cache is empty, even if slower. If losing the cache loses data, it is acting as a database and needs to be run as one.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Why and where to cache</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Application</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Database</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hit ratio</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Application to Cache; 2, Cache to Database; 3, Database to Hit ratio.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Asks the cache.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skips it.</dd></div><div class="dg-item"><dt>Cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Fast copy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale data.</dd></div><div class="dg-item"><dt>Database <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Source of truth.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overloaded on misses.</dd></div><div class="dg-item"><dt>Hit ratio <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Shows value.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unmeasured.</dd></div></dl></figure>
+<h2 id="incident-the-cache-that-made-things-slower">Incident: The cache that made things slower</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team added Redis to a list page and latency rose.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>redis-cli info stats | grep keyspace</span><span class="ln out">keyspace_hits:1204</span><span class="ln out">keyspace_misses:98011</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The keys included a timestamp, so every request was a new key and almost every read missed. The extra network trip made the page slower. Removing the timestamp from the key raised the hit ratio above 90 percent.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Caching data that changes every second.</li>
+<li>Putting a timestamp or random value in the cache key.</li>
+<li>Never measuring the hit ratio.</li>
+<li>Using write-behind for data that cannot be lost.</li>
+<li>Treating the cache as the only copy of data.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/caching/why-and-where-to-cache">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/caching">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../expiry-invalidation-and-stampedes/">Next: Expiry, invalidation and stampedes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

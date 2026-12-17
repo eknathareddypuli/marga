@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relational databases and SQL for operators | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand tables, keys and relationships, and read and write the SQL that operators use to inspect data, check sizes and find trouble. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/relational-fundamentals-and-sql/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Relational databases and SQL for operators | Databases for operators">
+<meta property="og:description" content="Understand tables, keys and relationships, and read and write the SQL that operators use to inspect data, check sizes and find trouble. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/relational-fundamentals-and-sql/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Relational databases and SQL for operators | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/relational-fundamentals-and-sql/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Relational databases and SQL for operators","description":"Understand tables, keys and relationships, and read and write the SQL that operators use to inspect data, check sizes and find trouble.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Relational databases and SQL for operators</h1><p class="lede">Understand tables, keys and relationships, and read and write the SQL that operators use to inspect data, check sizes and find trouble.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Almost every service you will run keeps its important data in a database. You do not need to design schemas all day, but you must read a query, understand what a table holds and know which commands are safe on a live system.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Tables, rows, primary keys and foreign keys</li>
+<li>SELECT, JOIN, GROUP BY and filtering</li>
+<li>Safe habits for UPDATE and DELETE</li>
+<li>Operator queries: sizes, counts and running sessions</li>
+</ul>
+<h2 id="the-relational-model">The relational model</h2>
+<p>A <strong>table</strong> holds rows with the same columns. A <strong>primary key</strong> identifies each row. A <strong>foreign key</strong> points at a row in another table and lets the database enforce that the link is valid.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE TABLE</span> customers (
+  id    bigserial <span class="hljs-keyword">PRIMARY KEY</span>,
+  email text <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">UNIQUE</span>,
+  name  text <span class="hljs-keyword">NOT NULL</span>
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> orders (
+  id          bigserial <span class="hljs-keyword">PRIMARY KEY</span>,
+  customer_id <span class="hljs-type">bigint</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> customers (id),
+  total_cents <span class="hljs-type">integer</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (total_cents <span class="hljs-operator">&gt;=</span> <span class="hljs-number">0</span>),
+  created_at  timestamptz <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);</code></pre></div>
+<p>Constraints (<code>NOT NULL</code>, <code>UNIQUE</code>, <code>CHECK</code>, <code>REFERENCES</code>) put the rules in the database, where every client has to obey them, not in each application.</p>
+<h2 id="reading-data">Reading data</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> c.name, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> orders, <span class="hljs-built_in">sum</span>(o.total_cents) <span class="hljs-operator">/</span> <span class="hljs-number">100.0</span> <span class="hljs-keyword">AS</span> revenue
+<span class="hljs-keyword">FROM</span> customers c
+<span class="hljs-keyword">JOIN</span> orders o <span class="hljs-keyword">ON</span> o.customer_id <span class="hljs-operator">=</span> c.id
+<span class="hljs-keyword">WHERE</span> o.created_at <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">interval</span> <span class="hljs-string">&#x27;30 days&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> c.name
+<span class="hljs-keyword">HAVING</span> <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-operator">&gt;</span> <span class="hljs-number">5</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> revenue <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span>;</code></pre></div>
+<ul>
+<li><code>WHERE</code> filters rows before grouping, <code>HAVING</code> filters groups after</li>
+<li><code>JOIN</code> combines rows from two tables on a condition</li>
+<li><code>LIMIT</code> protects you from pulling a million rows into your terminal</li>
+</ul>
+<h2 id="changing-data-safely">Changing data safely</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">BEGIN</span>;
+<span class="hljs-keyword">SELECT</span> <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FROM</span> orders <span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&lt;</span> <span class="hljs-string">&#x27;2020-01-01&#x27;</span>;
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> orders <span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&lt;</span> <span class="hljs-string">&#x27;2020-01-01&#x27;</span>;
+<span class="hljs-comment">-- check the row count reported matches your expectation, then:</span>
+<span class="hljs-keyword">COMMIT</span>;   <span class="hljs-comment">-- or ROLLBACK;</span></code></pre></div>
+<p>Habits that prevent disasters:</p>
+<ul>
+<li>Run the matching <code>SELECT</code> first and compare the count</li>
+<li>Use a transaction so you can <code>ROLLBACK</code></li>
+<li>Never run <code>UPDATE</code> or <code>DELETE</code> without a <code>WHERE</code> clause. Many clients can be set to refuse this.</li>
+<li>Do large changes in small batches so locks and logs stay small</li>
+<li>Take a backup or snapshot before a risky change</li>
+</ul>
+<h2 id="operator-queries-postgresql">Operator queries (PostgreSQL)</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> pg_size_pretty(pg_database_size(current_database()));
+
+<span class="hljs-keyword">SELECT</span> relname, pg_size_pretty(pg_total_relation_size(relid)) <span class="hljs-keyword">AS</span> size
+<span class="hljs-keyword">FROM</span> pg_catalog.pg_statio_user_tables
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> pg_total_relation_size(relid) <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span>;
+
+<span class="hljs-keyword">SELECT</span> pid, state, now() <span class="hljs-operator">-</span> query_start <span class="hljs-keyword">AS</span> running_for, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>) <span class="hljs-keyword">AS</span> query
+<span class="hljs-keyword">FROM</span> pg_stat_activity
+<span class="hljs-keyword">WHERE</span> state <span class="hljs-operator">&lt;&gt;</span> <span class="hljs-string">&#x27;idle&#x27;</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> running_for <span class="hljs-keyword">DESC</span>;</code></pre></div>
+<p>These answer three everyday questions: how big is it, what is taking space, and what is running now. Other engines have equivalents, such as <code>information_schema</code> tables and <code>SHOW PROCESSLIST</code> in MySQL.</p>
+<h2 id="using-the-command-line">Using the command line</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">psql <span class="hljs-string">&quot;host=db1.example.com dbname=shop user=readonly&quot;</span> -c <span class="hljs-string">&quot;SELECT count(*) FROM orders;&quot;</span>
+psql -h db1.example.com -U <span class="hljs-built_in">readonly</span> shop -f report.sql</code></pre></div>
+<p>Use a read-only account for investigation. Inside <code>psql</code>, <code>\dt</code> lists tables, <code>\d orders</code> describes one, and <code>\x</code> switches to a readable vertical layout.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You run DELETE FROM orders; without a WHERE clause inside a transaction and notice immediately. What do you do?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Run ROLLBACK before committing. Nothing is permanent until COMMIT, so the rows return. If you had run it without a transaction in autocommit mode, only a backup or point-in-time recovery would bring them back.</p><p>That is why risky statements go inside BEGIN.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Where a query's data comes from</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Application or psql</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Parse and plan</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tables and indexes</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write-ahead log</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Application or psql to Parse and plan; 2, Parse and plan to Tables and indexes; 3, Tables and indexes to Write-ahead log.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application or psql <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Sends SQL over a network connection.</dd><dd><span class="dg-k">If it fails or is weak:</span> An over-privileged account can change or delete anything.</dd></div><div class="dg-item"><dt>Parse and plan <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The database checks syntax and chooses how to run it.</dd><dd><span class="dg-k">If it fails or is weak:</span> A bad plan makes a simple query slow.</dd></div><div class="dg-item"><dt>Tables and indexes <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Rows are read from memory or disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cache misses turn queries into disk reads.</dd></div><div class="dg-item"><dt>Write-ahead log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Changes are logged before they are acknowledged.</dd><dd><span class="dg-k">If it fails or is weak:</span> A full log disk stops all writes.</dd></div></dl></figure>
+<h2 id="incident-the-delete-without-a-where">Incident: the delete without a WHERE</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An engineer ran a cleanup query in a production console. The WHERE clause was cut off when pasting, and every row in a customer table was deleted.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql shop -c <span class="hljs-string">&quot;DELETE FROM customers&quot;</span></span><span class="ln out">DELETE 1840223</span></code></pre></div>
+<p>The team restored from a point-in-time backup, losing twelve minutes of writes to reconcile by hand. Afterwards they required read-only consoles by default, a break-glass role for writes, transactions with a row-count check, and reviews for production data fixes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Investigating with a read-write account</li>
+<li>Running unbounded queries on a busy primary</li>
+<li>Forgetting that DDL such as <code>DROP TABLE</code> may not roll back in every engine</li>
+<li>Selecting <code>*</code> on wide tables during an incident</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/relational-fundamentals-and-sql">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../indexes-and-query-plans/">Next: Indexes and reading query plans</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

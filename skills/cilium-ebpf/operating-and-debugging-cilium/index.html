@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operating and debugging Cilium | Cilium and eBPF in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Check Cilium health, run the connectivity test, read drops and maps, upgrade safely and recognise the most common failures. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cilium-ebpf/operating-and-debugging-cilium/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Operating and debugging Cilium | Cilium and eBPF in practice">
+<meta property="og:description" content="Check Cilium health, run the connectivity test, read drops and maps, upgrade safely and recognise the most common failures. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cilium-ebpf/operating-and-debugging-cilium/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Operating and debugging Cilium | Cilium and eBPF in practice","item":"https://marga.eknathalabs.com/skills/cilium-ebpf/operating-and-debugging-cilium/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Operating and debugging Cilium","description":"Check Cilium health, run the connectivity test, read drops and maps, upgrade safely and recognise the most common failures.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cilium and eBPF in practice","url":"https://marga.eknathalabs.com/skills/cilium-ebpf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cilium and eBPF in practice</a></p><h1>Operating and debugging Cilium</h1><p class="lede">Check Cilium health, run the connectivity test, read drops and maps, upgrade safely and recognise the most common failures.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Cilium is a core part of the network, so you must know how to check it, test it and upgrade it. Good habits find most problems in minutes.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Health checks with cilium status</li>
+<li>The connectivity test</li>
+<li>Reading drops, endpoints and maps</li>
+<li>Upgrades and rollbacks</li>
+<li>Common failures and their causes</li>
+</ul>
+<h2 id="check-health-first">Check health first</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cilium status --<span class="hljs-built_in">wait</span>
+kubectl -n kube-system get pods -l k8s-app=cilium
+cilium config view | <span class="hljs-built_in">head</span></code></pre></div>
+<p><code>cilium status</code> shows the agent, operator, Hubble and the datapath mode. Look for errors, a mismatched version, or nodes where the agent is not ready.</p>
+<h2 id="test-the-whole-path">Test the whole path</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cilium connectivity <span class="hljs-built_in">test</span></code></pre></div>
+<p>This deploys test workloads and checks pod to pod, pod to service, policy and DNS paths. Run it after installs and upgrades, in a test namespace.</p>
+<h2 id="dig-into-one-node">Dig into one node</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl -n kube-system <span class="hljs-built_in">exec</span> ds/cilium -- cilium endpoint list
+kubectl -n kube-system <span class="hljs-built_in">exec</span> ds/cilium -- cilium monitor --<span class="hljs-built_in">type</span> drop
+kubectl -n kube-system <span class="hljs-built_in">exec</span> ds/cilium -- cilium bpf lb list</code></pre></div>
+<p>The endpoint list shows each pod with its identity and policy state. The monitor shows drops with reasons. The BPF commands list load balancer and connection tracking maps. If a map is full, entries are dropped, so size maps for your scale.</p>
+<h2 id="upgrades">Upgrades</h2>
+<p>Upgrade one minor version at a time, run the pre-flight check from the guide, and upgrade a canary pool first. Keep the old Helm values and chart version so you can roll back. Read the upgrade notes for removed options.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Debugging order for Cilium</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Status</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Connectivity test</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hubble drops</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Maps and endpoints</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Status to Connectivity test; 2, Connectivity test to Hubble drops; 3, Hubble drops to Maps and endpoints.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Status <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Agent and operator.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hidden node faults.</dd></div><div class="dg-item"><dt>Connectivity test <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> End to end checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Needs test namespace.</dd></div><div class="dg-item"><dt>Hubble drops <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Verdicts and reasons.</dd><dd><span class="dg-k">If it fails or is weak:</span> Short history.</dd></div><div class="dg-item"><dt>Maps and endpoints <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Per node detail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Full maps drop.</dd></div></dl></figure>
+<h2 id="incident-nodes-without-connectivity-after-an-upgrade">Incident: Nodes without connectivity after an upgrade</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a minor upgrade a group of nodes lost pod networking.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>cilium status</span><span class="ln out">Cilium:             1 errors, 2 warnings</span><span class="ln out">DaemonSet cilium    Desired: 12, Ready: 9/12, Unavailable: 3/12</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A team upgraded Cilium across all node pools in one change. On nodes with an older kernel the agent could not load a program that the new version required, and pods there lost connectivity. They rolled back with the saved chart version, read the upgrade notes, upgraded the kernel image on a canary pool first, ran the connectivity test, and then moved the rest.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Upgrading every node pool in one change</li>
+<li>Skipping the pre-flight check and the upgrade notes</li>
+<li>Leaving BPF maps at defaults on very large clusters</li>
+<li>Running the connectivity test in a production namespace</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cilium-ebpf/operating-and-debugging-cilium">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cilium-ebpf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../sidecar-less-service-mesh-and-mtls/">Previous: Sidecar-less service mesh and mutual TLS</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

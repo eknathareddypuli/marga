@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indexes that help and indexes that hurt | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Design composite, partial and covering indexes, and find unused or duplicate ones that slow writes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/indexes-that-help-and-indexes-that-hurt/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Indexes that help and indexes that hurt | SQL performance and database operations">
+<meta property="og:description" content="Design composite, partial and covering indexes, and find unused or duplicate ones that slow writes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/indexes-that-help-and-indexes-that-hurt/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Indexes that help and indexes that hurt | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/indexes-that-help-and-indexes-that-hurt/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Indexes that help and indexes that hurt","description":"Design composite, partial and covering indexes, and find unused or duplicate ones that slow writes.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Indexes that help and indexes that hurt</h1><p class="lede">Design composite, partial and covering indexes, and find unused or duplicate ones that slow writes.</p><p class="small">13 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An index is a trade. It makes some reads fast and makes every write slower and larger. Good index design means adding the few that matter and removing the ones that do not.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How a B-tree index is used, and why column order matters</li>
+<li>Composite, partial and covering indexes</li>
+<li>The write cost of indexes and how to find unused ones</li>
+<li>Why an index is sometimes ignored</li>
+</ul>
+<h2 id="how-a-b-tree-works-for-you">How a B-tree works for you</h2>
+<p>A B-tree index keeps values sorted. It answers equality, ranges and <code>ORDER BY</code> on the indexed columns. With a <strong>composite</strong> index on <code>(customer_id, created_at)</code>, rows are sorted by customer first, then by date inside each customer.</p>
+<p>The rule of thumb for column order: columns tested for <strong>equality</strong> first, then the column used for a <strong>range or sort</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;CREATE INDEX CONCURRENTLY idx_orders_cust_created ON orders (customer_id, created_at);&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;EXPLAIN SELECT * FROM orders WHERE customer_id = 4711 AND created_at &gt;= &#x27;2026-10-01&#x27; ORDER BY created_at DESC LIMIT 20;&quot;</span> | <span class="hljs-built_in">head</span> -3</span><span class="ln out"> Limit  (cost=0.57..38.10 rows=20 width=96)</span><span class="ln out">   -&gt;  Index Scan Backward using idx_orders_cust_created on orders</span><span class="ln out">         Index Cond: ((customer_id = 4711) AND (created_at &gt;= '2026-10-01'))</span></code></pre></div>
+<p>This one index serves queries by customer alone, and by customer plus date, and also gives the sort for free. It does <strong>not</strong> help a query that filters only on <code>created_at</code>, because the sorted order begins with customer.</p>
+<h2 id="partial-and-covering-indexes">Partial and covering indexes</h2>
+<p>A <strong>partial index</strong> covers only some rows. If 2 percent of orders are <code>status=&#39;open&#39;</code> and queries look only for those, a smaller index is faster to scan and cheaper to maintain.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">CREATE INDEX CONCURRENTLY idx_orders_open ON orders (customer_id) WHERE status = &#x27;open&#x27;;</code></pre></div>
+<p>A <strong>covering index</strong> adds extra columns so the database can answer from the index alone (an index-only scan):</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">CREATE INDEX CONCURRENTLY idx_orders_cust_total ON orders (customer_id) INCLUDE (total);</code></pre></div>
+<p>Index-only scans also need the table&#39;s visibility map to be current, which vacuum keeps up to date.</p>
+<h2 id="the-cost-of-indexes">The cost of indexes</h2>
+<p>Every insert updates every index on the table. Every update that changes an indexed column does too. Indexes also take disk and memory and slow vacuum. A table with twelve indexes may have write speed far below one with three.</p>
+<p>Find indexes that are never used:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT relname, indexrelname, idx_scan, pg_size_pretty(pg_relation_size(indexrelid)) AS size FROM pg_stat_user_indexes ORDER BY idx_scan, pg_relation_size(indexrelid) DESC LIMIT 3;&quot;</span></span><span class="ln out"> relname | indexrelname        | idx_scan | size</span><span class="ln out">---------+---------------------+----------+--------</span><span class="ln out"> orders  | idx_orders_status   |        0 | 1.8 GB</span><span class="ln out"> orders  | idx_orders_created  |       12 | 1.6 GB</span></code></pre></div>
+<p><code>idx_scan = 0</code> since the last statistics reset is a candidate for removal, but check first that the statistics cover a full business cycle (month end, reporting jobs) and that the index does not enforce a unique constraint. Drop with <code>DROP INDEX CONCURRENTLY</code>.</p>
+<p>Duplicate indexes are common too: an index on <code>(customer_id)</code> is redundant when <code>(customer_id, created_at)</code> exists, because the composite serves the same lookups.</p>
+<h2 id="when-the-planner-ignores-an-index">When the planner ignores an index</h2>
+<ul>
+<li>The query returns a large part of the table, so reading the table directly is cheaper.</li>
+<li>A function wraps the column: <code>WHERE lower(email) = &#39;a@b.c&#39;</code> cannot use an index on <code>email</code>. Create an expression index on <code>lower(email)</code>, or change the query.</li>
+<li>The types differ and force a cast of the column.</li>
+<li>Statistics are stale and the planner thinks the table is small.</li>
+<li>A leading wildcard: <code>LIKE &#39;%smith&#39;</code> cannot use a plain B-tree.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Indexes that help and indexes that hurt fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">How a B-tree works for you</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Partial and covering indexes</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The cost of indexes</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">When the planner ignores an index</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, How a B-tree works for you to Partial and covering indexes; 2, Partial and covering indexes to The cost of indexes; 3, The cost of indexes to When the planner ignores an index.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>How a B-tree works for you <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A B-tree index keeps values sorted. It answers equality, ranges and ORDER BY on the indexed columns.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting the range column before the equality column in a composite index.</dd></div><div class="dg-item"><dt>Partial and covering indexes <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A partial index covers only some rows. If 2 percent of orders are status='open' and queries look only for those, a smaller index is faster to scan and cheaper to...</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding an index for every slow query without checking existing ones.</dd></div><div class="dg-item"><dt>The cost of indexes <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Every insert updates every index on the table.</dd><dd><span class="dg-k">If it fails or is weak:</span> Dropping an index that backs a unique or foreign key constraint.</dd></div><div class="dg-item"><dt>When the planner ignores an index <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The query returns a large part of the table, so reading the table directly is cheaper.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrapping an indexed column in a function.</dd></div></dl></figure>
+<h2 id="incident-twenty-indexes-and-a-slow-import">Incident: Twenty indexes and a slow import</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly import that took 20 minutes grew to 5 hours over a year.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT count(*) FROM pg_indexes WHERE tablename=&#x27;events&#x27;;&quot;</span></span><span class="ln out"> count</span><span class="ln out">-------</span><span class="ln out">    23</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT pg_size_pretty(pg_table_size(&#x27;events&#x27;)) AS table, pg_size_pretty(pg_indexes_size(&#x27;events&#x27;)) AS indexes;&quot;</span></span><span class="ln out"> table  | indexes</span><span class="ln out">--------+---------</span><span class="ln out"> 41 GB  | 87 GB</span></code></pre></div>
+<p>Over time people added an index for each new report. The import had to update 23 indexes for every row, and the indexes were twice the size of the table. A review found nine unused and four duplicate indexes. Removing thirteen brought the import back under an hour. Each index had been a reasonable choice when it was added; nobody owned the total.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The query is slow, so index every column in the WHERE clause.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>CREATE INDEX ON orders (status);
+CREATE INDEX ON orders (created_at);
+CREATE INDEX ON orders (customer_id);
+CREATE INDEX ON orders (total);</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(queries are a bit faster)
+$ \di+ orders*
+4 indexes, 18 GB
+inserts: 1200/s down to 400/s</code></pre><p class="wp-why"><strong>Why it fails.</strong> Each index must be updated on every write. A low-selectivity index on status is never used, and the planner often ignores single-column indexes when a composite one would fit the query.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE customer_id = 4821 AND status = 'open' ORDER BY created_at DESC LIMIT 20;
+CREATE INDEX CONCURRENTLY ON orders (customer_id, created_at DESC) WHERE status = 'open';</code></pre><p>Read the plan, design one index for the real query, and drop indexes that are never used.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Adding an index for every slow query without checking existing ones</li>
+<li>Putting the range column before the equality column in a composite index</li>
+<li>Wrapping an indexed column in a function</li>
+<li>Dropping an index that backs a unique or foreign key constraint</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/indexes-that-help-and-indexes-that-hurt">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../reading-explain-and-finding-slow-queries/">Previous: Reading EXPLAIN and finding slow queries</a> <a href="../locks-deadlocks-and-long-transactions/">Next: Locks, deadlocks and long transactions</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

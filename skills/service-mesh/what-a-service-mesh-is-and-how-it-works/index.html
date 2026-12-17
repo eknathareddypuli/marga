@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a service mesh is and how it works | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand the problem a mesh solves, the sidecar and ambient models, the control plane and data plane, and when you should not use one. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/what-a-service-mesh-is-and-how-it-works/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="What a service mesh is and how it works | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Understand the problem a mesh solves, the sidecar and ambient models, the control plane and data plane, and when you should not use one. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/what-a-service-mesh-is-and-how-it-works/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"What a service mesh is and how it works | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/what-a-service-mesh-is-and-how-it-works/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"What a service mesh is and how it works","description":"Understand the problem a mesh solves, the sidecar and ambient models, the control plane and data plane, and when you should not use one.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>What a service mesh is and how it works</h1><p class="lede">Understand the problem a mesh solves, the sidecar and ambient models, the control plane and data plane, and when you should not use one.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When a company has hundreds of services, every one needs the same things: encrypted calls, retries, timeouts, metrics, access rules. A service mesh moves those jobs out of the application code and into the platform.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The problem a mesh solves, and what it costs</li>
+<li>Data plane and control plane</li>
+<li>Sidecar proxies, and the newer ambient mode</li>
+<li>The main meshes: Istio, Linkerd, Cilium</li>
+<li>How to decide whether you need one</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>Without a mesh, each team writes its own retry logic, its own TLS setup and its own metrics. They differ by language, and a fix means redeploying every service. With a mesh, a proxy beside each service handles the network side the same way for everyone.</p>
+<h2 id="two-planes">Two planes</h2>
+<ul>
+<li>The <strong>data plane</strong> is the proxies that carry the real traffic. In Istio the proxy is <strong>Envoy</strong>.</li>
+<li>The <strong>control plane</strong> (Istio&#39;s <code>istiod</code>) is the brain. It watches Kubernetes and your mesh configuration, turns them into proxy configuration and pushes it out. It also issues the certificates used for mTLS.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop</span><span class="ln out">NAME          READY   STATUS    RESTARTS</span><span class="ln out">web-7d9f-x2   2/2     Running   0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod web-7d9f-x2 -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.containers[*].name}&#x27;</span></span><span class="ln out">web istio-proxy</span></code></pre></div>
+<p><code>2/2</code> ready means the pod runs the app and a proxy sidecar. Traffic in and out of the app is redirected through the proxy automatically.</p>
+<h2 id="sidecar-and-ambient">Sidecar and ambient</h2>
+<ul>
+<li><strong>Sidecar</strong>: a proxy in every pod. It is simple to reason about and gives per-pod control, but it costs memory and CPU in every pod, and pods must be restarted to pick up proxy upgrades.</li>
+<li><strong>Ambient</strong> (Istio): a shared node-level component handles encryption and basic policy (L4), and an optional per-namespace proxy handles HTTP features (L7). It lowers the per-pod cost.</li>
+</ul>
+<p>Injection works through a label on the namespace (<code>istio-injection=enabled</code>). Pods created <strong>before</strong> the label do not get a sidecar until they restart.</p>
+<h2 id="the-main-meshes">The main meshes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Mesh</th>
+<th>Style</th>
+<th>Known for</th>
+</tr>
+</thead><tbody><tr>
+<td>Istio</td>
+<td>Envoy, rich features</td>
+<td>Powerful traffic control, larger to operate</td>
+</tr>
+<tr>
+<td>Linkerd</td>
+<td>Small Rust proxy</td>
+<td>Simplicity, low overhead</td>
+</tr>
+<tr>
+<td>Cilium</td>
+<td>eBPF, sidecar-free option</td>
+<td>Network integration</td>
+</tr>
+</tbody></table></div>
+<h2 id="when-not-to-use-one">When not to use one</h2>
+<p>A mesh adds moving parts, a new failure mode and a learning curve. If you have a handful of services, or need only TLS, a library or an ingress may be enough. Adopt a mesh for a clear need: mutual TLS everywhere, uniform telemetry, or fine traffic control.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Turn on the mesh for the shop namespace and get mTLS for all services.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># label the namespace and expect everything to change
+kubectl label namespace shop istio-injection=enabled</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ kubectl get pods -n shop
+NAME          READY   STATUS
+web-7d9f-x2   1/1     Running
+# still one container: no sidecar, no mTLS</code></pre><p class="wp-why"><strong>Why it fails.</strong> Injection happens when a pod is created. Pods that already existed were never changed. The label only affects new pods.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl label namespace shop istio-injection=enabled
+kubectl rollout restart deployment -n shop
+kubectl get pods -n shop
+istioctl proxy-status</code></pre><p>Restart the workloads so the webhook can add the sidecar, then check that every pod reads 2/2 and every proxy shows SYNCED.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How What a service mesh is and how it works fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The problem</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Two planes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Sidecar and ambient</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The main meshes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">When not to use one</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The problem to Two planes; 2, Two planes to Sidecar and ambient; 3, Sidecar and ambient to The main meshes; 4, The main meshes to When not to use one.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The problem <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Without a mesh, each team writes its own retry logic, its own TLS setup and its own metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adopting a mesh with no concrete problem to solve.</dd></div><div class="dg-item"><dt>Two planes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The data plane is the proxies that carry the real traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Upgrading the control plane with no staged rollout.</dd></div><div class="dg-item"><dt>Sidecar and ambient <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Sidecar: a proxy in every pod. It is simple to reason about and gives per-pod control, but it costs memory and CPU in every pod, and pods must be restarted to pick up...</dd><dd><span class="dg-k">If it fails or is weak:</span> Expecting existing pods to get sidecars without a restart.</dd></div><div class="dg-item"><dt>The main meshes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>When not to use one <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A mesh adds moving parts, a new failure mode and a learning curve.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring the extra CPU and memory the proxies need.</dd></div></dl></figure>
+<h2 id="incident-a-mesh-upgrade-that-took-the-checkout-down">Incident: A mesh upgrade that took the checkout down</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a control plane upgrade, some services returned 503 errors.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>istioctl proxy-status</span><span class="ln out">NAME            CDS      LDS      EDS      RDS</span><span class="ln out">checkout-1.shop STALE    SYNCED   SYNCED   SYNCED</span></code></pre></div>
+<p>Some proxies were stuck on old configuration because the control plane restarted before they reconnected. Rolling the control plane one replica at a time, and waiting for proxy-status to show SYNCED before each next step, avoided the problem on the next upgrade.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Adopting a mesh with no concrete problem to solve</li>
+<li>Expecting existing pods to get sidecars without a restart</li>
+<li>Ignoring the extra CPU and memory the proxies need</li>
+<li>Upgrading the control plane with no staged rollout</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/what-a-service-mesh-is-and-how-it-works">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cni-network-policy-and-ebpf/">Previous: CNI, network policy and eBPF</a> <a href="../mtls-and-traffic-management/">Next: mTLS and traffic management</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

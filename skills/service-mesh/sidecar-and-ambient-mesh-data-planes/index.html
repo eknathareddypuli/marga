@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidecar and ambient mesh data planes | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare the sidecar proxy model with the ambient, sidecar-free model and what each costs in resources, upgrades and isolation. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/sidecar-and-ambient-mesh-data-planes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Sidecar and ambient mesh data planes | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Compare the sidecar proxy model with the ambient, sidecar-free model and what each costs in resources, upgrades and isolation. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/sidecar-and-ambient-mesh-data-planes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Sidecar and ambient mesh data planes | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/sidecar-and-ambient-mesh-data-planes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Sidecar and ambient mesh data planes","description":"Compare the sidecar proxy model with the ambient, sidecar-free model and what each costs in resources, upgrades and isolation.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Sidecar and ambient mesh data planes</h1><p class="lede">Compare the sidecar proxy model with the ambient, sidecar-free model and what each costs in resources, upgrades and isolation.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The data plane is the set of proxies that carry traffic. How they are deployed decides what the mesh costs and how risky it is to operate, so it is worth understanding both main designs.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How sidecar injection works</li>
+<li>How ambient mode splits layer 4 and layer 7</li>
+<li>Overhead, upgrades and isolation trade-offs</li>
+<li>Choosing a model for your cluster</li>
+</ul>
+<h2 id="sidecar-model">Sidecar model</h2>
+<p>A mutating webhook adds a proxy container to each pod. Traffic in and out is redirected through it, so it can encrypt, retry, route and measure every call.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label namespace shop istio-injection=enabled
+kubectl rollout restart deployment -n shop
+kubectl get pod -n shop -o jsonpath=<span class="hljs-string">&#x27;{.items[0].spec.containers[*].name}&#x27;</span></code></pre></div>
+<p>The cost is one proxy per pod: extra memory, CPU, start-up time and a rolling restart of every workload to upgrade proxies. The benefit is strong isolation, because each workload has its own proxy and policy point.</p>
+<h2 id="ambient-model">Ambient model</h2>
+<p>In <strong>ambient mode</strong> a small per-node component handles encryption and basic layer 4 policy for all pods on that node. If you need layer 7 features such as header routing or retries, you add a <strong>waypoint</strong> proxy for a namespace or service.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label namespace shop istio.io/dataplane-mode=ambient
+istioctl waypoint apply -n shop --enroll-namespace</code></pre></div>
+<p>Applications are not restarted to join, and the shared proxies are upgraded without touching pods. Trade-offs include a shared node component with a wider blast radius and fewer years of production experience than sidecars.</p>
+<h2 id="choosing">Choosing</h2>
+<p>Measure the real overhead of proxies in a test cluster. Use sidecars for strict per-workload isolation and mature features. Consider ambient for many small pods or when restarting workloads is costly. Whichever you choose, keep a plan for upgrading the data plane safely.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Sidecar and ambient mesh data planes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Sidecar model</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Ambient model</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Choosing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Sidecar model to Ambient model; 2, Ambient model to Choosing.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Sidecar model <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A mutating webhook adds a proxy container to each pod.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that proxy upgrades need pod restarts in the sidecar model.</dd></div><div class="dg-item"><dt>Ambient model <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> In ambient mode a small per-node component handles encryption and basic layer 4 policy for all pods on that node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using layer 7 features without a waypoint in ambient mode.</dd></div><div class="dg-item"><dt>Choosing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Measure the real overhead of proxies in a test cluster.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-memory-eaten-by-proxies">Incident: Memory eaten by proxies</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Sidecar proxies used more memory than the applications they served.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">kubectl top pod --containers -n shop</span><span class="ln out">app          38Mi</span><span class="ln out">istio-proxy  96Mi</span><span class="ln out">4200 pods in the cluster</span></code></pre></div>
+<p>Small services were wrapped with a default proxy that needed more memory than the service. The team tuned proxy limits for small workloads, scoped sidecar configuration to reduce memory use and moved low-risk namespaces to the shared node model after testing.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enabling a mesh everywhere before measuring cost</li>
+<li>Forgetting that proxy upgrades need pod restarts in the sidecar model</li>
+<li>Using layer 7 features without a waypoint in ambient mode</li>
+<li>Ignoring the blast radius of a shared node component</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/sidecar-and-ambient-mesh-data-planes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../observing-and-troubleshooting-the-mesh/">Previous: Observing and troubleshooting the mesh</a> <a href="../ingress-gateways-and-the-gateway-api/">Next: Ingress gateways and the Gateway API</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

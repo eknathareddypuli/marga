@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postgres vacuum, bloat and routine maintenance | Databases for operators | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand why Postgres needs vacuum, how to spot bloat and long transactions, and which maintenance keeps the database healthy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/databases/postgres-vacuum-bloat-and-maintenance/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Postgres vacuum, bloat and routine maintenance | Databases for operators">
+<meta property="og:description" content="Understand why Postgres needs vacuum, how to spot bloat and long transactions, and which maintenance keeps the database healthy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/databases/postgres-vacuum-bloat-and-maintenance/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Postgres vacuum, bloat and routine maintenance | Databases for operators","item":"https://marga.eknathalabs.com/skills/databases/postgres-vacuum-bloat-and-maintenance/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Postgres vacuum, bloat and routine maintenance","description":"Understand why Postgres needs vacuum, how to spot bloat and long transactions, and which maintenance keeps the database healthy.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Databases for operators","url":"https://marga.eknathalabs.com/skills/databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Databases for operators</a></p><h1>Postgres vacuum, bloat and routine maintenance</h1><p class="lede">Understand why Postgres needs vacuum, how to spot bloat and long transactions, and which maintenance keeps the database healthy.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A table holds 2 million live rows and occupies 40 GB. Queries get slower every week. The cause is not the data; it is dead row versions that vacuum has not been able to clean. Postgres keeps old versions for concurrent readers, and maintenance decides whether that is harmless or costly.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why updates and deletes leave dead rows</li>
+<li>What vacuum and autovacuum do</li>
+<li>Finding bloat and blockers such as long transactions</li>
+<li>Routine maintenance and safe fixes</li>
+</ul>
+<h2 id="dead-rows-and-mvcc">Dead rows and MVCC</h2>
+<p>Postgres never edits a row in place. An update writes a new version and marks the old one as dead once no transaction can still see it. Dead versions occupy space until <strong>vacuum</strong> marks it reusable. If dead space grows faster than it is cleaned, tables and indexes <strong>bloat</strong>: they use more disk, more cache and more time per scan.</p>
+<h2 id="autovacuum">Autovacuum</h2>
+<p>The autovacuum daemon vacuums and analyzes tables automatically when changes pass a threshold: by default 20 percent of the table plus 50 rows. On a huge, busy table, 20 percent is far too late, so tune it per table:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">ALTER TABLE</span> orders <span class="hljs-keyword">SET</span> (
+  autovacuum_vacuum_scale_factor <span class="hljs-operator">=</span> <span class="hljs-number">0.02</span>,
+  autovacuum_analyze_scale_factor <span class="hljs-operator">=</span> <span class="hljs-number">0.01</span>
+);</code></pre></div>
+<p>The same daemon protects against <strong>transaction ID wraparound</strong>, a rare but severe condition in which the database stops accepting writes. Monitor the age of the oldest transaction ID and alert well before the limit.</p>
+<h2 id="what-blocks-vacuum">What blocks vacuum</h2>
+<p>Vacuum cannot remove a dead row that an old transaction might still see. Long-running transactions, forgotten sessions &quot;idle in transaction&quot;, abandoned replication slots and stuck prepared transactions hold back cleanup.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> pid, state, now() <span class="hljs-operator">-</span> xact_start <span class="hljs-keyword">AS</span> age, <span class="hljs-keyword">left</span>(query, <span class="hljs-number">60</span>) <span class="hljs-keyword">AS</span> query
+<span class="hljs-keyword">FROM</span> pg_stat_activity
+<span class="hljs-keyword">WHERE</span> xact_start <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> xact_start
+LIMIT <span class="hljs-number">5</span>;
+
+<span class="hljs-keyword">SELECT</span> relname, n_live_tup, n_dead_tup, last_autovacuum
+<span class="hljs-keyword">FROM</span> pg_stat_user_tables
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> n_dead_tup <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">5</span>;</code></pre></div>
+<p>Set <code>idle_in_transaction_session_timeout</code> so a forgotten session cannot block cleanup for days.</p>
+<h2 id="routine-care-and-fixes">Routine care and fixes</h2>
+<ul>
+<li>Plain <code>VACUUM</code> does not shrink the file; it makes space reusable. That is usually enough.</li>
+<li><code>VACUUM FULL</code> rewrites the table and takes an exclusive lock, so use it rarely, in a window. Tools such as <code>pg_repack</code> rebuild with only a short lock.</li>
+<li>Rebuild bloated indexes with <code>REINDEX INDEX CONCURRENTLY</code>.</li>
+<li>Keep statistics fresh with <code>ANALYZE</code>; the planner depends on them.</li>
+<li>Watch dead tuple counts, table size growth, and the oldest transaction age as regular dashboard items.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Autovacuum runs often but dead rows keep growing and the table is bloated. What is a likely cause?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A long-running or idle-in-transaction session (or an old replication slot) holds back cleanup.</p><p>Vacuum can only remove rows that no one can still see.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Postgres vacuum, bloat and routine maintenance fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Dead rows and MVCC</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Autovacuum</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What blocks vacuum</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Routine care and fixes</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Dead rows and MVCC to Autovacuum; 2, Autovacuum to What blocks vacuum; 3, What blocks vacuum to Routine care and fixes.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Dead rows and MVCC <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Postgres never edits a row in place. An update writes a new version and marks the old one as dead once no transaction can still see it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using VACUUM FULL on a busy production table.</dd></div><div class="dg-item"><dt>Autovacuum <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The autovacuum daemon vacuums and analyzes tables automatically when changes pass a threshold: by default 20 percent of the table plus 50 rows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving autovacuum thresholds at the defaults for huge tables.</dd></div><div class="dg-item"><dt>What blocks vacuum <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Vacuum cannot remove a dead row that an old transaction might still see.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring idle-in-transaction sessions.</dd></div><div class="dg-item"><dt>Routine care and fixes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Plain VACUUM does not shrink the file; it makes space reusable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not monitoring transaction ID age.</dd></div></dl></figure>
+<h2 id="incident-the-table-that-kept-growing">Incident: The table that kept growing</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A queue-like table with constant updates grew from 5 GB to 60 GB in a month, and dashboards slowed down.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">=&gt; SELECT pid, state, now()-xact_start AS age FROM pg_stat_activity WHERE state='idle in transaction';</span><span class="ln out">  pid  |        state         |      age</span><span class="ln out"> 4172  | idle in transaction  | 11 days 03:12:44</span></code></pre></div>
+<p>A reporting tool had left a transaction open for eleven days, so vacuum could not remove any row version created since. The session was ended, a timeout for idle transactions was added, and the table was rebuilt online with pg_repack. Per-table autovacuum settings and an alert on the oldest transaction age keep it from happening again.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using VACUUM FULL on a busy production table</li>
+<li>Leaving autovacuum thresholds at the defaults for huge tables</li>
+<li>Ignoring idle-in-transaction sessions</li>
+<li>Not monitoring transaction ID age</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/databases/postgres-vacuum-bloat-and-maintenance">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../nosql-caches-and-choosing/">Previous: NoSQL, caches and choosing the right data store</a> <a href="../schema-design-for-operations/">Next: Schema design that is easy to operate</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

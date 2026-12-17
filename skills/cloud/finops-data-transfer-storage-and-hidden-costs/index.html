@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinOps: data transfer, storage tiers and hidden costs | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Spot the costs that surprise teams, such as cross-zone and egress traffic, NAT gateways, log ingestion and storage classes, and design to reduce them. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/finops-data-transfer-storage-and-hidden-costs/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="FinOps: data transfer, storage tiers and hidden costs | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Spot the costs that surprise teams, such as cross-zone and egress traffic, NAT gateways, log ingestion and storage classes, and design to reduce them. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/finops-data-transfer-storage-and-hidden-costs/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"FinOps: data transfer, storage tiers and hidden costs | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/finops-data-transfer-storage-and-hidden-costs/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"FinOps: data transfer, storage tiers and hidden costs","description":"Spot the costs that surprise teams, such as cross-zone and egress traffic, NAT gateways, log ingestion and storage classes, and design to reduce them.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>FinOps: data transfer, storage tiers and hidden costs</h1><p class="lede">Spot the costs that surprise teams, such as cross-zone and egress traffic, NAT gateways, log ingestion and storage classes, and design to reduce them.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Compute is easy to see. The surprises are in the less visible lines: data moving between zones and out to the internet, a NAT gateway that processes every byte, logs billed per gigabyte, and storage kept at the most expensive tier. These costs scale with traffic and design choices, so architecture reviews are the best place to control them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Which data transfer paths are billed and which are usually free</li>
+<li>Why NAT gateways, load balancers and cross-zone traffic add up</li>
+<li>Storage classes, lifecycle rules and retention</li>
+<li>Observability and logging cost control</li>
+</ul>
+<h2 id="data-transfer-paths">Data transfer paths</h2>
+<p>Rules differ by provider and change over time, so check the current price pages, but the pattern is stable:</p>
+<ul>
+<li>Inbound traffic from the internet is usually free.</li>
+<li>Outbound traffic (<strong>egress</strong>) to the internet is billed per GB, often at the highest rate.</li>
+<li>Traffic <strong>between regions</strong> is billed, and <strong>between availability zones</strong> is often billed in each direction.</li>
+<li>Traffic inside one zone over private addresses is usually free.</li>
+<li>Using a CDN can cut origin egress and improve latency.</li>
+</ul>
+<p>So an architecture that spreads chatty services across three zones, or replicates data to another region, pays for every byte that crosses. That can still be the right choice for resilience, but it should be a conscious one.</p>
+<h2 id="nat-gateways-and-managed-services">NAT gateways and managed services</h2>
+<p>A managed NAT gateway charges an hourly fee and a per-GB processing fee on all traffic through it. Services that pull large images, packages or backups from the internet or from provider services through NAT can create a very large bill. Mitigations: use <strong>VPC gateway or private endpoints</strong> for storage and registry traffic, cache images and packages inside the network, and place chatty components in the same zone when resilience allows (zone-aware routing in Kubernetes can reduce cross-zone calls).</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ce get-cost-and-usage --time-period Start=2026-03-01,End=2026-04-01 --granularity MONTHLY --metrics UnblendedCost --filter <span class="hljs-string">&#x27;{&quot;Dimensions&quot;:{&quot;Key&quot;:&quot;USAGE_TYPE_GROUP&quot;,&quot;Values&quot;:[&quot;EC2: Data Transfer - Inter AZ&quot;]}}&#x27;</span></span></code></pre></div>
+<h2 id="storage-tiers-and-lifecycle">Storage tiers and lifecycle</h2>
+<p>Object storage has classes from hot to archive, with lower price per GB but retrieval fees, minimum storage periods and slower access. Use lifecycle rules to move data by age, expire temporary data and abort incomplete multipart uploads. Turn on versioning only with a rule to expire old versions. For block volumes, delete after use, choose the volume type by actual IOPS need, and expire old snapshots.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">Rules:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">ID:</span> <span class="hljs-string">tier-and-expire-logs</span>
+    <span class="hljs-attr">Status:</span> <span class="hljs-string">Enabled</span>
+    <span class="hljs-attr">Filter:</span>
+      <span class="hljs-attr">Prefix:</span> <span class="hljs-string">logs/</span>
+    <span class="hljs-attr">Transitions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Days:</span> <span class="hljs-number">30</span>
+        <span class="hljs-attr">StorageClass:</span> <span class="hljs-string">STANDARD_IA</span>
+    <span class="hljs-attr">Expiration:</span>
+      <span class="hljs-attr">Days:</span> <span class="hljs-number">365</span>
+    <span class="hljs-attr">AbortIncompleteMultipartUpload:</span>
+      <span class="hljs-attr">DaysAfterInitiation:</span> <span class="hljs-number">7</span></code></pre></div>
+<h2 id="logs-metrics-and-traces">Logs, metrics and traces</h2>
+<p>Ingest volume is often the biggest part of observability cost. Reduce it by dropping debug logs in production, sampling traces, limiting metric cardinality (labels with unbounded values such as user ids multiply series), and setting retention by value: short for verbose data, long only for audit logs. Put costs per team on the dashboard so teams see what their logging costs.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A service in zone A calls a cache in zone B ten thousand times per second. What cost appears and what are your options?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Cross-zone data transfer is billed per GB. Run the cache in each zone and route locally, or accept the cost knowingly for the resilience benefit.</p><p>Zone placement has a price tag.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How FinOps: data transfer, storage tiers and hidden... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Data transfer paths</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NAT gateways and managed services</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Storage tiers and lifecycle</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Logs, metrics and traces</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Data transfer paths to NAT gateways and managed services; 2, NAT gateways and managed services to Storage tiers and lifecycle; 3, Storage tiers and lifecycle to Logs, metrics and traces.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Data transfer paths <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Rules differ by provider and change over time, so check the current price pages, but the pattern is stable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring cross-zone and NAT charges in the design.</dd></div><div class="dg-item"><dt>NAT gateways and managed services <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A managed NAT gateway charges an hourly fee and a per-GB processing fee on all traffic through it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping all data in the hottest storage class.</dd></div><div class="dg-item"><dt>Storage tiers and lifecycle <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Object storage has classes from hot to archive, with lower price per GB but retrieval fees, minimum storage periods and slower access.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging everything at debug level with long retention.</dd></div><div class="dg-item"><dt>Logs, metrics and traces <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Ingest volume is often the biggest part of observability cost.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unbounded metric labels.</dd></div></dl></figure>
+<h2 id="incident-the-nat-bill">Incident: The NAT bill</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A small company saw its networking line become larger than its compute after a nightly job was moved into private subnets.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ce get-cost-and-usage --time-period Start=2026-03-01,End=2026-03-10 --granularity DAILY --metrics UnblendedCost --filter <span class="hljs-string">&#x27;{&quot;Dimensions&quot;:{&quot;Key&quot;:&quot;USAGE_TYPE&quot;,&quot;Values&quot;:[&quot;EUW1-NatGateway-Bytes&quot;]}}&#x27;</span></span></code></pre></div>
+<p>The job pulled several terabytes per night from object storage in the same region, and the traffic went through a NAT gateway that charged per processed GB. A gateway endpoint for the storage service made that path private and free of NAT processing fees. The team also added a check in design reviews for large flows, and a budget alert on the NAT usage type.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring cross-zone and NAT charges in the design</li>
+<li>Keeping all data in the hottest storage class</li>
+<li>Logging everything at debug level with long retention</li>
+<li>Unbounded metric labels</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/finops-data-transfer-storage-and-hidden-costs">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../finops-kubernetes-cost-allocation-and-requests/">Previous: FinOps: Kubernetes cost allocation and resource requests</a> <a href="../finops-budgets-anomalies-and-a-cost-practice/">Next: FinOps: budgets, anomaly alerts and a cost practice</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

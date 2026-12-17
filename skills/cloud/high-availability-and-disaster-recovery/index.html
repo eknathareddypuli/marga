@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>High availability and disaster recovery in the cloud | Cloud platforms: AWS and Azure | MARGA by EknathaLabs</title>
+<meta name="description" content="Design for failure at the level of instance, zone and region, choose between backup, pilot light, warm standby and active-active, and prove recovery targets with tests. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud/high-availability-and-disaster-recovery/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="High availability and disaster recovery in the cloud | Cloud platforms: AWS and Azure">
+<meta property="og:description" content="Design for failure at the level of instance, zone and region, choose between backup, pilot light, warm standby and active-active, and prove recovery targets with tests. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud/high-availability-and-disaster-recovery/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"High availability and disaster recovery in the cloud | Cloud platforms: AWS and Azure","item":"https://marga.eknathalabs.com/skills/cloud/high-availability-and-disaster-recovery/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"High availability and disaster recovery in the cloud","description":"Design for failure at the level of instance, zone and region, choose between backup, pilot light, warm standby and active-active, and prove recovery targets with tests.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Cloud platforms: AWS and Azure","url":"https://marga.eknathalabs.com/skills/cloud/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cloud platforms: AWS and Azure</a></p><h1>High availability and disaster recovery in the cloud</h1><p class="lede">Design for failure at the level of instance, zone and region, choose between backup, pilot light, warm standby and active-active, and prove recovery targets with tests.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Everything fails eventually: disks, hosts, whole data centres, sometimes an entire region, and often people (a bad deploy, a wrong command). High availability keeps a service running through small failures automatically. Disaster recovery restores it after large ones. They have different costs and different tests, and you need to choose them on purpose, based on what an hour of downtime costs.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Failure domains: instance, zone, region, account, provider</li>
+<li>Recovery time objective (RTO) and recovery point objective (RPO)</li>
+<li>The four disaster recovery patterns</li>
+<li>Data replication and its trade-offs</li>
+<li>Testing: restore drills and failover exercises</li>
+</ul>
+<h2 id="failure-domains">Failure domains</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Domain</th>
+<th>Typical failure</th>
+<th>Protection</th>
+</tr>
+</thead><tbody><tr>
+<td>Instance</td>
+<td>Hardware or process crash</td>
+<td>Auto scaling, health checks, stateless design</td>
+</tr>
+<tr>
+<td>Zone</td>
+<td>Power or network issue in one data centre</td>
+<td>Spread across at least two or three zones</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>Large regional outage, bad regional dependency</td>
+<td>Second region</td>
+</tr>
+<tr>
+<td>Account</td>
+<td>Compromised or deleted account, billing lock</td>
+<td>Backups in a separate account</td>
+</tr>
+<tr>
+<td>Human</td>
+<td>Wrong delete, bad deploy, ransomware</td>
+<td>Backups, versioning, immutable copies, change control</td>
+</tr>
+</tbody></table></div>
+<p>Multi-zone design covers most hardware and data-centre failures cheaply and should be the default. Multi-region design is much more expensive and complex; use it when the business requires it.</p>
+<h2 id="rto-and-rpo">RTO and RPO</h2>
+<p><strong>RTO</strong> is how long you can be down. <strong>RPO</strong> is how much data you can lose, measured in time since the last good copy. An RPO of 15 minutes needs backups or replication at least that often. Ask the business what each costs per hour, then pick a design that matches, not the biggest one available.</p>
+<h2 id="disaster-recovery-patterns">Disaster recovery patterns</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Pattern</th>
+<th>What runs in the second region</th>
+<th>RTO</th>
+<th>RPO</th>
+<th>Cost</th>
+</tr>
+</thead><tbody><tr>
+<td>Backup and restore</td>
+<td>Only backups copied over</td>
+<td>Hours</td>
+<td>Hours</td>
+<td>Lowest</td>
+</tr>
+<tr>
+<td>Pilot light</td>
+<td>Data replicated; minimal core services off or tiny</td>
+<td>Tens of minutes</td>
+<td>Minutes</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>Warm standby</td>
+<td>Full stack at reduced size</td>
+<td>Minutes</td>
+<td>Seconds to minutes</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>Active-active</td>
+<td>Full stack serving traffic in both</td>
+<td>Near zero</td>
+<td>Near zero</td>
+<td>Highest</td>
+</tr>
+</tbody></table></div>
+<h2 id="data-is-the-hard-part">Data is the hard part</h2>
+<p>Stateless services are easy to rebuild. Data needs replication: synchronous replication has no loss but adds latency and can stop writes if the link breaks; asynchronous replication is faster but may lose the latest writes. Replication copies mistakes too: a deleted table is deleted everywhere, so keep point-in-time recovery and separate backups. Test restores, because an untested backup is a hope.</p>
+<h2 id="traffic-and-automation">Traffic and automation</h2>
+<p>Use health-checked DNS or a global load balancer to move traffic. Keep DNS TTLs low enough for your RTO. Define everything as code so the second region can be created by a pipeline, not by memory. Keep secrets, container images and configuration available in the second region, and check that quotas there are high enough.</p>
+<h2 id="prove-it">Prove it</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds restore-db-instance-to-point-in-time \</span><span class="ln cmd cont">    --source-db-instance-identifier shop-prod \</span><span class="ln cmd cont">    --target-db-instance-identifier shop-restore-test \</span><span class="ln cmd cont">    --restore-time 2026-10-20T09:00:00Z</span></code></pre></div>
+<p>Run restore drills each quarter and time them. Run a failover exercise (a game day) that actually moves traffic, and record the measured RTO and RPO. Update the runbook with what you learn.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your database is replicated to a second region, and an engineer drops a table by mistake. Does the replica save you?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No, the drop is replicated too. You need point-in-time recovery or a separate backup taken before the mistake.</p><p>Replication protects against hardware and site failure, not against logical errors.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How High availability and disaster recovery in the... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure domains</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">RTO and RPO</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Disaster recovery patterns</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Data is the hard part</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Traffic and automation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Prove it</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Failure domains to RTO and RPO; 2, RTO and RPO to Disaster recovery patterns; 3, Disaster recovery patterns to Data is the hard part; 4, Data is the hard part to Traffic and automation; 5, Traffic and automation to Prove it.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Failure domains <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Multi-zone design covers most hardware and data-centre failures cheaply and should be the default.</dd><dd><span class="dg-k">If it fails or is weak:</span> Choosing multi-region without a business reason.</dd></div><div class="dg-item"><dt>RTO and RPO <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RTO is how long you can be down. RPO is how much data you can lose, measured in time since the last good copy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating replication as backup.</dd></div><div class="dg-item"><dt>Disaster recovery patterns <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting quotas, secrets and images in the second region.</dd></div><div class="dg-item"><dt>Data is the hard part <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Stateless services are easy to rebuild. Data needs replication: synchronous replication has no loss but adds latency and can stop writes if the link breaks; asynchronous...</dd><dd><span class="dg-k">If it fails or is weak:</span> Data needs replication: synchronous replication has no loss but adds latency and can stop writes if the link breaks; asynchronous...</dd></div><div class="dg-item"><dt>Traffic and automation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use health-checked DNS or a global load balancer to move traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Prove it <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run restore drills each quarter and time them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never testing a restore or failover.</dd></div></dl></figure>
+<h2 id="incident-the-failover-that-did-not-work">Incident: the failover that did not work</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A region becomes unavailable and the team starts a failover that had never been tested. It takes nine hours instead of the planned one.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform plan -var region=eu-west-1</span><span class="ln out">Error: creating RDS Cluster: DBSubnetGroupDoesNotExist</span><span class="ln out">Error: InstanceLimitExceeded: You have requested more instances than your quota</span></code></pre></div>
+<p>Network pieces were missing in the second region, the instance quota there was too low, and the latest container image had not been replicated. After the event the team replicated images, raised quotas, kept the stack as code that applies cleanly in both regions, and ran a quarterly failover drill with measured results.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating replication as backup</li>
+<li>Never testing a restore or failover</li>
+<li>Choosing multi-region without a business reason</li>
+<li>Forgetting quotas, secrets and images in the second region</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud/high-availability-and-disaster-recovery">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../managed-services-and-cost/">Previous: Managed services, reliability and cost</a> <a href="../landing-zones-and-multi-account-strategy/">Next: Landing zones and multi-account strategy</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

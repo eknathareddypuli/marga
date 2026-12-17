@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partitioning and data retention | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Split large tables by time or key, drop old data cheaply and plan partitions so maintenance stays fast. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/partitioning-and-data-retention/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Partitioning and data retention | SQL performance and database operations">
+<meta property="og:description" content="Split large tables by time or key, drop old data cheaply and plan partitions so maintenance stays fast. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/partitioning-and-data-retention/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Partitioning and data retention | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/partitioning-and-data-retention/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Partitioning and data retention","description":"Split large tables by time or key, drop old data cheaply and plan partitions so maintenance stays fast.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Partitioning and data retention</h1><p class="lede">Split large tables by time or key, drop old data cheaply and plan partitions so maintenance stays fast.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A table with billions of rows can still be fast to query, but it becomes hard to maintain: deletes are slow, vacuum takes forever and indexes grow huge. Partitioning keeps data in manageable pieces and makes retention a metadata operation.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Range, list and hash partitioning and when to use each</li>
+<li>Creating partitions and automating them</li>
+<li>Dropping and detaching old data safely</li>
+<li>Making queries use partition pruning</li>
+</ul>
+<h2 id="declarative-partitioning">Declarative partitioning</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">CREATE TABLE</span> events (
+    id <span class="hljs-type">bigint</span> GENERATED ALWAYS <span class="hljs-keyword">AS</span> <span class="hljs-keyword">IDENTITY</span>,
+    created_at timestamptz <span class="hljs-keyword">NOT NULL</span>,
+    kind text <span class="hljs-keyword">NOT NULL</span>,
+    payload jsonb
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (created_at);
+
+<span class="hljs-keyword">CREATE TABLE</span> events_2026_11 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> events
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2026-11-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2026-12-01&#x27;</span>);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> events_2026_11 (created_at, kind);</code></pre></div>
+<p><strong>Range</strong> partitions by time suit logs and events. <strong>List</strong> partitions split by a category such as region. <strong>Hash</strong> spreads rows evenly across a fixed number of partitions. Primary keys and unique constraints must include the partition key.</p>
+<h2 id="automate-and-retire">Automate and retire</h2>
+<p>Create next month&#39;s partition before it is needed, with a scheduled job or an extension, and alert if it is missing, because inserts outside every range fail. Retire old data by detaching, archiving and dropping:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">ALTER TABLE</span> events DETACH <span class="hljs-keyword">PARTITION</span> events_2025_11 CONCURRENTLY;
+<span class="hljs-comment">-- archive with pg_dump if required, then:</span>
+<span class="hljs-keyword">DROP</span> <span class="hljs-keyword">TABLE</span> events_2025_11;</code></pre></div>
+<p>Dropping a partition is fast and does not create dead rows, unlike deleting millions of rows.</p>
+<h2 id="pruning">Pruning</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">EXPLAIN <span class="hljs-keyword">SELECT</span> <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FROM</span> events
+<span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&gt;=</span> <span class="hljs-string">&#x27;2026-11-01&#x27;</span> <span class="hljs-keyword">AND</span> created_at <span class="hljs-operator">&lt;</span> <span class="hljs-string">&#x27;2026-11-08&#x27;</span>;</code></pre></div>
+<p>If the plan shows only the relevant partitions, <strong>pruning</strong> works. Queries that omit the partition key scan all partitions. Keep the number of partitions reasonable, because thousands of tiny partitions slow planning.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Partitioning and data retention fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Declarative partitioning</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Automate and retire</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pruning</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Declarative partitioning to Automate and retire; 2, Automate and retire to Pruning.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Declarative partitioning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Range partitions by time suit logs and events.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting to create future partitions.</dd></div><div class="dg-item"><dt>Automate and retire <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Create next month's partition before it is needed, with a scheduled job or an extension, and alert if it is missing, because inserts outside every range fail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting rows instead of dropping partitions.</dd></div><div class="dg-item"><dt>Pruning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If the plan shows only the relevant partitions, pruning works.</dd><dd><span class="dg-k">If it fails or is weak:</span> Queries that do not use the partition key.</dd></div></dl></figure>
+<h2 id="incident-no-partition-for-today">Incident: No partition for today</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Inserts failed at midnight because the next partition did not exist.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">ERROR:  no partition of relation &quot;events&quot; found for row</span><span class="ln out">DETAIL:  Partition key of the failing row contains (created_at) = (2026-12-01 00:00:03+00).</span></code></pre></div>
+<p>The job that created monthly partitions had been failing silently for weeks. At the month boundary writes began to fail. The team added a default partition as a safety net, alerts for missing future partitions and a test that checks three months ahead.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Forgetting to create future partitions</li>
+<li>Deleting rows instead of dropping partitions</li>
+<li>Queries that do not use the partition key</li>
+<li>Creating thousands of tiny partitions</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/partitioning-and-data-retention">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pg-stat-statements-and-query-tuning/">Previous: Finding the worst queries with pg_stat_statements</a> <a href="../sql-backup-and-point-in-time-recovery-operations/">Next: Backup and point-in-time recovery operations for SQL</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes networking under the hood | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a packet from one pod to another: the pod network, CNI, Services, kube-proxy, CoreDNS, and how Ingress and the Gateway API bring traffic in. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/kubernetes-networking-under-the-hood/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kubernetes networking under the hood | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Follow a packet from one pod to another: the pod network, CNI, Services, kube-proxy, CoreDNS, and how Ingress and the Gateway API bring traffic in. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/kubernetes-networking-under-the-hood/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kubernetes networking under the hood | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/kubernetes-networking-under-the-hood/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kubernetes networking under the hood","description":"Follow a packet from one pod to another: the pod network, CNI, Services, kube-proxy, CoreDNS, and how Ingress and the Gateway API bring traffic in.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Kubernetes networking under the hood</h1><p class="lede">Follow a packet from one pod to another: the pod network, CNI, Services, kube-proxy, CoreDNS, and how Ingress and the Gateway API bring traffic in.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes promises that every pod can reach every other pod by IP address, without NAT. Something has to make that true. Knowing what that something is turns a mysterious timeout into a short list of places to look.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The four rules of the Kubernetes network model</li>
+<li>What a CNI plugin does</li>
+<li>How a Service, kube-proxy and endpoints turn a name into a pod</li>
+<li>How DNS works inside a cluster</li>
+<li>Ingress and the Gateway API for traffic coming from outside</li>
+</ul>
+<h2 id="the-model">The model</h2>
+<ol>
+<li>Every pod gets its own IP address.</li>
+<li>Pods can reach all other pods without NAT.</li>
+<li>Agents on a node can reach all pods on that node.</li>
+<li>A pod sees itself with the same IP address others see.</li>
+</ol>
+<p>The cluster does not implement this itself. A <strong>CNI plugin</strong> (Container Network Interface), such as Calico, Cilium or Flannel, runs when a pod starts. It creates a virtual network device for the pod, assigns an address from the node&#39;s pod range and sets up the routes or tunnels that let other nodes reach it.</p>
+<h2 id="from-a-service-name-to-a-pod">From a Service name to a pod</h2>
+<p>Pods come and go, so their addresses change. A <strong>Service</strong> gives a stable virtual IP (the ClusterIP) and a name. The pieces:</p>
+<ul>
+<li>The Service has a <strong>selector</strong>. Pods whose labels match become its <strong>endpoints</strong>.</li>
+<li><strong>kube-proxy</strong> on each node programs rules (iptables or IPVS) that rewrite traffic sent to the ClusterIP so it goes to one of the endpoint pod IPs.</li>
+<li><strong>CoreDNS</strong> answers <code>web.shop.svc.cluster.local</code> with the ClusterIP.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get svc,endpoints web -n shop</span><span class="ln out">NAME          TYPE        CLUSTER-IP     PORT(S)</span><span class="ln out">service/web   ClusterIP   10.96.14.20    80/TCP</span><span class="ln out"> </span><span class="ln out">NAME            ENDPOINTS                         AGE</span><span class="ln out">endpoints/web   10.244.1.7:8080,10.244.2.4:8080   3d</span></code></pre></div>
+<p>If the <strong>ENDPOINTS</strong> column is empty, the selector matches no ready pods. That is the most common cause of &quot;the Service does not work&quot;.</p>
+<h2 id="dns-in-the-cluster">DNS in the cluster</h2>
+<p>Pods get <code>/etc/resolv.conf</code> pointing at CoreDNS and a search path such as <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>. So <code>web</code> resolves inside the <code>shop</code> namespace, and <code>web.other</code> reaches another namespace. A setting called <code>ndots:5</code> makes short names try the search path first, which can slow lookups for external names.</p>
+<h2 id="coming-in-from-outside">Coming in from outside</h2>
+<ul>
+<li>A <strong>NodePort</strong> opens a port on every node. A <strong>LoadBalancer</strong> Service asks the cloud (or MetalLB on bare metal) for an external IP.</li>
+<li><strong>Ingress</strong> routes HTTP by host and path to Services, run by an ingress controller such as NGINX.</li>
+<li>The <strong>Gateway API</strong> is the newer, more expressive model: a <code>Gateway</code> for the listener, <code>HTTPRoute</code> for rules, with roles split between platform and application teams.</li>
+</ul>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Clients get &quot;connection refused&quot; through a Service called web. Fix it.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># restart the pods and the Service
+kubectl rollout restart deployment/web -n shop
+kubectl delete svc web -n shop &amp;&amp; kubectl apply -f svc.yaml</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ kubectl get endpoints web -n shop
+NAME   ENDPOINTS   AGE
+web    &lt;none&gt;      12s
+# still no endpoints, and now there was an outage while the Service was deleted</code></pre><p class="wp-why"><strong>Why it fails.</strong> Restarting changes nothing about labels. The Service selects app=web but the pods are labelled app=webapp, so no pod matches. Deleting the Service also removed its ClusterIP for a while.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl get svc web -n shop -o jsonpath='{.spec.selector}'
+kubectl get pods -n shop --show-labels
+# fix the selector or the label so they match
+kubectl get endpoints web -n shop</code></pre><p>Compare the selector with the pod labels first. A Service with empty endpoints is a label problem until proven otherwise.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Kubernetes networking under the hood fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The model</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">From a Service name to a pod</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DNS in the cluster</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Coming in from outside</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The model to From a Service name to a pod; 2, From a Service name to a pod to DNS in the cluster; 3, DNS in the cluster to Coming in from outside.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The model <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every pod gets its own IP address.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming the app when the Service has no endpoints.</dd></div><div class="dg-item"><dt>From a Service name to a pod <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pods come and go, so their addresses change.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that the selector and labels must match exactly.</dd></div><div class="dg-item"><dt>DNS in the cluster <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Pods get /etc/resolv.conf pointing at CoreDNS and a search path such as shop.svc.cluster.local svc.cluster.local cluster.local.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming DNS is always fast inside a cluster.</dd></div><div class="dg-item"><dt>Coming in from outside <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A NodePort opens a port on every node. A LoadBalancer Service asks the cloud (or MetalLB on bare metal) for an external IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using NodePort in production without a load balancer in front.</dd></div></dl></figure>
+<h2 id="incident-dns-slowed-everything-down">Incident: DNS slowed everything down</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Calls to an external API took five seconds, but only from pods.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-7d -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln out">search shop.svc.cluster.local svc.cluster.local cluster.local</span><span class="ln out">nameserver 10.96.0.10</span><span class="ln out">options ndots:5</span></code></pre></div>
+<p>The name <code>api.partner.com</code> has two dots, fewer than five, so the resolver tried each search suffix first and waited for failures. Ending the name with a dot (<code>api.partner.com.</code>) or lowering <code>ndots</code> cut the time to milliseconds.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Blaming the app when the Service has no endpoints</li>
+<li>Forgetting that the selector and labels must match exactly</li>
+<li>Assuming DNS is always fast inside a cluster</li>
+<li>Using NodePort in production without a load balancer in front</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/kubernetes-networking-under-the-hood">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../cni-network-policy-and-ebpf/">Next: CNI, network policy and eBPF</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

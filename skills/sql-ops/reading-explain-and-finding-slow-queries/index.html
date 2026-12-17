@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading EXPLAIN and finding slow queries | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Find the queries that cost the most, read an EXPLAIN plan, and tell a missing index from stale statistics. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/reading-explain-and-finding-slow-queries/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Reading EXPLAIN and finding slow queries | SQL performance and database operations">
+<meta property="og:description" content="Find the queries that cost the most, read an EXPLAIN plan, and tell a missing index from stale statistics. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/reading-explain-and-finding-slow-queries/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Reading EXPLAIN and finding slow queries | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/reading-explain-and-finding-slow-queries/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Reading EXPLAIN and finding slow queries","description":"Find the queries that cost the most, read an EXPLAIN plan, and tell a missing index from stale statistics.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Reading EXPLAIN and finding slow queries</h1><p class="lede">Find the queries that cost the most, read an EXPLAIN plan, and tell a missing index from stale statistics.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most database slowness comes from a small number of queries. The work is to find them, read what the database does with them, and change one thing at a time. The examples use PostgreSQL, and the ideas carry over to MySQL and others.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Finding expensive queries with pg_stat_statements and the slow query log</li>
+<li>Reading EXPLAIN and EXPLAIN ANALYZE</li>
+<li>Sequential scan, index scan and join types</li>
+<li>What stale statistics look like</li>
+</ul>
+<h2 id="find-the-queries-first">Find the queries first</h2>
+<p>Enable the <code>pg_stat_statements</code> extension. It records every normalized query with how many times it ran and how long it took.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT calls, round(total_exec_time::numeric,0) AS total_ms, round(mean_exec_time::numeric,1) AS mean_ms, left(query,60) AS query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 3;&quot;</span></span><span class="ln out"> calls  | total_ms | mean_ms | query</span><span class="ln out">--------+----------+---------+--------------------------------------------------</span><span class="ln out"> 480211 |  9120432 |    19.0 | SELECT * FROM orders WHERE customer_id = $1 ORDER BY</span><span class="ln out">   1210 |  4411200 |  3645.5 | SELECT customer_id, sum(total) FROM orders WHERE cre</span></code></pre></div>
+<p>Sort by <strong>total</strong> time, not by the slowest single run. A 19 ms query that runs 480 000 times costs more than a 3.6 s report that runs 1 200 times. The setting <code>log_min_duration_statement = 500</code> writes any statement slower than 500 ms to the log, which catches queries your extension view has not reached yet.</p>
+<h2 id="explain">EXPLAIN</h2>
+<p><code>EXPLAIN</code> shows the plan the database chooses. <code>EXPLAIN (ANALYZE, BUFFERS)</code> runs the query and shows what really happened. Do not use ANALYZE on a statement that changes data without a transaction you roll back.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM orders WHERE customer_id = 4711;&quot;</span></span><span class="ln out"> Seq Scan on orders  (cost=0.00..412345.00 rows=11 width=96) (actual time=0.031..1893.2 rows=9 loops=1)</span><span class="ln out">   Filter: (customer_id = 4711)</span><span class="ln out">   Rows Removed by Filter: 9999991</span><span class="ln out">   Buffers: shared hit=1204 read=211141</span><span class="ln out"> Planning Time: 0.12 ms</span><span class="ln out"> Execution Time: 1893.3 ms</span></code></pre></div>
+<p>Read it from the inside out and look for:</p>
+<ul>
+<li><strong>Seq Scan</strong> on a big table that returns a few rows. The database read ten million rows to find nine (<code>Rows Removed by Filter</code>). An index on <code>customer_id</code> would let it jump to them.</li>
+<li><strong>Index Scan / Index Only Scan / Bitmap Heap Scan</strong>: the database uses an index. Fewer buffers read is the goal.</li>
+<li><strong>Estimated rows vs actual rows</strong>: <code>rows=11</code> versus <code>rows=9</code> is fine. When the estimate is 10 and the actual is 2 000 000, the planner made its choice with wrong information. Run <code>ANALYZE table;</code> to refresh statistics.</li>
+<li><strong>Sort</strong> with <code>Sort Method: external merge Disk</code> means the sort spilled to disk because <code>work_mem</code> was too small for that query.</li>
+<li><strong>Nested Loop</strong> is good for few rows and terrible for many. <strong>Hash Join</strong> and <strong>Merge Join</strong> suit larger sets.</li>
+</ul>
+<h2 id="change-one-thing">Change one thing</h2>
+<p>After a change, run the same EXPLAIN again and compare the time and the buffers. Keep the old plan text in your ticket, so a reviewer can see the difference.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;CREATE INDEX CONCURRENTLY idx_orders_customer ON orders (customer_id);&quot;</span></span><span class="ln out">CREATE INDEX</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;EXPLAIN (ANALYZE) SELECT * FROM orders WHERE customer_id = 4711;&quot;</span> | grep -E <span class="hljs-string">&quot;Index|Execution&quot;</span></span><span class="ln out"> Index Scan using idx_orders_customer on orders  (actual time=0.040..0.061 rows=9 loops=1)</span><span class="ln out"> Execution Time: 0.09 ms</span></code></pre></div>
+<p><code>CONCURRENTLY</code> builds the index without blocking writes. It takes longer and cannot run inside a transaction block.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Reading EXPLAIN and finding slow queries fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Find the queries first</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">EXPLAIN</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Change one thing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Find the queries first to EXPLAIN; 2, EXPLAIN to Change one thing.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Find the queries first <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Enable the pg_stat_statements extension.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tuning the slowest single query and ignoring the one that runs a million times.</dd></div><div class="dg-item"><dt>EXPLAIN <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> EXPLAIN shows the plan the database chooses.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running EXPLAIN ANALYZE on writes in production without a rollback.</dd></div><div class="dg-item"><dt>Change one thing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> After a change, run the same EXPLAIN again and compare the time and the buffers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding indexes before reading the plan.</dd></div></dl></figure>
+<h2 id="incident-the-query-that-was-fast-yesterday">Incident: The query that was fast yesterday</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A checkout query went from 5 ms to 4 seconds overnight with no code change.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;EXPLAIN (ANALYZE) SELECT * FROM carts WHERE status=&#x27;open&#x27; AND user_id=88;&quot;</span></span><span class="ln out"> Nested Loop  (cost=0.85..120.40 rows=3 width=64) (actual time=0.03..4012.7 rows=118002 loops=1)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT relname, last_autoanalyze, n_live_tup FROM pg_stat_user_tables WHERE relname=&#x27;carts&#x27;;&quot;</span></span><span class="ln out"> carts | 2026-10-19 02:11:04 | 3120</span></code></pre></div>
+<p>The planner expected 3 rows and found 118 002. The table had been loaded with a large import the night before, and statistics were two weeks old, so the planner chose a nested loop that suited a small table. <code>ANALYZE carts;</code> fixed the plan in seconds. The lesson is to compare estimated and actual rows before adding indexes: a missing index and stale statistics look similar and have different cures.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Tuning the slowest single query and ignoring the one that runs a million times</li>
+<li>Adding indexes before reading the plan</li>
+<li>Running EXPLAIN ANALYZE on writes in production without a rollback</li>
+<li>Judging by a query on a small development database</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/reading-explain-and-finding-slow-queries">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../indexes-that-help-and-indexes-that-hurt/">Next: Indexes that help and indexes that hurt</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

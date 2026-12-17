@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh authorization and zero trust policy | Service mesh and Kubernetes networking | MARGA by EknathaLabs</title>
+<meta name="description" content="Use mTLS identities and authorization policies to allow only the calls you intend, with deny by default and safe rollout. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/service-mesh/mesh-authorization-and-zero-trust-policy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Mesh authorization and zero trust policy | Service mesh and Kubernetes networking">
+<meta property="og:description" content="Use mTLS identities and authorization policies to allow only the calls you intend, with deny by default and safe rollout. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/service-mesh/mesh-authorization-and-zero-trust-policy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Mesh authorization and zero trust policy | Service mesh and Kubernetes networking","item":"https://marga.eknathalabs.com/skills/service-mesh/mesh-authorization-and-zero-trust-policy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Mesh authorization and zero trust policy","description":"Use mTLS identities and authorization policies to allow only the calls you intend, with deny by default and safe rollout.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Service mesh and Kubernetes networking","url":"https://marga.eknathalabs.com/skills/service-mesh/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Service mesh and Kubernetes networking</a></p><h1>Mesh authorization and zero trust policy</h1><p class="lede">Use mTLS identities and authorization policies to allow only the calls you intend, with deny by default and safe rollout.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Encryption proves who is on the other end. Authorization decides what they may do. A mesh gives you both, replacing network location rules with identities that follow the workload.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How mesh identities are issued and verified</li>
+<li>Strict mTLS and migration from permissive mode</li>
+<li>Writing allow policies and default deny</li>
+<li>Rolling out policy without breaking traffic</li>
+</ul>
+<h2 id="identity-and-mtls">Identity and mTLS</h2>
+<p>Each workload gets a certificate tied to its Kubernetes <strong>service account</strong>, for example <code>spiffe://cluster.local/ns/shop/sa/checkout</code>. Start with <strong>permissive</strong> mode, which accepts both plain and mTLS traffic, then move to <strong>strict</strong> after you confirm every client uses the mesh.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">security.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PeerAuthentication</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">mtls:</span>
+    <span class="hljs-attr">mode:</span> <span class="hljs-string">STRICT</span></code></pre></div>
+<h2 id="allow-policies">Allow policies</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">security.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">AuthorizationPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">payments-allow-checkout</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">payments</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">payments</span>
+  <span class="hljs-attr">action:</span> <span class="hljs-string">ALLOW</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">from:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">source:</span>
+            <span class="hljs-attr">principals:</span> [<span class="hljs-string">&quot;cluster.local/ns/shop/sa/checkout&quot;</span>]
+      <span class="hljs-attr">to:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">operation:</span>
+            <span class="hljs-attr">methods:</span> [<span class="hljs-string">&quot;POST&quot;</span>]
+            <span class="hljs-attr">paths:</span> [<span class="hljs-string">&quot;/charge&quot;</span>]</code></pre></div>
+<p>Once any ALLOW policy applies to a workload, requests that match no rule are denied. Add a namespace-wide default deny and allow each needed path explicitly.</p>
+<h2 id="rollout">Rollout</h2>
+<p>Inventory real traffic from mesh metrics first. Apply policies in audit or dry-run mode if your mesh supports it, watch denials in access logs and fix legitimate callers, then enforce. Keep policies in Git with owners and review, and alert on a sudden rise in denied requests.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get authorizationpolicy -A
+kubectl logs -n payments deploy/payments -c istio-proxy | grep RBAC</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Mesh authorization and zero trust policy fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Identity and mTLS</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Allow policies</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Rollout</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Identity and mTLS to Allow policies; 2, Allow policies to Rollout.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Identity and mTLS <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Each workload gets a certificate tied to its Kubernetes service account, for example spiffe://cluster.local/ns/shop/sa/checkout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Switching to strict mTLS without finding non-mesh callers.</dd></div><div class="dg-item"><dt>Allow policies <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Once any ALLOW policy applies to a workload, requests that match no rule are denied.</dd><dd><span class="dg-k">If it fails or is weak:</span> Allow rules with wildcards for everything.</dd></div><div class="dg-item"><dt>Rollout <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Inventory real traffic from mesh metrics first.</dd><dd><span class="dg-k">If it fails or is weak:</span> Policies nobody owns or reviews.</dd></div></dl></figure>
+<h2 id="incident-strict-mode-broke-the-batch-job">Incident: Strict mode broke the batch job</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Enabling strict mTLS stopped a job that sent plain traffic.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">upstream connect error or disconnect/reset before headers</span><span class="ln out">reset reason: connection termination</span><span class="ln out">caller: batch-export (no sidecar)</span></code></pre></div>
+<p>The nightly export ran outside the mesh and sent plain traffic. When the namespace switched to strict, its requests were rejected. The team now inventories callers from mesh metrics before enforcing, adds exceptions with a deadline for legacy clients and tests policy changes in staging.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Switching to strict mTLS without finding non-mesh callers</li>
+<li>Allow rules with wildcards for everything</li>
+<li>No default deny</li>
+<li>Policies nobody owns or reviews</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/service-mesh/mesh-authorization-and-zero-trust-policy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/service-mesh">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../traffic-shifting-retries-and-timeouts/">Previous: Traffic shifting, retries and timeouts</a> <a href="../multi-cluster-mesh-and-failover/">Next: Multi-cluster mesh and failover</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

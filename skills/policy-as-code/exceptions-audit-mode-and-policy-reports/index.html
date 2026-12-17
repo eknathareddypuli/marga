@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exceptions, audit mode and policy reports | Policy as code: Kyverno, OPA, Gatekeeper and Conftest | MARGA by EknathaLabs</title>
+<meta name="description" content="Handle the teams a policy blocks without weakening it: audit and warn modes, time limited exceptions, namespace scoping and reading policy reports. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/policy-as-code/exceptions-audit-mode-and-policy-reports/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Exceptions, audit mode and policy reports | Policy as code: Kyverno, OPA, Gatekeeper and Conftest">
+<meta property="og:description" content="Handle the teams a policy blocks without weakening it: audit and warn modes, time limited exceptions, namespace scoping and reading policy reports. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/policy-as-code/exceptions-audit-mode-and-policy-reports/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Exceptions, audit mode and policy reports | Policy as code: Kyverno, OPA, Gatekeeper and Conftest","item":"https://marga.eknathalabs.com/skills/policy-as-code/exceptions-audit-mode-and-policy-reports/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Exceptions, audit mode and policy reports","description":"Handle the teams a policy blocks without weakening it: audit and warn modes, time limited exceptions, namespace scoping and reading policy reports.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Policy as code: Kyverno, OPA, Gatekeeper and Conftest","url":"https://marga.eknathalabs.com/skills/policy-as-code/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Policy as code: Kyverno, OPA, Gatekeeper and Conftest</a></p><h1>Exceptions, audit mode and policy reports</h1><p class="lede">Handle the teams a policy blocks without weakening it: audit and warn modes, time limited exceptions, namespace scoping and reading policy reports.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Every policy meets a team it blocks for a good reason. If the only answer is switch the policy off, you will do that a lot, and soon you have no policy. A good setup makes exceptions cheap to ask for, visible to everyone and easy to end.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Audit, warn and enforce as a rollout ladder</li>
+<li>Scoping a policy instead of weakening it</li>
+<li>Exceptions as reviewed, expiring objects</li>
+<li>Reading policy reports to find real violations</li>
+<li>Who owns each exception</li>
+</ul>
+<h2 id="three-strengths-of-the-same-rule">Three strengths of the same rule</h2>
+<p>A policy rule does not have to block on day one. Kyverno has <code>validationFailureAction</code> set to <code>Audit</code> or <code>Enforce</code>. Gatekeeper has <code>enforcementAction</code> set to <code>dryrun</code>, <code>warn</code> or <code>deny</code>. The same rule can be moved up the ladder as teams fix their workloads: first record, then warn the person at <code>kubectl apply</code>, then deny.</p>
+<p>Moving a rule up only after the violation count is near zero means enforcement rarely surprises anyone. Moving it up while hundreds of workloads violate it means the first deploy after the change fails and the policy gets the blame.</p>
+<h2 id="scope-first-exception-second">Scope first, exception second</h2>
+<p>Before you grant an exception, ask whether the rule is aimed too widely. A rule against privileged containers should not apply to the CNI agent in <code>kube-system</code>, and saying so in the policy with <code>match</code> and <code>exclude</code> blocks, or Gatekeeper <code>excludedNamespaces</code>, is a design decision that lives in one reviewed place.</p>
+<p>Keep exclusions short and specific. Exclude by namespace plus a label, not by a wildcard on names. A wide exclusion is an exception that nobody will ever review.</p>
+<h2 id="exceptions-as-objects">Exceptions as objects</h2>
+<p>Kyverno has a <code>PolicyException</code> resource that names the policy, the rule and the exact workload. Because it is a normal Kubernetes object it can be reviewed in a pull request, labeled with an owner and a ticket, and given an expiry in an annotation that a small job checks.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kyverno.io/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PolicyException</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">legacy-batch-root</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">batch</span>
+  <span class="hljs-attr">annotations:</span>
+    <span class="hljs-attr">owner:</span> <span class="hljs-string">team-data</span>
+    <span class="hljs-attr">ticket:</span> <span class="hljs-string">PLAT-1182</span>
+    <span class="hljs-attr">expires:</span> <span class="hljs-string">&quot;2027-03-31&quot;</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">exceptions:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">policyName:</span> <span class="hljs-string">disallow-run-as-root</span>
+    <span class="hljs-attr">ruleNames:</span> [<span class="hljs-string">check-run-as-non-root</span>]
+  <span class="hljs-attr">match:</span>
+    <span class="hljs-attr">any:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span>
+        <span class="hljs-attr">kinds:</span> [<span class="hljs-string">Pod</span>]
+        <span class="hljs-attr">namespaces:</span> [<span class="hljs-string">batch</span>]
+        <span class="hljs-attr">names:</span> [<span class="hljs-string">legacy-batch-*</span>]</code></pre></div>
+<p>By default Kyverno only honours exceptions in its own namespace unless you configure the namespace it should watch, so check that setting when an exception seems ignored.</p>
+<h2 id="reports-tell-you-what-is-really-violating">Reports tell you what is really violating</h2>
+<p>Audit mode is only useful if somebody reads the result. Kyverno writes <code>PolicyReport</code> and <code>ClusterPolicyReport</code> objects, and Gatekeeper lists violations in the <code>status</code> of each constraint. Count them by policy and by namespace and send the top few to the team that owns each namespace.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get policyreport -A -o json | jq -r <span class="hljs-string">&#x27;.items[].results[]? | select(.result==&quot;fail&quot;) | .policy&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span></code></pre></div>
+<p>A report that nobody receives is a log file. Put the counts on the dashboard the teams already look at.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Exceptions, audit mode and policy reports</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Policy rule</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Policy report</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Exception object</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Enforce</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Policy rule to Policy report; 2, Policy report to Exception object; 3, Exception object to Enforce.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Policy rule <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Starts in audit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blocks too early.</dd></div><div class="dg-item"><dt>Policy report <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Counts violations.</dd><dd><span class="dg-k">If it fails or is weak:</span> Nobody reads it.</dd></div><div class="dg-item"><dt>Exception object <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Named, owned, expiring.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never expires.</dd></div><div class="dg-item"><dt>Enforce <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Deny at admission.</dd><dd><span class="dg-k">If it fails or is weak:</span> Surprises teams.</dd></div></dl></figure>
+<h2 id="incident-break-glass-that-stayed-open">Incident: Break glass that stayed open</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team was blocked on a Friday and got a blanket exclusion for a whole namespace.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get policyexception -A</span><span class="ln out">NAMESPACE   NAME             AGE</span><span class="ln out">billing     temp-allow-all   412d</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The exception had no owner, no expiry and matched every pod in the namespace. A later privileged container went through unnoticed. The fix was to narrow the match to one workload, add an owner and an expiry, and run a weekly job that lists exceptions older than their expiry.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Switching a rule straight to enforce with hundreds of existing violations.</li>
+<li>Excluding a whole namespace with a wildcard when one workload needed it.</li>
+<li>Granting exceptions with no owner, ticket or expiry date.</li>
+<li>Running audit mode for months without sending the reports to anyone.</li>
+<li>Editing the policy to pass instead of fixing the workload when the rule was right.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/policy-as-code/exceptions-audit-mode-and-policy-reports">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/policy-as-code">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rolling-out-testing-and-measuring-policy/">Previous: Rolling out, testing and measuring policy</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

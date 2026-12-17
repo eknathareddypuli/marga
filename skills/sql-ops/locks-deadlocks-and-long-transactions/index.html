@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locks, deadlocks and long transactions | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Find what is blocking what, understand idle-in-transaction sessions and deadlocks, and set timeouts that protect the database. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/locks-deadlocks-and-long-transactions/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Locks, deadlocks and long transactions | SQL performance and database operations">
+<meta property="og:description" content="Find what is blocking what, understand idle-in-transaction sessions and deadlocks, and set timeouts that protect the database. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/locks-deadlocks-and-long-transactions/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Locks, deadlocks and long transactions | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/locks-deadlocks-and-long-transactions/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Locks, deadlocks and long transactions","description":"Find what is blocking what, understand idle-in-transaction sessions and deadlocks, and set timeouts that protect the database.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Locks, deadlocks and long transactions</h1><p class="lede">Find what is blocking what, understand idle-in-transaction sessions and deadlocks, and set timeouts that protect the database.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A query can be slow because it is working, or because it is waiting. Locks are the usual reason for waiting, and one forgotten transaction can stop a whole application.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Row locks, table locks and how they conflict</li>
+<li>Finding the blocker with pg_stat_activity and pg_blocking_pids</li>
+<li>Idle in transaction and why it is dangerous</li>
+<li>Deadlocks and the timeouts that limit damage</li>
+</ul>
+<h2 id="locks-in-short">Locks in short</h2>
+<p>When a transaction updates a row, it holds a lock on it until the transaction ends. Other writers to that row wait. Readers are not blocked, because PostgreSQL keeps old row versions for them (MVCC). Statements such as <code>ALTER TABLE</code> take stronger table-level locks, and those can queue behind a long reader and then block everyone behind them.</p>
+<p>The key sentence: <strong>locks are held until COMMIT or ROLLBACK</strong>, not until the statement ends.</p>
+<h2 id="find-the-blocker">Find the blocker</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT pid, state, wait_event_type, wait_event, now()-xact_start AS tx_age, left(query,50) AS query FROM pg_stat_activity WHERE datname=&#x27;shop&#x27; ORDER BY xact_start;&quot;</span></span><span class="ln out"> pid  | state               | wait_event_type | wait_event    | tx_age   | query</span><span class="ln out">------+---------------------+-----------------+---------------+----------+------------------------------------------------</span><span class="ln out"> 2210 | idle in transaction |                 |               | 03:12:44 | UPDATE accounts SET balance = balance - 10 WHERE</span><span class="ln out"> 2488 | active              | Lock            | transactionid | 00:41:02 | UPDATE accounts SET balance = balance + 10 WHERE</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT pid, pg_blocking_pids(pid) AS blocked_by FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) &gt; 0;&quot;</span></span><span class="ln out"> pid  | blocked_by</span><span class="ln out">------+------------</span><span class="ln out"> 2488 | {2210}</span></code></pre></div>
+<p>Process 2488 waits for a lock held by 2210. Process 2210 is <strong>idle in transaction</strong>: it started a transaction, did an update, and then did nothing for three hours. The client opened a transaction and never finished it, often because of a bug, a crashed worker, or someone&#39;s session left open in a terminal.</p>
+<p>You can stop the blocker with <code>SELECT pg_terminate_backend(2210);</code>. That rolls back its work, so ask who owns it if the data matters. <code>pg_cancel_backend(pid)</code> cancels only the running statement and is gentler.</p>
+<h2 id="long-transactions-hurt-in-other-ways">Long transactions hurt in other ways</h2>
+<p>A transaction that stays open holds back the cleanup of old row versions across the database, so tables grow and vacuum cannot remove dead rows. It also holds locks and may keep a replica in conflict. Keep transactions short, and never keep one open while waiting for a person or a slow outside call.</p>
+<h2 id="deadlocks">Deadlocks</h2>
+<p>A <strong>deadlock</strong> happens when two transactions each hold a lock the other needs. PostgreSQL detects it after <code>deadlock_timeout</code> (1 second by default), aborts one of them with an error, and lets the other continue.</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">ERROR:  deadlock detected</span><span class="ln out">DETAIL:  Process 2210 waits for ShareLock on transaction 8841; blocked by process 2488.</span><span class="ln out">         Process 2488 waits for ShareLock on transaction 8839; blocked by process 2210.</span><span class="ln out">HINT:  See server log for query details.</span></code></pre></div>
+<p>The cure is in the application: touch rows in the same order everywhere (for example, always update the account with the lower id first), keep transactions short, and retry the failed transaction.</p>
+<h2 id="timeouts-that-protect-you">Timeouts that protect you</h2>
+<ul>
+<li><code>lock_timeout</code>: how long a statement waits for a lock before giving up. Set it for migrations, so an <code>ALTER TABLE</code> that cannot get its lock fails quickly instead of queueing behind a reader and freezing the table.</li>
+<li><code>idle_in_transaction_session_timeout</code>: ends sessions that sit in a transaction doing nothing.</li>
+<li><code>statement_timeout</code>: caps how long a single statement may run.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ALTER ROLE app SET idle_in_transaction_session_timeout = &#x27;60s&#x27;;
+ALTER ROLE app SET statement_timeout = &#x27;30s&#x27;;</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Locks, deadlocks and long transactions fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Locks in short</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Find the blocker</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Long transactions hurt in other ways</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Deadlocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Timeouts that protect you</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Locks in short to Find the blocker; 2, Find the blocker to Long transactions hurt in other ways; 3, Long transactions hurt in other ways to Deadlocks; 4, Deadlocks to Timeouts that protect you.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Locks in short <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> When a transaction updates a row, it holds a lock on it until the transaction ends.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running migrations with no lock_timeout.</dd></div><div class="dg-item"><dt>Find the blocker <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Process 2488 waits for a lock held by 2210.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring deadlock errors instead of fixing lock order and retrying.</dd></div><div class="dg-item"><dt>Long transactions hurt in other ways <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A transaction that stays open holds back the cleanup of old row versions across the database, so tables grow and vacuum cannot remove dead rows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving transactions open while waiting for user input or HTTP calls.</dd></div><div class="dg-item"><dt>Deadlocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A deadlock happens when two transactions each hold a lock the other needs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Timeouts that protect you <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> lock_timeout: how long a statement waits for a lock before giving up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing the victim instead of the blocker.</dd></div></dl></figure>
+<h2 id="incident-the-migration-that-froze-checkout">Incident: The migration that froze checkout</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A one-line schema change brought checkout to a halt for four minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT pid, state, wait_event_type, now()-query_start AS age, left(query,45) FROM pg_stat_activity WHERE state &lt;&gt; &#x27;idle&#x27; ORDER BY query_start LIMIT 3;&quot;</span></span><span class="ln out"> pid  | state  | wait_event_type | age      | left</span><span class="ln out">------+--------+-----------------+----------+---------------------------------------------</span><span class="ln out"> 1190 | active |                 | 00:04:10 | SELECT count(*) FROM orders  -- report</span><span class="ln out"> 1304 | active | Lock            | 00:03:55 | ALTER TABLE orders ADD COLUMN note text</span><span class="ln out"> 1350 | active | Lock            | 00:03:50 | INSERT INTO orders (customer_id, total)</span></code></pre></div>
+<p>A long report held a weak lock on <code>orders</code>. The <code>ALTER TABLE</code> needed a strong lock and queued behind it. Every new insert then queued behind the <code>ALTER</code>, so checkout stopped even though the report only read data. Setting <code>lock_timeout = &#39;3s&#39;</code> for the migration lets it fail fast and be retried in a quiet moment, and the report was moved to a replica.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running migrations with no lock_timeout</li>
+<li>Leaving transactions open while waiting for user input or HTTP calls</li>
+<li>Killing the victim instead of the blocker</li>
+<li>Ignoring deadlock errors instead of fixing lock order and retrying</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/locks-deadlocks-and-long-transactions">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../indexes-that-help-and-indexes-that-hurt/">Previous: Indexes that help and indexes that hurt</a> <a href="../connections-pooling-and-capacity/">Next: Connections, pooling and capacity</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup and point-in-time recovery operations for SQL | SQL performance and database operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Run base backups and WAL archiving, perform a point-in-time restore and test restore time against your recovery objectives. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sql-ops/sql-backup-and-point-in-time-recovery-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup and point-in-time recovery operations for SQL | SQL performance and database operations">
+<meta property="og:description" content="Run base backups and WAL archiving, perform a point-in-time restore and test restore time against your recovery objectives. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sql-ops/sql-backup-and-point-in-time-recovery-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup and point-in-time recovery operations for SQL | SQL performance and database operations","item":"https://marga.eknathalabs.com/skills/sql-ops/sql-backup-and-point-in-time-recovery-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup and point-in-time recovery operations for SQL","description":"Run base backups and WAL archiving, perform a point-in-time restore and test restore time against your recovery objectives.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"SQL performance and database operations","url":"https://marga.eknathalabs.com/skills/sql-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">SQL performance and database operations</a></p><h1>Backup and point-in-time recovery operations for SQL</h1><p class="lede">Run base backups and WAL archiving, perform a point-in-time restore and test restore time against your recovery objectives.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Point-in-time recovery lets you undo mistakes, not just survive disk loss. It needs a base backup, a continuous stream of write-ahead log files and a practiced procedure. This lesson shows the moving parts and how to test them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How base backups and WAL archiving work together</li>
+<li>Restoring to a specific time on a new server</li>
+<li>Measuring RPO and RTO</li>
+<li>Monitoring and testing the backup system</li>
+</ul>
+<h2 id="the-pieces">The pieces</h2>
+<p>A <strong>base backup</strong> is a full copy of the data directory at one moment. <strong>WAL archiving</strong> copies every write-ahead log segment to safe storage. To recover, restore the base backup and replay WAL up to a target time, transaction or label.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># with pgBackRest</span>
+pgbackrest --stanza=main backup --<span class="hljs-built_in">type</span>=full
+pgbackrest --stanza=main info</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># postgresql.conf
+archive_mode = on
+archive_command = &#x27;pgbackrest --stanza=main archive-push %p&#x27;</code></pre></div>
+<h2 id="restore-to-a-point-in-time">Restore to a point in time</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># on a NEW server, stopped PostgreSQL</span>
+pgbackrest --stanza=main --<span class="hljs-built_in">type</span>=<span class="hljs-keyword">time</span> \
+  --target=<span class="hljs-string">&quot;2026-11-05 14:02:00+00&quot;</span> \
+  --target-action=promote restore
+systemctl start postgresql
+psql -c <span class="hljs-string">&quot;SELECT count(*) FROM invoices;&quot;</span></code></pre></div>
+<p>Never restore over the live server. Restore alongside, verify the data, then export what you need or switch traffic after careful checks.</p>
+<h2 id="rpo-and-rto">RPO and RTO</h2>
+<p><strong>RPO</strong> is how much data you can lose, bounded by how far behind WAL archiving can lag. <strong>RTO</strong> is how long recovery takes, driven by backup size, network speed and replay time. Measure both in a real restore, and write the numbers in the runbook.</p>
+<h2 id="keep-it-healthy">Keep it healthy</h2>
+<p>Alert when <code>pg_stat_archiver</code> shows failures or when the newest archived WAL is old. Store backups in a different failure domain, encrypt them, keep retention long enough to catch slow-moving mistakes and run a full restore test every month.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> last_archived_time, failed_count, last_failed_time <span class="hljs-keyword">FROM</span> pg_stat_archiver;</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Backup and point-in-time recovery operations for... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The pieces</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Restore to a point in time</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">RPO and RTO</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Keep it healthy</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The pieces to Restore to a point in time; 2, Restore to a point in time to RPO and RTO; 3, RPO and RTO to Keep it healthy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The pieces <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A base backup is a full copy of the data directory at one moment.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never testing a full restore.</dd></div><div class="dg-item"><dt>Restore to a point in time <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Never restore over the live server. Restore alongside, verify the data, then export what you need or switch traffic after careful checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restoring over the live server.</dd></div><div class="dg-item"><dt>RPO and RTO <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RPO is how much data you can lose, bounded by how far behind WAL archiving can lag.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Keep it healthy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Alert when pg_stat_archiver shows failures or when the newest archived WAL is old.</dd><dd><span class="dg-k">If it fails or is weak:</span> Backups stored on the same failure domain.</dd></div></dl></figure>
+<h2 id="incident-archiving-had-been-failing-for-nine-days">Incident: Archiving had been failing for nine days</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A restore needed WAL that was never archived.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">FATAL:  could not locate required checkpoint record</span><span class="ln out">pg_stat_archiver: failed_count = 11204</span><span class="ln out">last_failed_time: 9 days ago</span></code></pre></div>
+<p>A full disk on the archive target had stopped copies, but the base backup job still reported success. When recovery was needed the log chain was broken. The team alerts on archiver failures and lag, monitors the target and runs a monthly restore test that must reach a given time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Never testing a full restore</li>
+<li>Restoring over the live server</li>
+<li>Backups stored on the same failure domain</li>
+<li>Ignoring WAL archive failures</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sql-ops/sql-backup-and-point-in-time-recovery-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sql-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../partitioning-and-data-retention/">Previous: Partitioning and data retention</a> <a href="../online-schema-changes-without-downtime/">Next: Online schema changes without downtime</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
