@@ -2671,3 +2671,58 @@ def: Returning recovered services to users in tiers with extra monitoring, so th
 module: backup-recovery
 plain: Rebuilding in a separate trusted environment.
 def: A recovery approach that rebuilds identity, network and systems in a new environment and restores data into it, to avoid reinfection.
+
+## Golden image
+module: golden-images
+plain: A tested disk copy that new machines start from.
+def: A prepared operating system image, hardened and tested once, from which many machines are created so that they all begin in the same known state.
+
+## Immutable server
+module: golden-images
+plain: A server you replace instead of editing.
+def: A machine that is never changed in place after it starts; a change means building a new image and replacing the machine, which removes drift between hosts.
+
+## Source of truth
+module: baremetal
+plain: One record everyone trusts.
+def: A single system, such as NetBox, that holds the intended state of racks, devices, cables and addresses, from which provisioning, DNS and monitoring read.
+
+## Zero touch provisioning
+module: baremetal
+plain: Racked and plugged in, then it sets itself up.
+def: A process in which a new server finds its settings, installs an image, configures itself and is validated with no manual steps on the machine after racking.
+
+## Measured boot
+module: baremetal
+plain: A record of what the machine started.
+def: A boot process in which each stage records a hash of the next into the TPM, so a remote service can check that the machine started in a trusted state.
+
+## A/B update
+module: fleet-os-lifecycle
+plain: Try the new system in a spare slot and go back if it fails.
+def: An update method with two system partitions where the new image is written to the idle one, booted and committed only if health checks pass.
+
+## Remote hands
+module: fleet-os-lifecycle
+plain: Provider staff who do simple jobs at your rack.
+def: Colocation staff who carry out written physical tasks such as power cycling or swapping a disk, usually under a ticket with a response time.
+
+## Immutable operating system
+module: fleet-os-lifecycle
+plain: A system you replace instead of change.
+def: An operating system with a read only root and image based updates, such as Flatcar, Talos or Bottlerocket, that is configured at first boot and replaced to change.
+
+## Edge fleet
+module: fleet-os-lifecycle
+plain: Many small sites with no staff.
+def: A large set of small deployments such as shops or cabinets, with poor links and no local technicians, so updates, recovery and configuration must be automatic.
+
+## Image promotion
+module: golden-images
+plain: Moving the same tested image to the next stage.
+def: Advancing one built and tested image through dev, staging and production by changing a tag, so that what was tested is exactly what ships.
+
+## Image provenance
+module: golden-images
+plain: A record of where an image came from.
+def: Signed information linking an image to its source commit, build service and inputs, which lets a deploy rule trust only images made by the approved pipeline.

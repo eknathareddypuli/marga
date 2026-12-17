@@ -1,0 +1,650 @@
+[
+ {
+  "id": "backup-same-account",
+  "title": "Backups that share the blast radius",
+  "module": "backup-recovery",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "A team backs up its production database every night and says it is covered. Review the design as if you were asked to approve it.",
+  "parts": [
+   {
+    "name": "Database",
+    "note": "One primary in region A with a standby in the same zone"
+   },
+   {
+    "name": "Backup job",
+    "note": "Nightly snapshot written to a bucket in the same account and region"
+   },
+   {
+    "name": "Access",
+    "note": "The deploy role that runs the app can also delete the backup bucket"
+   },
+   {
+    "name": "Restore",
+    "note": "Never tried; the runbook says restore from the latest snapshot"
+   },
+   {
+    "name": "Retention",
+    "note": "Keep the last 3 snapshots"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "The backups sit in the same account and region as production, so one account or region loss takes both.",
+    "flaw": true,
+    "why": "A copy that shares the failure domain with the source is not a safe copy. Keep one in another account and region."
+   },
+   {
+    "id": "s1",
+    "text": "The app's deploy role can delete the backup bucket.",
+    "flaw": true,
+    "why": "Anyone or anything that gets that role, including malware, can destroy production and backups together. Use separate roles and object lock."
+   },
+   {
+    "id": "s2",
+    "text": "The restore has never been tried.",
+    "flaw": true,
+    "why": "An untested backup is a hope. Schedule restore tests and measure how long they take."
+   },
+   {
+    "id": "s3",
+    "text": "Keeping only 3 nightly snapshots limits how far back you can go.",
+    "flaw": true,
+    "why": "Corruption found after 4 days cannot be undone. Keep a longer chain such as daily, weekly and monthly."
+   },
+   {
+    "id": "s4",
+    "text": "The backup job runs at night.",
+    "flaw": false,
+    "why": "Night is a sensible quiet time. The timing is fine, and the problems are where the copies live and who can delete them."
+   },
+   {
+    "id": "s5",
+    "text": "A standby in the same zone is used for fast failover.",
+    "flaw": false,
+    "why": "A standby serves a different purpose, failover for a host fault. It is not a replacement for backups, but it is not a flaw in itself."
+   },
+   {
+    "id": "s6",
+    "text": "The snapshot is taken with the database's own consistent snapshot feature.",
+    "flaw": false,
+    "why": "Using a consistent snapshot method is the right approach and not a problem."
+   },
+   {
+    "id": "s7",
+    "text": "The team wrote a runbook for restores.",
+    "flaw": false,
+    "why": "Having a runbook is good. The flaw is that it has not been exercised."
+   }
+  ],
+  "lesson": "backup-recovery/backups-that-survive-an-attacker"
+ },
+ {
+  "id": "cache-front-door",
+  "title": "A cache that can topple the database",
+  "module": "caching",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "A product page cache with a 10 minute time to live sits in front of a database. Traffic doubled and the database fell over at the same minute every hour.",
+  "parts": [
+   {
+    "name": "Cache",
+    "note": "All keys set with the same 600 second TTL"
+   },
+   {
+    "name": "Miss path",
+    "note": "Each request that misses queries the database itself"
+   },
+   {
+    "name": "Hot keys",
+    "note": "Home page and top 20 products take most traffic"
+   },
+   {
+    "name": "Writes",
+    "note": "Updates delete the cache key and let the next read refill it"
+   },
+   {
+    "name": "Limits",
+    "note": "No timeout or concurrency limit on database reads"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "Every key expires on the same cycle, so many keys can miss together.",
+    "flaw": true,
+    "why": "Add random jitter to TTLs so expiries spread out."
+   },
+   {
+    "id": "s1",
+    "text": "Each missing request queries the database on its own, so a hot key that expires can trigger hundreds of identical queries.",
+    "flaw": true,
+    "why": "Use request coalescing or a lock so one request refills the key while the rest wait or get stale data."
+   },
+   {
+    "id": "s2",
+    "text": "There is no limit or timeout on database reads from the cache miss path.",
+    "flaw": true,
+    "why": "Without a limit, a burst of misses can queue until the database runs out of connections. Limit concurrency and set timeouts."
+   },
+   {
+    "id": "s3",
+    "text": "There is no plan to serve a slightly stale value while refreshing.",
+    "flaw": true,
+    "why": "Serving stale while revalidating keeps users happy and protects the database during refill."
+   },
+   {
+    "id": "s4",
+    "text": "Hot keys are cached at all.",
+    "flaw": false,
+    "why": "Caching the hottest pages is the reason the cache exists. The flaw is how expiry and refill work."
+   },
+   {
+    "id": "s5",
+    "text": "Writes delete the key instead of updating it.",
+    "flaw": false,
+    "why": "Delete on write is a common safe pattern, though it works best with refill protection."
+   },
+   {
+    "id": "s6",
+    "text": "The TTL is 10 minutes.",
+    "flaw": false,
+    "why": "The length is a business choice. The problem is that all keys expire together and refill without protection."
+   },
+   {
+    "id": "s7",
+    "text": "The cache is in front of the database.",
+    "flaw": false,
+    "why": "Putting a cache in front of a database is the normal design."
+   }
+  ],
+  "lesson": "caching/expiry-invalidation-and-stampedes"
+ },
+ {
+  "id": "pipeline-long-lived-keys",
+  "title": "A pipeline with the keys to production",
+  "module": "cicd",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "A CI pipeline builds and deploys a service. It works well, and now security asks you to review it.",
+  "parts": [
+   {
+    "name": "Trigger",
+    "note": "Runs on every pull request, including from forks"
+   },
+   {
+    "name": "Credentials",
+    "note": "A cloud access key with admin rights stored as a repository secret"
+   },
+   {
+    "name": "Actions",
+    "note": "Third party actions referenced by tag latest"
+   },
+   {
+    "name": "Deploy",
+    "note": "Pull request builds deploy to the shared staging cluster"
+   },
+   {
+    "name": "Logs",
+    "note": "Build logs are public"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "The pipeline holds a long-lived admin key as a stored secret.",
+    "flaw": true,
+    "why": "Use short-lived tokens from OIDC with the least permissions the job needs."
+   },
+   {
+    "id": "s1",
+    "text": "Pull requests from forks run with access to secrets.",
+    "flaw": true,
+    "why": "Untrusted code could read or misuse the secrets. Restrict secrets to trusted branches."
+   },
+   {
+    "id": "s2",
+    "text": "Third party actions are referenced by the moving tag latest.",
+    "flaw": true,
+    "why": "A tag can be changed to different code. Pin to a full commit SHA."
+   },
+   {
+    "id": "s3",
+    "text": "Every pull request build deploys into the shared staging cluster.",
+    "flaw": true,
+    "why": "Untested changes overwrite what others rely on. Use preview environments or deploy only after review."
+   },
+   {
+    "id": "s4",
+    "text": "The pipeline builds on every pull request.",
+    "flaw": false,
+    "why": "Building and testing on each pull request is good practice."
+   },
+   {
+    "id": "s5",
+    "text": "The service is deployed to a staging cluster at all.",
+    "flaw": false,
+    "why": "A staging stage is useful. The problem is how changes reach it."
+   },
+   {
+    "id": "s6",
+    "text": "The pipeline uses a cache for dependencies.",
+    "flaw": false,
+    "why": "Caching speeds builds and is not shown as a flaw here."
+   },
+   {
+    "id": "s7",
+    "text": "Build logs are available to the team.",
+    "flaw": false,
+    "why": "Logs for the team are helpful. Public logs need care, so check that secrets are masked and only intended output appears."
+   }
+  ],
+  "lesson": "cicd/actions-secrets-oidc-and-hardening"
+ },
+ {
+  "id": "cluster-shared-tenants",
+  "title": "One cluster, many teams, few walls",
+  "module": "k8s-security",
+  "level": "Advanced",
+  "minutes": 8,
+  "scenario": "Five teams share one Kubernetes cluster. Review the isolation before a new team joins.",
+  "parts": [
+   {
+    "name": "Namespaces",
+    "note": "One per team, no quotas"
+   },
+   {
+    "name": "Network",
+    "note": "No network policies; any pod can reach any pod"
+   },
+   {
+    "name": "RBAC",
+    "note": "Teams have cluster-admin so they can self-serve"
+   },
+   {
+    "name": "Pods",
+    "note": "Containers run as root with host paths allowed"
+   },
+   {
+    "name": "Secrets",
+    "note": "Stored in cluster secrets, readable by any namespace admin"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "No network policies, so any pod can reach any other pod.",
+    "flaw": true,
+    "why": "A compromised pod can reach every team's services. Start with a default deny and allow what is needed."
+   },
+   {
+    "id": "s1",
+    "text": "Teams have cluster-admin.",
+    "flaw": true,
+    "why": "Cluster-admin lets a team read other teams' secrets and change shared settings. Grant namespace roles."
+   },
+   {
+    "id": "s2",
+    "text": "Containers run as root and may mount host paths.",
+    "flaw": true,
+    "why": "A container escape becomes a host compromise. Enforce non-root and block host paths with admission rules."
+   },
+   {
+    "id": "s3",
+    "text": "Namespaces have no resource quotas.",
+    "flaw": true,
+    "why": "One team can use all the CPU and memory and starve the rest."
+   },
+   {
+    "id": "s4",
+    "text": "Each team has its own namespace.",
+    "flaw": false,
+    "why": "Namespaces are the right unit of separation, though they need quotas and policies to be useful."
+   },
+   {
+    "id": "s5",
+    "text": "The cluster is shared at all.",
+    "flaw": false,
+    "why": "Sharing a cluster can be sensible when the controls are in place. The flaw is missing controls, not sharing."
+   },
+   {
+    "id": "s6",
+    "text": "Secrets are stored in the cluster.",
+    "flaw": false,
+    "why": "This is normal. The concern is who can read them, and encryption at rest should be checked."
+   },
+   {
+    "id": "s7",
+    "text": "Teams deploy their own applications.",
+    "flaw": false,
+    "why": "Self-service deployment is good platform practice when the permissions are scoped."
+   }
+  ],
+  "lesson": "k8s-security/multi-tenancy-and-isolation"
+ },
+ {
+  "id": "image-pipeline-skips",
+  "title": "An image pipeline that ships on trust",
+  "module": "golden-images",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "A base image is rebuilt weekly and rolled to 400 servers. Review the release path.",
+  "parts": [
+   {
+    "name": "Build",
+    "note": "Packer build with base image debian:latest"
+   },
+   {
+    "name": "Tests",
+    "note": "Smoke test marked optional and often skipped"
+   },
+   {
+    "name": "Release",
+    "note": "Promotion by a person copying the new image ID into the autoscaling group"
+   },
+   {
+    "name": "Rollout",
+    "note": "All servers replaced within one hour"
+   },
+   {
+    "name": "Rollback",
+    "note": "Previous image is deleted after the new one is released"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "The build uses the moving tag debian:latest as its base.",
+    "flaw": true,
+    "why": "Two builds from the same template can differ. Pin the base by digest."
+   },
+   {
+    "id": "s1",
+    "text": "The smoke test is optional.",
+    "flaw": true,
+    "why": "Gates that can be skipped are not gates. Make the application test required before promotion."
+   },
+   {
+    "id": "s2",
+    "text": "All servers are replaced within one hour.",
+    "flaw": true,
+    "why": "A bad image reaches everything before anyone can react. Roll out in waves with health checks and a stop rule."
+   },
+   {
+    "id": "s3",
+    "text": "The previous image is deleted on release.",
+    "flaw": true,
+    "why": "With no earlier image you cannot roll back quickly. Keep the last good image available."
+   },
+   {
+    "id": "s4",
+    "text": "Images are rebuilt weekly.",
+    "flaw": false,
+    "why": "Regular rebuilds keep patches current and are a good practice."
+   },
+   {
+    "id": "s5",
+    "text": "Packer is used to build the image.",
+    "flaw": false,
+    "why": "Packer is a sensible tool for repeatable builds."
+   },
+   {
+    "id": "s6",
+    "text": "The new image ID is set in the autoscaling group.",
+    "flaw": false,
+    "why": "Pointing the group at a new image is a normal way to roll out. Doing it by hand is the weakness, not the mechanism."
+   },
+   {
+    "id": "s7",
+    "text": "The release replaces servers instead of patching them in place.",
+    "flaw": false,
+    "why": "Replacing is the point of an image based fleet and avoids drift."
+   }
+  ],
+  "lesson": "golden-images/testing-images-before-release"
+ },
+ {
+  "id": "rack-single-points",
+  "title": "A rack with hidden single points",
+  "module": "baremetal",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "A new rack of 40 servers will run a production database tier. Review the plan before it is cabled.",
+  "parts": [
+   {
+    "name": "Power",
+    "note": "Both PDUs in the rack are fed from the same upstream breaker"
+   },
+   {
+    "name": "Network",
+    "note": "Each server has two NICs bonded to one top of rack switch"
+   },
+   {
+    "name": "Management",
+    "note": "BMCs sit on the production VLAN"
+   },
+   {
+    "name": "Cooling",
+    "note": "Gaps between servers are left open"
+   },
+   {
+    "name": "Inventory",
+    "note": "Racked locations kept in a spreadsheet"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "Both PDUs share one upstream breaker.",
+    "flaw": true,
+    "why": "A single breaker trip removes both feeds. Use independent feeds, A and B."
+   },
+   {
+    "id": "s1",
+    "text": "Both NICs go to the same top of rack switch.",
+    "flaw": true,
+    "why": "The switch is a single point of failure. Connect to two switches that can fail separately."
+   },
+   {
+    "id": "s2",
+    "text": "BMCs are on the production VLAN.",
+    "flaw": true,
+    "why": "Management interfaces need an isolated network, because a breach of production should not hand out hardware control."
+   },
+   {
+    "id": "s3",
+    "text": "Empty gaps between servers are left open.",
+    "flaw": true,
+    "why": "Hot air can flow back to the front. Fit blanking panels."
+   },
+   {
+    "id": "s4",
+    "text": "Servers have two network cards.",
+    "flaw": false,
+    "why": "Two cards are good, as long as they connect to different switches."
+   },
+   {
+    "id": "s5",
+    "text": "The rack uses two PDUs.",
+    "flaw": false,
+    "why": "Two PDUs is the right start. The problem is where they are fed from."
+   },
+   {
+    "id": "s6",
+    "text": "A database tier is placed in a rack.",
+    "flaw": false,
+    "why": "Bare metal is a common choice for databases. The faults are in the rack design."
+   },
+   {
+    "id": "s7",
+    "text": "There is an inventory.",
+    "flaw": false,
+    "why": "Having an inventory is good. A spreadsheet is a weak source of truth, but this is a smaller concern than the single points of failure."
+   }
+  ],
+  "lesson": "baremetal/power-cooling-and-rack-capacity"
+ },
+ {
+  "id": "edge-update-all-at-once",
+  "title": "An edge fleet that updates itself blind",
+  "module": "fleet-os-lifecycle",
+  "level": "Advanced",
+  "minutes": 8,
+  "scenario": "300 stores run a small cluster each. A vendor will push operating system updates automatically. Review the update design.",
+  "parts": [
+   {
+    "name": "Updates",
+    "note": "Stable channel, applied as soon as released, reboot immediately"
+   },
+   {
+    "name": "Network",
+    "note": "One broadband link per store; fleet manager reachable only through it"
+   },
+   {
+    "name": "Health",
+    "note": "No health check after the update; success means the update installed"
+   },
+   {
+    "name": "Groups",
+    "note": "All stores in a single group"
+   },
+   {
+    "name": "Rollback",
+    "note": "Needs an engineer on site"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "Every store applies updates at once and reboots immediately.",
+    "flaw": true,
+    "why": "A bad release hits every store together. Stagger by group and set windows outside trading hours."
+   },
+   {
+    "id": "s1",
+    "text": "There is no canary group on an earlier channel.",
+    "flaw": true,
+    "why": "The first sign of trouble should come from a few test stores, not from the busiest ones."
+   },
+   {
+    "id": "s2",
+    "text": "Success means the update installed, not that the store works.",
+    "flaw": true,
+    "why": "Check the application and the link after the update, and roll back automatically if the check fails."
+   },
+   {
+    "id": "s3",
+    "text": "Rolling back needs an engineer on site.",
+    "flaw": true,
+    "why": "With no remote path back, a bad update turns into hundreds of site visits. Use A and B images with automatic rollback."
+   },
+   {
+    "id": "s4",
+    "text": "The operating system updates automatically.",
+    "flaw": false,
+    "why": "Automatic updates are good for security, if the rollout is controlled."
+   },
+   {
+    "id": "s5",
+    "text": "Each store runs a small cluster.",
+    "flaw": false,
+    "why": "A small local cluster lets the store keep working without the hub."
+   },
+   {
+    "id": "s6",
+    "text": "Each store has one broadband link.",
+    "flaw": false,
+    "why": "A second link is worth having, but this is a resilience question separate from update safety."
+   },
+   {
+    "id": "s7",
+    "text": "The fleet is managed from a central place.",
+    "flaw": false,
+    "why": "Central management is how a fleet of this size is run."
+   }
+  ],
+  "lesson": "fleet-os-lifecycle/updating-immutable-hosts-safely"
+ },
+ {
+  "id": "alerts-on-symptoms",
+  "title": "Alerts that wake people for nothing",
+  "module": "obs-deep",
+  "level": "Intermediate",
+  "minutes": 8,
+  "scenario": "An on-call team gets 80 pages a week and most need no action. Review the alerting design.",
+  "parts": [
+   {
+    "name": "Rules",
+    "note": "Page when CPU is above 80 percent for one minute"
+   },
+   {
+    "name": "Routing",
+    "note": "Every alert goes to the same on-call channel"
+   },
+   {
+    "name": "Runbooks",
+    "note": "None; the alert text only says High CPU"
+   },
+   {
+    "name": "User impact",
+    "note": "No alert on error rate or latency seen by users"
+   },
+   {
+    "name": "Review",
+    "note": "Alerts are never reviewed or removed"
+   }
+  ],
+  "statements": [
+   {
+    "id": "s0",
+    "text": "The page fires on CPU for one minute.",
+    "flaw": true,
+    "why": "CPU use alone is a cause that may not hurt users. Page on symptoms users feel and give short spikes a longer window."
+   },
+   {
+    "id": "s1",
+    "text": "There is no alert on error rate or latency.",
+    "flaw": true,
+    "why": "The signals closest to user pain are missing. Alert on those first."
+   },
+   {
+    "id": "s2",
+    "text": "The alert text has no runbook or next step.",
+    "flaw": true,
+    "why": "A person woken at night needs to know what to check first."
+   },
+   {
+    "id": "s3",
+    "text": "Alerts are never reviewed or removed.",
+    "flaw": true,
+    "why": "Noise grows without a regular review. Delete or tune alerts that did not need action."
+   },
+   {
+    "id": "s4",
+    "text": "There is an on-call rota.",
+    "flaw": false,
+    "why": "An on-call rota is needed, and the problem is the quality of what pages them."
+   },
+   {
+    "id": "s5",
+    "text": "Metrics are collected for CPU.",
+    "flaw": false,
+    "why": "Collecting CPU is useful for dashboards and capacity. It is paging on it that is a problem."
+   },
+   {
+    "id": "s6",
+    "text": "Alerts go to a chat channel.",
+    "flaw": false,
+    "why": "A channel can be fine for low priority alerts. Sending everything to one place is the issue."
+   },
+   {
+    "id": "s7",
+    "text": "The team measures how many pages they get.",
+    "flaw": false,
+    "why": "Counting pages is how you find the noise and is a sign of good practice."
+   }
+  ],
+  "lesson": "obs-deep/slo-alerting-burn-rates-and-alertmanager-design"
+ }
+]

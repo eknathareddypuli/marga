@@ -742,5 +742,569 @@
   ],
   "debrief": "The shape of the graph, a slow climb and a drop at each kill, is the signature of a leak. Exit code 137 with OOMKilled confirms it.",
   "lesson": "k8s-resources/cpu-and-memory-behaviour-throttling-and-oom"
+ },
+ {
+  "id": "gi-bad-image-forty-hosts",
+  "title": "A bad image reached 40 hosts",
+  "module": "golden-images",
+  "level": "Intermediate",
+  "minutes": 9,
+  "brief": "After this morning's image rollout, 40 of 400 web servers keep restarting their application. Error rates are rising and the rollout is still running.",
+  "alert": [
+   "HighErrorRate web p95 error 14 percent",
+   "40 hosts in restart loop since 09:20",
+   "Rollout wave 4 of 8 in progress"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Pause the rollout",
+    "out": "The rollout is paused after wave 4. No new hosts are being replaced, and 40 hosts run the new image.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Compare image IDs of failing and healthy hosts",
+    "out": "All 40 failing hosts run web-base 2026.12.3. Healthy hosts run 2026.11.2. The two groups differ only by image.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Read the application log on a failing host",
+    "out": "webapp: cannot open /var/log/webapp/app.log: Permission denied. The service exits and restarts.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the image test results",
+    "out": "Configuration tests passed. The application smoke test was marked skipped for this build.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check recent changes to the image build",
+    "out": "The hardening script was updated yesterday and tightens permissions on /var/log.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check the load balancer health checks",
+    "out": "Health checks only test that port 22 answers, so broken hosts stay in rotation.",
+    "key": false
+   },
+   {
+    "id": "a6",
+    "label": "Check the network between web and database",
+    "out": "Latency is normal and there are no dropped packets between the tiers.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The new image locked the application account out of its log directory, and the smoke test that would have caught it was skipped",
+    "ok": true
+   },
+   {
+    "t": "The database is overloaded",
+    "ok": false
+   },
+   {
+    "t": "A network fault between web and database",
+    "ok": false
+   },
+   {
+    "t": "The load balancer has too few hosts",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Roll the 40 hosts back to the previous image, keep the rollout paused, fix the hardening script and add the smoke test as a required gate",
+    "ok": true,
+    "why": "The previous image is known good. Fixing the script and making the smoke test mandatory removes the cause and the way it slipped through."
+   },
+   {
+    "t": "Restart the application on all 40 hosts",
+    "ok": false,
+    "why": "The cause is a permission problem in the image, so every restart fails again and the loop continues."
+   },
+   {
+    "t": "Continue the rollout to finish faster",
+    "ok": false,
+    "why": "More hosts would receive the broken image, and the outage would grow."
+   },
+   {
+    "t": "Add more web servers from the same image",
+    "ok": false,
+    "why": "New servers from the same image fail in the same way and add no capacity."
+   }
+  ],
+  "debrief": "The clue was that failing and healthy hosts differed only by image, and the log named a permission error. The release should have been blocked because the smoke test did not run. Health checks that test only the port hide this kind of fault, so check the application path too.",
+  "lesson": "golden-images/testing-images-before-release"
+ },
+ {
+  "id": "bm-rack-build-fails-one-rack",
+  "title": "Builds fail only in rack 9",
+  "module": "baremetal",
+  "level": "Intermediate",
+  "minutes": 9,
+  "brief": "Twelve new servers in rack 9 sit at the network boot screen. Racks 7 and 8, racked last week with the same process, provisioned without trouble.",
+  "alert": [
+   "12 hosts waiting at PXE in rack 9",
+   "Provisioning timeout after 20 minutes",
+   "No DHCP requests logged from 10.30.9.0/24"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Check the BMC power and boot device on a rack 9 server",
+    "out": "Power is on. Boot device selector is Force PXE. The server is trying to boot from the network.",
+    "key": false
+   },
+   {
+    "id": "a1",
+    "label": "Capture DHCP traffic on the provisioning VLAN",
+    "out": "No requests from rack 9 arrive at the DHCP server. Requests from racks 7 and 8 are present.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Compare switch port VLAN configuration for racks 8 and 9",
+    "out": "Rack 8 ports carry provisioning VLAN 120. Rack 9 ports are access ports on VLAN 1.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the image and boot file on the web server",
+    "out": "The boot file and image are present and served normally to other racks.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check the source of truth record for rack 9",
+    "out": "The devices are recorded and the serial numbers match the boxes.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check cabling labels in rack 9",
+    "out": "Cables match the plan. Link lights are on for all 12 servers.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The leaf switch ports for rack 9 are not configured for the provisioning VLAN, so DHCP requests never reach the server",
+    "ok": true
+   },
+   {
+    "t": "The boot image is corrupted",
+    "ok": false
+   },
+   {
+    "t": "The servers have the wrong boot order",
+    "ok": false
+   },
+   {
+    "t": "The DHCP pool is full",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Configure the rack 9 ports for VLAN 120, then retry provisioning and add a VLAN pre-check to the rack and stack checklist",
+    "ok": true,
+    "why": "The fault is in the switch configuration. Fixing it unblocks all 12 servers and the pre-check stops the problem recurring."
+   },
+   {
+    "t": "Re-flash the boot image on all servers",
+    "ok": false,
+    "why": "The image is fine and other racks use it. Reflashing changes nothing about the missing VLAN."
+   },
+   {
+    "t": "Replace the network cards in rack 9",
+    "ok": false,
+    "why": "Link lights are on and the cables are right, so the cards are not the issue."
+   },
+   {
+    "t": "Expand the DHCP pool",
+    "ok": false,
+    "why": "No requests arrive, so the pool size is not the problem."
+   }
+  ],
+  "debrief": "Only one rack failed and no requests reached the DHCP server, which points to the network path, not the machines or the image. Comparing the port configuration of a working rack with the failing one found the difference quickly. A pre-check on every new rack avoids the wait.",
+  "lesson": "baremetal/zero-touch-provisioning-from-rack-to-service"
+ },
+ {
+  "id": "bm-dhcp-wrong-lease",
+  "title": "New servers get the wrong address",
+  "module": "baremetal",
+  "level": "Advanced",
+  "minutes": 9,
+  "brief": "Servers being provisioned in the datacentre receive addresses from the office guest range and cannot reach the image server. Some reached it yesterday.",
+  "alert": [
+   "Provisioning failures on 9 of 30 hosts",
+   "Leases from 192.168.40.0/24 seen on the provisioning VLAN",
+   "Image download timeouts"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Look at the lease received by a failing server",
+    "out": "The server shows 192.168.40.77 with gateway 192.168.40.1, which is the office guest network.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check which DHCP server answered",
+    "out": "Two servers answered: the provisioning DHCP at 10.30.1.5 and an unknown device at 192.168.40.1.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Search for the unknown DHCP server in the switch logs",
+    "out": "A MAC address learned on port Gi1/0/14 of the management switch matches a travel router.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the provisioning DHCP configuration",
+    "out": "The range 10.30.1.100 to 10.30.1.200 is correct and has free addresses.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check DNS resolution of the image server",
+    "out": "The name resolves correctly to 10.30.1.20 for working hosts.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check the boot image files",
+    "out": "The files are intact and load correctly for hosts with the right address.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "A rogue DHCP server, a plugged-in router, answers some requests on the provisioning VLAN",
+    "ok": true
+   },
+   {
+    "t": "The provisioning DHCP server ran out of addresses",
+    "ok": false
+   },
+   {
+    "t": "The image server is down",
+    "ok": false
+   },
+   {
+    "t": "DNS is returning wrong names",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Find and unplug the device, enable DHCP snooping on the provisioning VLAN, and rerun the failed hosts",
+    "ok": true,
+    "why": "Removing the rogue server fixes the cause and DHCP snooping prevents any untrusted port from answering again."
+   },
+   {
+    "t": "Increase the provisioning pool size",
+    "ok": false,
+    "why": "The pool is not the issue. The wrong server is answering."
+   },
+   {
+    "t": "Restart the provisioning DHCP service",
+    "ok": false,
+    "why": "The service works. A restart does not stop another device from answering."
+   },
+   {
+    "t": "Disable DHCP for the VLAN and use static addresses",
+    "ok": false,
+    "why": "That removes automation and does not remove the rogue device."
+   }
+  ],
+  "debrief": "The wrong gateway in the lease named another DHCP server. Two offers in the capture and a MAC address on one switch port found it. DHCP snooping lets only trusted ports answer, so one plugged in router cannot disturb provisioning again.",
+  "lesson": "baremetal/http-boot-and-ipxe-and-their-failure-modes"
+ },
+ {
+  "id": "bm-bmc-unreachable",
+  "title": "The BMC stopped answering",
+  "module": "baremetal",
+  "level": "Intermediate",
+  "minutes": 8,
+  "brief": "A database server needs a power cycle, but its BMC at 10.30.0.57 does not respond. The server itself is running and serving traffic.",
+  "alert": [
+   "BMC ping loss 100 percent for db-31",
+   "Redfish health poll failing",
+   "Host db-31 healthy"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Ping the BMC from the management jump host",
+    "out": "No reply from 10.30.0.57. Other BMCs in the same rack answer.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check the switch port of the BMC",
+    "out": "The port shows err-disabled because of a port security violation after a MAC address change.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check the host operating system for BMC information",
+    "out": "Running ipmitool lan print on the host shows the BMC is up with the expected IP and MAC address.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the DHCP leases for the management VLAN",
+    "out": "No lease conflict. The BMC uses a static address.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check recent firmware updates",
+    "out": "The BMC firmware was updated 3 days ago. It has run fine since then.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check the power feed of the rack",
+    "out": "Both feeds are normal and other servers in the rack are fine.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The management switch port was shut down by port security after the BMC's MAC address changed",
+    "ok": true
+   },
+   {
+    "t": "The BMC firmware crashed and the BMC is dead",
+    "ok": false
+   },
+   {
+    "t": "The host lost power",
+    "ok": false
+   },
+   {
+    "t": "The management VLAN was deleted",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Clear the port security error, re-enable the port, update the allowed MAC and confirm the BMC answers before any power action",
+    "ok": true,
+    "why": "The BMC is fine from the host's view. Re-enabling the port restores reach, and the corrected MAC prevents a repeat."
+   },
+   {
+    "t": "Power cycle the whole rack",
+    "ok": false,
+    "why": "The host is healthy and serving traffic. A rack power cycle would cause a large outage for no gain."
+   },
+   {
+    "t": "Reflash the BMC firmware",
+    "ok": false,
+    "why": "The BMC is up as seen from the host, so firmware is not the problem."
+   },
+   {
+    "t": "Replace the server",
+    "ok": false,
+    "why": "The server works. The management link is the only fault."
+   }
+  ],
+  "debrief": "The host could see the BMC is up, so the fault was between it and the management network. The err-disabled port gave the cause quickly. Always check the network path before touching hardware, and keep a way to reach the BMC from the host.",
+  "lesson": "baremetal/rolling-firmware-and-os-upgrades-without-downtime"
+ },
+ {
+  "id": "fo-reboot-storm",
+  "title": "Half the cluster is NotReady",
+  "module": "fleet-os-lifecycle",
+  "level": "Advanced",
+  "minutes": 9,
+  "brief": "At 02:03 many Kubernetes nodes became NotReady after an automatic operating system update. Pods are being rescheduled and the API is slow.",
+  "alert": [
+   "12 of 24 nodes NotReady",
+   "API server latency high",
+   "Update release 2026.12 delivered at 02:00"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Check how many nodes are rebooting at once",
+    "out": "12 nodes rebooted within 90 seconds of each other. No reboot lock is configured.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Check the update channel and schedule of the nodes",
+    "out": "All nodes follow the stable channel and apply updates as soon as they download.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check the control plane members",
+    "out": "Two of three control plane nodes were among those that rebooted, so quorum was lost for three minutes.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check the new image for faults",
+    "out": "Nodes that came back run the new image normally. No boot failures logged.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check the node hardware logs",
+    "out": "No hardware errors recorded on rebooted nodes.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check application error rates before 02:00",
+    "out": "Normal. The first errors appear at 02:01.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "Every node applied the update and rebooted at once because nothing limited concurrency",
+    "ok": true
+   },
+   {
+    "t": "The new image is faulty and nodes cannot boot",
+    "ok": false
+   },
+   {
+    "t": "A hardware fault hit several nodes",
+    "ok": false
+   },
+   {
+    "t": "The applications caused the outage",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Let the nodes finish returning, then add a reboot lock allowing one node at a time with drain, set a night window and place canaries on an earlier channel",
+    "ok": true,
+    "why": "The image is fine. The problem is concurrency, so a lock and a window fix it, and canaries give early warning."
+   },
+   {
+    "t": "Roll back the image on all nodes",
+    "ok": false,
+    "why": "The image works. Rolling back causes another round of reboots and more disruption."
+   },
+   {
+    "t": "Disable updates permanently",
+    "ok": false,
+    "why": "Unpatched nodes become a security risk, and the process problem remains."
+   },
+   {
+    "t": "Add 12 more nodes",
+    "ok": false,
+    "why": "More nodes do not stop the next release from rebooting everything at once."
+   }
+  ],
+  "debrief": "The nodes came back healthy, which ruled out the image. Twelve reboots in 90 seconds and the lack of a lock explained the outage. The fix limits concurrency by failure domain, adds a window and uses canaries for early signals.",
+  "lesson": "fleet-os-lifecycle/updating-immutable-hosts-safely"
+ },
+ {
+  "id": "fo-power-cap-delivery",
+  "title": "New servers cannot be powered on",
+  "module": "fleet-os-lifecycle",
+  "level": "Intermediate",
+  "minutes": 8,
+  "brief": "Forty servers were racked in row C last week. When the technician switched on the last ten, row C lost one power feed's breaker protection margin and the work was stopped.",
+  "alert": [
+   "PDU warning row C feed A 99 percent",
+   "Power on blocked for 10 servers",
+   "Capacity report showed 14 free rack units"
+  ],
+  "actions": [
+   {
+    "id": "a0",
+    "label": "Check the PDU load for row C",
+    "out": "Feed A shows 17.8 kW of 18.0 kW. Feed B is the same. Only 0.2 kW is free.",
+    "key": true
+   },
+   {
+    "id": "a1",
+    "label": "Compare the capacity report with power data",
+    "out": "The report counts rack units only. It has no column for power.",
+    "key": true
+   },
+   {
+    "id": "a2",
+    "label": "Check the nameplate power of the new servers",
+    "out": "Each of the ten servers can draw up to 750 W at full load, 7.5 kW in total.",
+    "key": true
+   },
+   {
+    "id": "a3",
+    "label": "Check cooling in row C",
+    "out": "Inlet temperatures are normal at 23 degrees.",
+    "key": false
+   },
+   {
+    "id": "a4",
+    "label": "Check network ports in the row",
+    "out": "Top of rack switches have 40 free ports.",
+    "key": false
+   },
+   {
+    "id": "a5",
+    "label": "Check the lead time for a new PDU",
+    "out": "A larger PDU needs about 8 weeks to arrive and install.",
+    "key": false
+   }
+  ],
+  "causes": [
+   {
+    "t": "The capacity plan tracked space only, so row C had no power headroom for the new servers",
+    "ok": true
+   },
+   {
+    "t": "The servers are faulty and draw too much power",
+    "ok": false
+   },
+   {
+    "t": "Cooling in row C has failed",
+    "ok": false
+   },
+   {
+    "t": "The network has no free ports",
+    "ok": false
+   }
+  ],
+  "fixes": [
+   {
+    "t": "Keep the ten servers off, retire older servers in row C to free power, order the PDU upgrade and add kilowatts per row to every capacity report",
+    "ok": true,
+    "why": "Freeing power by retiring old servers allows a safe start, and tracking power prevents the same surprise."
+   },
+   {
+    "t": "Plug the servers in anyway and hope for the best",
+    "ok": false,
+    "why": "Both feeds near their limit mean a failure of one feed would overload the other and take down the row."
+   },
+   {
+    "t": "Move servers to row D without checking",
+    "ok": false,
+    "why": "Row D may have the same problem. Check power first."
+   },
+   {
+    "t": "Disable the PDU warning",
+    "ok": false,
+    "why": "The warning is correct, and ignoring it risks an outage."
+   }
+  ],
+  "debrief": "The capacity report measured space, but the limit was power. Both feeds were nearly full, so no safe start was possible. Planning must track power, cooling and network as well as rack units, with lead times for upgrades.",
+  "lesson": "fleet-os-lifecycle/datacentre-lifecycle-and-capacity-planning"
  }
 ]
