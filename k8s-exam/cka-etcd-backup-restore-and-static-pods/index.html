@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: etcd backup, restore and static pods | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Take an etcd snapshot with the right certificates, restore it to a new data directory and repoint the static pod, and understand static pod manifests well enough to repair a control plane. Free.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-etcd-backup-restore-and-static-pods/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: etcd backup, restore and static pods | CKA and CKS exam practice">
+<meta property="og:description" content="Take an etcd snapshot with the right certificates, restore it to a new data directory and repoint the static pod, and understand static pod manifests well enough to repair a control plane. Free.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-etcd-backup-restore-and-static-pods/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: etcd backup, restore and static pods | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-etcd-backup-restore-and-static-pods/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: etcd backup, restore and static pods","description":"Take an etcd snapshot with the right certificates, restore it to a new data directory and repoint the static pod, and understand static pod manifests well enough to repair a control plane.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: etcd backup, restore and static pods</h1><p class="lede">Take an etcd snapshot with the right certificates, restore it to a new data directory and repoint the static pod, and understand static pod manifests well enough to repair a control plane.</p><p class="small">13 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>etcd holds the cluster&#39;s state, so a backup and restore task is a classic. It is mechanical and has several exact parameters, which is why it rewards practice. The Kubernetes operations module explains why etcd matters. Here is the working sequence.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Finding the etcd endpoint and certificate paths</li>
+<li>Taking and verifying a snapshot</li>
+<li>Restoring to a new directory and updating the manifest</li>
+<li>How static pods work and how to fix one</li>
+</ul>
+<h2 id="find-the-parameters">Find the parameters</h2>
+<p>On a kubeadm cluster, etcd runs as a static pod. Its manifest is in the kubelet&#39;s static pod directory, usually <code>/etc/kubernetes/manifests/etcd.yaml</code>. Read it to find the flags you need:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">grep -E <span class="hljs-string">&quot;listen-client-urls|cert-file|key-file|trusted-ca-file|data-dir&quot;</span> /etc/kubernetes/manifests/etcd.yaml</code></pre></div>
+<p>You need the client endpoint, the CA certificate, the server certificate and its key, and the data directory. On a typical setup the certificates are under <code>/etc/kubernetes/pki/etcd/</code>.</p>
+<h2 id="take-a-snapshot">Take a snapshot</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ETCDCTL_API=3 etcdctl snapshot save /opt/backup/etcd-snapshot.db \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key</code></pre></div>
+<p>Check it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">etcdutl snapshot status /opt/backup/etcd-snapshot.db --write-out=table</code></pre></div>
+<p>Newer etcd releases moved offline snapshot operations to <code>etcdutl</code>; older ones used <code>etcdctl snapshot status</code> and <code>restore</code>. Run <code>--help</code> to see which your environment provides. If <code>etcdctl</code> is not installed on the host, the task may expect you to run it from the etcd container or to install it. Read the task text for hints about where to store the file, and confirm the file exists afterwards.</p>
+<h2 id="restore-to-a-new-directory">Restore to a new directory</h2>
+<p>Restoring does not overwrite the live data. It writes a new data directory, and you then point etcd at it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">etcdutl snapshot restore /opt/backup/etcd-snapshot.db --data-dir=/var/lib/etcd-restored</code></pre></div>
+<p>Edit the static pod manifest so the etcd data volume points to the new directory. In <code>/etc/kubernetes/manifests/etcd.yaml</code>, find the <code>hostPath</code> for the volume named <code>etcd-data</code> and change <code>path</code> to <code>/var/lib/etcd-restored</code>. When you save the manifest, the kubelet notices the change and recreates the etcd pod. Wait a minute, then check:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">crictl ps | grep etcd
+kubectl get pods -n kube-system
+kubectl get nodes</code></pre></div>
+<p>While etcd restarts, <code>kubectl</code> will fail briefly because the API server cannot reach its store. That is normal. If it does not recover, look at the etcd container logs with <code>crictl logs</code>.</p>
+<h2 id="static-pods">Static pods</h2>
+<p>A static pod is managed directly by the kubelet from a manifest file, not through the API server. The kubelet watches a directory, set by <code>staticPodPath</code> in its configuration file, usually <code>/var/lib/kubelet/config.yaml</code>. Control plane components on a kubeadm cluster are static pods: etcd, kube-apiserver, kube-controller-manager and kube-scheduler.</p>
+<p>Consequences worth knowing:</p>
+<ul>
+<li>Editing the file changes the pod; the kubelet restarts it</li>
+<li>Removing the file removes the pod</li>
+<li>The API server shows a read-only &quot;mirror&quot; copy of the pod, named with the node name suffix</li>
+<li>You cannot delete a static pod with <code>kubectl delete</code>; it comes back. Remove or move its manifest file instead</li>
+</ul>
+<p>Tasks may ask you to create a static pod on a worker. Find that node&#39;s <code>staticPodPath</code> and write a pod manifest there, which you can generate with a dry run.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl run static-web --image=nginx:1.27 --dry-run=client -o yaml &gt; /etc/kubernetes/manifests/static-web.yaml</code></pre></div>
+<h2 id="check-what-you-changed">Check what you changed</h2>
+<p>After a restore, verify that the cluster objects you expect are there, such as a namespace or deployment that existed at snapshot time. If the task asks you to restore a specific snapshot file, make sure you used that file and not a different one.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># a simple pre-restore check of the values you will need</span>
+required = [<span class="hljs-string">&quot;endpoints&quot;</span>, <span class="hljs-string">&quot;cacert&quot;</span>, <span class="hljs-string">&quot;cert&quot;</span>, <span class="hljs-string">&quot;key&quot;</span>, <span class="hljs-string">&quot;snapshot-path&quot;</span>, <span class="hljs-string">&quot;new-data-dir&quot;</span>]
+given = {<span class="hljs-string">&quot;endpoints&quot;</span>: <span class="hljs-string">&quot;https://127.0.0.1:2379&quot;</span>, <span class="hljs-string">&quot;cacert&quot;</span>: <span class="hljs-string">&quot;/etc/kubernetes/pki/etcd/ca.crt&quot;</span>,
+         <span class="hljs-string">&quot;cert&quot;</span>: <span class="hljs-string">&quot;/etc/kubernetes/pki/etcd/server.crt&quot;</span>, <span class="hljs-string">&quot;key&quot;</span>: <span class="hljs-string">&quot;/etc/kubernetes/pki/etcd/server.key&quot;</span>,
+         <span class="hljs-string">&quot;snapshot-path&quot;</span>: <span class="hljs-string">&quot;/opt/backup/etcd-snapshot.db&quot;</span>}
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;still needed:&quot;</span>, [k <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> required <span class="hljs-keyword">if</span> k <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> given])</code></pre></div>
+<figure class="dg" style="--rows:4"><figcaption class="dg-title">Backup and restore of etcd</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="37.5" x2="30.0" y2="37.5"/><line x1="30.0" y1="37.5" x2="50.0" y2="37.5"/><line x1="50.0" y1="37.5" x2="70.0" y2="37.5"/><line x1="70.0" y1="37.5" x2="90.0" y2="37.5"/><line x1="90.0" y1="37.5" x2="90.0" y2="87.5"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">etcd manifest</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Snapshot save</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Snapshot file</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Restore</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:90.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Edit manifest</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:87.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">kubelet recreates</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, etcd manifest to Snapshot save; 2, Snapshot save to Snapshot file; 3, Snapshot file to Restore; 4, Restore to Edit manifest; 5, Edit manifest to kubelet recreates.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>etcd manifest <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Endpoint, certificates and data directory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading the wrong certificate path.</dd></div><div class="dg-item"><dt>Snapshot save <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> etcdctl with endpoint and certificates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing certificate flags.</dd></div><div class="dg-item"><dt>Snapshot file <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Verified with snapshot status.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not checked, saved to wrong path.</dd></div><div class="dg-item"><dt>Restore <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> New data directory from the snapshot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overwriting live data.</dd></div><div class="dg-item"><dt>Edit manifest <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Point etcd-data at the new directory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing the wrong volume.</dd></div><div class="dg-item"><dt>kubelet recreates <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Static pod restarts with restored data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Typos stop the pod starting.</dd></div></dl></figure>
+<h2 id="incident-the-snapshot-that-was-never-saved">Incident: The snapshot that was never saved</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A candidate ran the backup command, saw no error and moved on. Later the restore task failed because the snapshot file was empty.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ETCDCTL_API=3 etcdctl snapshot save /opt/backup/etcd.db --endpoints=https://127.0.0.1:2379</span><span class="ln out">Error: context deadline exceeded</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -l /opt/backup/etcd.db</span><span class="ln out">-rw------- 1 root root 0 Nov 14 08:40 /opt/backup/etcd.db</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The command had been run without the certificate flags, so it hung and timed out, leaving an empty file. The error had scrolled by. Always check the exit status or the file size, and run <code>snapshot status</code> on the result. A snapshot you have not verified is not a backup.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Omitting one of the four connection flags</li>
+<li>Not verifying the snapshot after saving it</li>
+<li>Restoring into the live data directory</li>
+<li>Editing the wrong volume in the etcd manifest</li>
+<li>Trying to delete a static pod with kubectl instead of removing its manifest</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-etcd-backup-restore-and-static-pods">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-cluster-setup-with-kubeadm-and-upgrades/">Previous: CKA: cluster setup with kubeadm and upgrades</a> <a href="../cka-rbac-kubeconfig-and-certificate-tasks/">Next: CKA: RBAC, kubeconfig and certificate tasks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nodes: draining, taints and capacity | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Maintain nodes without downtime, control placement with taints and affinity, and plan capacity. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/nodes-draining-taints-and-capacity/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Nodes: draining, taints and capacity | Kubernetes administration and operations">
+<meta property="og:description" content="Maintain nodes without downtime, control placement with taints and affinity, and plan capacity. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/nodes-draining-taints-and-capacity/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Nodes: draining, taints and capacity | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/nodes-draining-taints-and-capacity/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Nodes: draining, taints and capacity","description":"Maintain nodes without downtime, control placement with taints and affinity, and plan capacity.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Nodes: draining, taints and capacity</h1><p class="lede">Maintain nodes without downtime, control placement with taints and affinity, and plan capacity.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Nodes need patching, replacing and resizing. Doing this without dropping traffic depends on understanding how Kubernetes evicts pods, respects disruption budgets and places workloads. It also helps to keep special nodes (GPUs, large memory, spot capacity) for the workloads that need them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Cordon, drain and uncordon</li>
+<li>Use PodDisruptionBudgets</li>
+<li>Control placement with taints, tolerations and affinity</li>
+<li>Read node capacity and allocatable resources</li>
+</ul>
+<h2 id="cordon-and-drain">Cordon and drain</h2>
+<p><code>kubectl cordon node-1</code> marks the node unschedulable but leaves pods running. <code>kubectl drain node-1 --ignore-daemonsets --delete-emptydir-data</code> evicts pods so they are recreated elsewhere, respecting their disruption budgets. After maintenance, <code>kubectl uncordon node-1</code> makes it schedulable again. Pods that are not managed by a controller are not recreated, so drain warns about them.</p>
+<h2 id="poddisruptionbudgets">PodDisruptionBudgets</h2>
+<p>A <strong>PodDisruptionBudget</strong> says how many replicas of an application must remain available (<code>minAvailable: 2</code>) or may be unavailable (<code>maxUnavailable: 1</code>) during voluntary disruptions like drains. A drain waits instead of violating the budget. A budget that requires all replicas makes drains hang forever, and with a single replica a strict budget blocks maintenance.</p>
+<h2 id="taints-and-tolerations">Taints and tolerations</h2>
+<p>A <strong>taint</strong> on a node repels pods unless they have a matching <strong>toleration</strong>. For example, <code>kubectl taint nodes gpu-1 gpu=true:NoSchedule</code> keeps ordinary pods away from GPU nodes; GPU workloads tolerate the taint. Effects are NoSchedule, PreferNoSchedule and NoExecute (which also evicts running pods). Kubernetes itself adds taints such as <code>node.kubernetes.io/not-ready</code>.</p>
+<h2 id="affinity-and-spread">Affinity and spread</h2>
+<p>Node affinity attracts pods to labelled nodes. Pod anti-affinity and topology spread constraints spread replicas across nodes and zones so one failure does not remove them all. Taints keep others out; affinity pulls pods in; use both for dedicated pools.</p>
+<h2 id="capacity">Capacity</h2>
+<p><code>kubectl describe node</code> shows <strong>capacity</strong>, <strong>allocatable</strong> (what pods can use after system reservations) and what is already requested. Scheduling uses requests, not usage. Leave headroom for draining a node: if the cluster cannot absorb the pods of one node, maintenance will leave pods Pending.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A drain hangs on a Deployment with 2 replicas and a PodDisruptionBudget of minAvailable 2. Why?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The budget requires both replicas, so no pod may be evicted. Lower the budget or add a replica.</p><p>Budgets can block drains.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Nodes: draining, taints and capacity fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cordon and drain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">PodDisruptionBudgets</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Taints and tolerations</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Affinity and spread</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Capacity</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Cordon and drain to PodDisruptionBudgets; 2, PodDisruptionBudgets to Taints and tolerations; 3, Taints and tolerations to Affinity and spread; 4, Affinity and spread to Capacity.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Cordon and drain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubectl cordon node-1 marks the node unschedulable but leaves pods running.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting daemonsets and local data flags.</dd></div><div class="dg-item"><dt>PodDisruptionBudgets <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A PodDisruptionBudget says how many replicas of an application must remain available (minAvailable: 2) or may be unavailable (maxUnavailable: 1) during voluntary...</dd><dd><span class="dg-k">If it fails or is weak:</span> PDBs that allow zero disruptions.</dd></div><div class="dg-item"><dt>Taints and tolerations <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A taint on a node repels pods unless they have a matching toleration.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using taints without tolerations.</dd></div><div class="dg-item"><dt>Affinity and spread <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Node affinity attracts pods to labelled nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Capacity <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubectl describe node shows capacity, allocatable (what pods can use after system reservations) and what is already requested.</dd><dd><span class="dg-k">If it fails or is weak:</span> Draining without enough spare capacity.</dd></div></dl></figure>
+<h2 id="incident-the-drain-that-never-finished">Incident: The drain that never finished</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Node maintenance stalled for an hour with the message &quot;Cannot evict pod as it would violate the pod&#39;s disruption budget&quot;.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl drain node-3 --ignore-daemonsets</span><span class="ln out">error when evicting pods/&quot;api-7f6c&quot; -n shop: Cannot evict pod as it would violate the pod's disruption budget.</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pdb -n shop</span><span class="ln out">NAME  MIN AVAILABLE  ALLOWED DISRUPTIONS</span><span class="ln out">api   3              0</span></code></pre></div>
+<p>The deployment had 3 replicas and required 3. The team scaled it to 4, changed the budget to minAvailable 2, and the drain continued. They added a review check for budgets that allow zero disruptions.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>PDBs that allow zero disruptions</li>
+<li>Draining without enough spare capacity</li>
+<li>Forgetting daemonsets and local data flags</li>
+<li>Using taints without tolerations</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/nodes-draining-taints-and-capacity">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rbac-and-service-accounts/">Previous: RBAC and service accounts</a> <a href="../resource-quotas-limits-and-autoscaling/">Next: Resource quotas, limits and autoscaling</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

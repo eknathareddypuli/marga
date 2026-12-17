@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Variables, facts and templates | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Parameterise playbooks with variables, understand precedence, use gathered facts and render configuration files with Jinja2 templates. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/variables-facts-and-templates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Variables, facts and templates | Ansible and configuration management">
+<meta property="og:description" content="Parameterise playbooks with variables, understand precedence, use gathered facts and render configuration files with Jinja2 templates. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/variables-facts-and-templates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Variables, facts and templates | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/variables-facts-and-templates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Variables, facts and templates","description":"Parameterise playbooks with variables, understand precedence, use gathered facts and render configuration files with Jinja2 templates.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Variables, facts and templates</h1><p class="lede">Parameterise playbooks with variables, understand precedence, use gathered facts and render configuration files with Jinja2 templates.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>One playbook should configure staging and production, differing only in values such as ports, hostnames and sizes. Variables and templates let you keep the logic once and the differences in data.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Defining variables in playbooks, inventory and files</li>
+<li>Variable precedence, and why it surprises people</li>
+<li>Facts gathered from hosts</li>
+<li>Jinja2 templates for configuration files</li>
+</ul>
+<h2 id="where-variables-live">Where variables live</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Configure</span> <span class="hljs-string">the</span> <span class="hljs-string">app</span>
+  <span class="hljs-attr">hosts:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">become:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">vars:</span>
+    <span class="hljs-attr">app_port:</span> <span class="hljs-number">8080</span>
+  <span class="hljs-attr">vars_files:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">vars/common.yml</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Show</span> <span class="hljs-string">the</span> <span class="hljs-string">port</span>
+      <span class="hljs-attr">ansible.builtin.debug:</span>
+        <span class="hljs-attr">msg:</span> <span class="hljs-string">&quot;Listening on <span class="hljs-template-variable">{{ app_port }}</span>&quot;</span></code></pre></div>
+<p>Common places, from broad to specific:</p>
+<ul>
+<li><code>group_vars/web.yml</code> applies to every host in the <code>web</code> group</li>
+<li><code>host_vars/web1.example.com.yml</code> applies to one host</li>
+<li><code>vars</code> in a play or <code>vars_files</code></li>
+<li><code>-e &quot;app_port=9090&quot;</code> on the command line, which wins over almost everything</li>
+</ul>
+<p>Directory layout is a good habit:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">inventory/
+  production/
+    hosts.ini
+    group_vars/
+      all.yml
+      web.yml
+  staging/
+    hosts.ini
+    group_vars/
+      all.yml</code></pre></div>
+<p>Each environment owns its values, and the same playbook runs against either inventory.</p>
+<h2 id="precedence">Precedence</h2>
+<p>Ansible has more than twenty precedence levels. You only need the idea: <strong>more specific beats more general, and extra vars (<code>-e</code>) beat everything</strong>. To avoid confusion, define each variable in one place, give role defaults a clear name prefix, and use <code>ansible-inventory --host NAME</code> to see what a host really receives.</p>
+<h2 id="facts">Facts</h2>
+<p>Before tasks run, Ansible gathers <strong>facts</strong>, details about the host stored in <code>ansible_facts</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Use</span> <span class="hljs-string">facts</span>
+  <span class="hljs-attr">hosts:</span> <span class="hljs-string">all</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Report</span> <span class="hljs-string">the</span> <span class="hljs-string">distribution</span>
+      <span class="hljs-attr">ansible.builtin.debug:</span>
+        <span class="hljs-attr">msg:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ ansible_facts[&#x27;distribution&#x27;] }}</span> <span class="hljs-template-variable">{{ ansible_facts[&#x27;distribution_version&#x27;] }}</span>, <span class="hljs-template-variable">{{ ansible_facts[&#x27;memtotal_mb&#x27;] }}</span> MB&quot;</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible web1.example.com -i inventory.ini -m setup -a <span class="hljs-string">&quot;filter=ansible_distribution*&quot;</span></code></pre></div>
+<p>Facts let a playbook adapt to the operating system or memory size. Gathering costs time on large fleets, so set <code>gather_facts: false</code> where you do not use them.</p>
+<h2 id="templates">Templates</h2>
+<p>A template is a text file with Jinja2 placeholders. The <code>template</code> module renders it on the control node and copies the result.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># nginx site for {{ site_name }}  -- managed by Ansible, do not edit by hand
+server {
+    listen {{ app_port }};
+    server_name {{ site_name }};
+{% for upstream in app_backends %}
+    # backend {{ upstream }}
+{% endfor %}
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Render</span> <span class="hljs-string">the</span> <span class="hljs-string">site</span> <span class="hljs-string">configuration</span>
+  <span class="hljs-attr">ansible.builtin.template:</span>
+    <span class="hljs-attr">src:</span> <span class="hljs-string">site.conf.j2</span>
+    <span class="hljs-attr">dest:</span> <span class="hljs-string">/etc/nginx/conf.d/shop.conf</span>
+    <span class="hljs-attr">owner:</span> <span class="hljs-string">root</span>
+    <span class="hljs-attr">group:</span> <span class="hljs-string">root</span>
+    <span class="hljs-attr">mode:</span> <span class="hljs-string">&quot;0644&quot;</span>
+    <span class="hljs-attr">validate:</span> <span class="hljs-string">&quot;nginx -t -c /etc/nginx/nginx.conf&quot;</span></code></pre></div>
+<ul>
+<li><code>{{ }}</code> prints a value, <code>{% %}</code> holds logic such as loops and conditions</li>
+<li>The header comment tells future readers not to edit by hand</li>
+<li><code>validate</code> runs a check on the rendered file before it replaces the old one (some tools need <code>%s</code> in the command for the file path)</li>
+</ul>
+<p>Filters transform values: <code>{{ name | upper }}</code>, <code>{{ port | default(80) }}</code>, <code>{{ items | join(&#39;,&#39;) }}</code>. The <code>default</code> filter prevents failures when a variable is missing.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> group_vars/all.yml sets app_port to 8080 and group_vars/web.yml sets it to 9090. A web host runs the play with no other settings. Which port does it get?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> 9090, because the group web is more specific than all. Adding -e app_port=7070 on the command line would override both.</p><p>Specific beats general, and extra vars beat everything else.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How a templated file reaches a server</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Variables and facts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Jinja2 template</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rendered on control node</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">File on the host</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Variables and facts to Rendered on control node; 2, Jinja2 template to Rendered on control node; 3, Rendered on control node to File on the host.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Variables and facts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Values from inventory, group_vars, play vars and gathered facts.</dd><dd><span class="dg-k">If it fails or is weak:</span> A value defined in two places can silently win from the wrong one.</dd></div><div class="dg-item"><dt>Jinja2 template <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A text file with placeholders and simple logic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing variables stop the play or render empty text.</dd></div><div class="dg-item"><dt>Rendered on control node <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The template module fills in the values.</dd><dd><span class="dg-k">If it fails or is weak:</span> A logic mistake only shows after rendering.</dd></div><div class="dg-item"><dt>File on the host <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Copied only if content differs, then validated.</dd><dd><span class="dg-k">If it fails or is weak:</span> An unvalidated bad file can break the service on reload.</dd></div></dl></figure>
+<h2 id="incident-the-production-config-with-staging-values">Incident: the production config with staging values</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deployment pointed production at the staging database because a variable defined in two places let the wrong value win.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ansible-inventory -i inventory/production/hosts.ini --host web1 | grep db_host</span><span class="ln out">    &quot;db_host&quot;: &quot;db.staging.internal&quot;,</span></code></pre></div>
+<p>An old <code>-e @staging.json</code> was still in a shell alias. The team removed extra-vars files from routine use, put the database host only in <code>group_vars/production</code>, and added a check that prints the key variables for confirmation before the real run.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Defining the same variable in many places</li>
+<li>Skipping <code>default</code> filters and failing on a missing value</li>
+<li>Editing the deployed file by hand and losing the change at the next run</li>
+<li>Putting secrets in plain variable files (see the vault lesson)</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/variables-facts-and-templates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../playbooks-tasks-and-idempotence/">Previous: Playbooks, tasks and idempotence</a> <a href="../handlers-conditionals-and-loops/">Next: Handlers, conditionals and loops</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKS: cluster setup and hardening | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Secure the cluster itself: network policies as a default, CIS benchmark checks, API server and kubelet flags, RBAC and service account hygiene, protecting metadata and verifying the binaries you.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cks-cluster-setup-and-hardening/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKS: cluster setup and hardening | CKA and CKS exam practice">
+<meta property="og:description" content="Secure the cluster itself: network policies as a default, CIS benchmark checks, API server and kubelet flags, RBAC and service account hygiene, protecting metadata and verifying the binaries you.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cks-cluster-setup-and-hardening/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKS: cluster setup and hardening | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cks-cluster-setup-and-hardening/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKS: cluster setup and hardening","description":"Secure the cluster itself: network policies as a default, CIS benchmark checks, API server and kubelet flags, RBAC and service account hygiene, protecting metadata and verifying the binaries you run.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKS: cluster setup and hardening</h1><p class="lede">Secure the cluster itself: network policies as a default, CIS benchmark checks, API server and kubelet flags, RBAC and service account hygiene, protecting metadata and verifying the binaries you run.</p><p class="small">13 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The Certified Kubernetes Security Specialist exam assumes you can already administer a cluster, which is why it requires a current CKA. Cluster setup and cluster hardening together make about a quarter of it. The idea is to take a working cluster and remove the ways it can be abused. The DevSecOps module covers the principles; here are the tasks.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Default deny network policy and protecting node metadata</li>
+<li>Running and reading CIS benchmark results</li>
+<li>Hardening API server and kubelet settings</li>
+<li>RBAC, service accounts and verifying binaries</li>
+</ul>
+<h2 id="default-deny-and-metadata">Default deny and metadata</h2>
+<p>Start with a default deny policy in each namespace, then allow only what is needed. A deny-all for ingress and egress was shown in the networking lesson. Cloud nodes often expose a metadata service at a link-local address, which holds credentials for the node&#39;s cloud role. Pods should usually not reach it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deny-metadata</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">podSelector:</span> {}
+  <span class="hljs-attr">policyTypes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">Egress</span>
+  <span class="hljs-attr">egress:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">to:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">ipBlock:</span>
+            <span class="hljs-attr">cidr:</span> <span class="hljs-number">0.0</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/0</span>
+            <span class="hljs-attr">except:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-number">169.254</span><span class="hljs-number">.169</span><span class="hljs-number">.254</span><span class="hljs-string">/32</span></code></pre></div>
+<p>This allows all egress except to the metadata address. Combine it with other policies as the task requires, remembering that policies add up.</p>
+<h2 id="cis-benchmark-with-kube-bench">CIS benchmark with kube-bench</h2>
+<p>The CIS Kubernetes Benchmark is a long list of recommended settings, and kube-bench is a tool that checks a node against it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kube-bench run --targets master
+kube-bench run --targets node
+kube-bench run --targets master --check 1.2.1</code></pre></div>
+<p>The output lists each check as PASS, FAIL or WARN, with remediation text. A task usually names a failing check and asks you to fix it. The fix is almost always a flag in a static pod manifest or a kubelet configuration file. Re-run the check afterwards to confirm.</p>
+<h2 id="harden-the-api-server">Harden the API server</h2>
+<p>Edit <code>/etc/kubernetes/manifests/kube-apiserver.yaml</code>; the kubelet restarts the pod when you save. Useful settings:</p>
+<ul>
+<li><code>--anonymous-auth=false</code> rejects unauthenticated requests</li>
+<li><code>--authorization-mode=Node,RBAC</code> enables node and role-based authorization, not <code>AlwaysAllow</code></li>
+<li><code>--enable-admission-plugins=NodeRestriction</code> limits what kubelets can change</li>
+<li><code>--profiling=false</code> disables profiling endpoints</li>
+<li><code>--audit-log-path</code> and related flags enable auditing (a later lesson)</li>
+<li>Avoid insecure ports and unneeded features</li>
+</ul>
+<p>After a change, wait for the API server to return. If it does not, read <code>crictl logs</code> for the container; the cause is usually a typo. Keep a copy of the original manifest outside the manifests directory before editing, so that you can restore it quickly.</p>
+<h2 id="harden-the-kubelet">Harden the kubelet</h2>
+<p>The kubelet configuration is a file, often <code>/var/lib/kubelet/config.yaml</code>. Important settings:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">authentication:</span>
+  <span class="hljs-attr">anonymous:</span>
+    <span class="hljs-attr">enabled:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">webhook:</span>
+    <span class="hljs-attr">enabled:</span> <span class="hljs-literal">true</span>
+<span class="hljs-attr">authorization:</span>
+  <span class="hljs-attr">mode:</span> <span class="hljs-string">Webhook</span>
+<span class="hljs-attr">readOnlyPort:</span> <span class="hljs-number">0</span></code></pre></div>
+<p>Anonymous access disabled, authorization delegated to the API server and the read-only port closed. Apply with <code>systemctl restart kubelet</code>. Etcd and the control plane should also use client certificate authentication, which kubeadm sets up by default.</p>
+<h2 id="rbac-and-service-accounts">RBAC and service accounts</h2>
+<p>Least privilege applies to humans and to workloads.</p>
+<ul>
+<li>Avoid <code>cluster-admin</code> bindings and wildcard verbs or resources</li>
+<li>Look for risky bindings with <code>kubectl get clusterrolebinding -o wide</code></li>
+<li>Remove permissions that are not needed, and bind roles to groups instead of many individuals</li>
+<li>Set <code>automountServiceAccountToken: false</code> on pods or service accounts that do not call the API</li>
+<li>Use dedicated service accounts per workload, not the <code>default</code> account</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl patch serviceaccount default -n shop -p <span class="hljs-string">&#x27;{&quot;automountServiceAccountToken&quot;: false}&#x27;</span>
+kubectl auth can-i --list --as system:serviceaccount:shop:default -n shop</code></pre></div>
+<h2 id="protect-ingress-and-secrets-in-transit">Protect ingress and secrets in transit</h2>
+<p>Expose applications over TLS. Create a secret from a certificate and key, and reference it in the Ingress <code>tls</code> section:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create secret tls web-tls --cert=tls.crt --key=tls.key -n shop</code></pre></div>
+<h2 id="verify-the-binaries">Verify the binaries</h2>
+<p>A tampered binary defeats every other control. Compare the checksum of a downloaded Kubernetes binary with the published value:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sha512sum</span> kubelet
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;&lt;expected-sha512&gt;  kubelet&quot;</span> | <span class="hljs-built_in">sha512sum</span> --check</code></pre></div>
+<p>A task may give you a checksum file and ask you to confirm which binary matches, or to remove the one that does not.</p>
+<h2 id="keep-up-with-versions">Keep up with versions</h2>
+<p>Running an old version leaves known vulnerabilities in place. Plan upgrades to supported versions, as practised in the earlier CKA lesson, and subscribe to security announcements.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">checks = {
+    <span class="hljs-string">&quot;anonymous-auth=false&quot;</span>: <span class="hljs-literal">True</span>,
+    <span class="hljs-string">&quot;authorization-mode includes RBAC&quot;</span>: <span class="hljs-literal">True</span>,
+    <span class="hljs-string">&quot;NodeRestriction enabled&quot;</span>: <span class="hljs-literal">False</span>,
+    <span class="hljs-string">&quot;kubelet read-only port closed&quot;</span>: <span class="hljs-literal">True</span>,
+}
+<span class="hljs-keyword">for</span> name, passed <span class="hljs-keyword">in</span> checks.items():
+    <span class="hljs-built_in">print</span>((<span class="hljs-string">&quot;PASS  &quot;</span> <span class="hljs-keyword">if</span> passed <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;FAIL  &quot;</span>) + name)</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Hardening a cluster</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="16.7"/><line x1="10.0" y1="50.0" x2="30.0" y2="83.3"/><line x1="30.0" y1="16.7" x2="50.0" y2="50.0"/><line x1="30.0" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Benchmark</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">API server flags</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Kubelet config</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">RBAC and accounts</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Network policy</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Verify and re-test</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Benchmark to API server flags; 2, Benchmark to Kubelet config; 3, API server flags to RBAC and accounts; 4, Kubelet config to RBAC and accounts; 5, RBAC and accounts to Network policy; 6, Network policy to Verify and re-test.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Benchmark <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> kube-bench against the CIS checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating warnings as passes.</dd></div><div class="dg-item"><dt>API server flags <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Anonymous off, RBAC on, NodeRestriction.</dd><dd><span class="dg-k">If it fails or is weak:</span> A typo takes the API down.</dd></div><div class="dg-item"><dt>Kubelet config <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Webhook auth, no read-only port.</dd><dd><span class="dg-k">If it fails or is weak:</span> Config not reloaded.</dd></div><div class="dg-item"><dt>RBAC and accounts <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Least privilege and no default token.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wildcard cluster-admin.</dd></div><div class="dg-item"><dt>Network policy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Default deny, block metadata.</dd><dd><span class="dg-k">If it fails or is weak:</span> Policies on a plugin that ignores them.</dd></div><div class="dg-item"><dt>Verify and re-test <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Checksums and benchmark re-run.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trusting a binary unchecked.</dd></div></dl></figure>
+<h2 id="incident-anonymous-access-left-on">Incident: Anonymous access left on</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A benchmark flagged that the kubelet accepted anonymous requests, and a quick probe from another node listed pods without credentials.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kube-bench run --targets node --check 4.2.1</span><span class="ln out">[FAIL] 4.2.1 Ensure that the --anonymous-auth argument is set to false</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sk https://10.0.0.12:10250/pods | <span class="hljs-built_in">head</span> -c 80</span><span class="ln out">{&quot;kind&quot;:&quot;PodList&quot;,&quot;apiVersion&quot;:&quot;v1&quot;,&quot;metadata&quot;:{},&quot;items&quot;:[{&quot;metadata&quot;:{&quot;name&quot;:&quot;web-1&quot;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The kubelet&#39;s configuration allowed anonymous requests and used <code>AlwaysAllow</code> authorization. Setting anonymous to false, authorization mode to Webhook and restarting the kubelet made the same request return 401. The benchmark check turned from FAIL to PASS, which is the verification the task wanted.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Editing the API server manifest without a backup copy</li>
+<li>Forgetting to restart the kubelet after changing its config</li>
+<li>Granting cluster-admin for convenience</li>
+<li>Leaving the default service account token mounted in pods that do not need it</li>
+<li>Fixing a benchmark check and not re-running it</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cks-cluster-setup-and-hardening">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-troubleshooting-method-and-scenarios/">Previous: CKA: troubleshooting method and scenarios</a> <a href="../cks-system-hardening-apparmor-seccomp-and-the-host/">Next: CKS: system hardening with AppArmor, seccomp and the host</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

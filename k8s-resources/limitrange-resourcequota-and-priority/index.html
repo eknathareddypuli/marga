@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LimitRange, ResourceQuota and priority classes | Resource management and autoscaling | MARGA by EknathaLabs</title>
+<meta name="description" content="Use LimitRange for defaults and bounds, ResourceQuota to cap a namespace, and PriorityClass to control who wins when capacity is short. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-resources/limitrange-resourcequota-and-priority/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="LimitRange, ResourceQuota and priority classes | Resource management and autoscaling">
+<meta property="og:description" content="Use LimitRange for defaults and bounds, ResourceQuota to cap a namespace, and PriorityClass to control who wins when capacity is short. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-resources/limitrange-resourcequota-and-priority/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"LimitRange, ResourceQuota and priority classes | Resource management and autoscaling","item":"https://marga.eknathalabs.com/skills/k8s-resources/limitrange-resourcequota-and-priority/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"LimitRange, ResourceQuota and priority classes","description":"Use LimitRange for defaults and bounds, ResourceQuota to cap a namespace, and PriorityClass to control who wins when capacity is short.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Resource management and autoscaling","url":"https://marga.eknathalabs.com/skills/k8s-resources/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Resource management and autoscaling</a></p><h1>LimitRange, ResourceQuota and priority classes</h1><p class="lede">Use LimitRange for defaults and bounds, ResourceQuota to cap a namespace, and PriorityClass to control who wins when capacity is short.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Without guardrails, one team can request all the cluster. Namespace level objects set defaults and ceilings, and priorities say which workloads matter when there is not enough for everyone.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>LimitRange defaults, minimums and maximums</li>
+<li>ResourceQuota for compute, storage and object counts</li>
+<li>What happens when a quota blocks a pod</li>
+<li>PriorityClass and preemption</li>
+<li>A model for sharing a cluster</li>
+</ul>
+<h2 id="limitrange">LimitRange</h2>
+<p>A LimitRange in a namespace supplies default requests and limits for containers that omit them and enforces minimum and maximum values per container or pod. Defaults mean no pod is BestEffort by accident, and maximums stop a single container from asking for an entire node.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">LimitRange</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">defaults</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">limits:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Container</span>
+      <span class="hljs-attr">default:</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">512Mi</span>
+      <span class="hljs-attr">defaultRequest:</span>
+        <span class="hljs-attr">cpu:</span> <span class="hljs-string">100m</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">256Mi</span>
+      <span class="hljs-attr">max:</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">2Gi</span></code></pre></div>
+<h2 id="resourcequota">ResourceQuota</h2>
+<p>A ResourceQuota caps the total of requests, limits, storage and object counts in a namespace, for example total CPU requests, number of pods or persistent volume claims. When a quota covers compute resources, every pod must specify those resources or get them from a LimitRange, otherwise creation is rejected with a message naming the quota.</p>
+<h2 id="when-quotas-bite">When quotas bite</h2>
+<p>A request that would exceed the quota is refused at admission with &quot;exceeded quota&quot;. The status of the quota shows used and hard values. Quotas apply at creation, so a Deployment hitting a quota shows a ReplicaSet that cannot create pods, not a Pending pod. Look at ReplicaSet events.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl describe resourcequota -n shop
+kubectl describe rs -n shop | grep -i -A2 <span class="hljs-string">&quot;quota&quot;</span></code></pre></div>
+<h2 id="priority">Priority</h2>
+<p>A PriorityClass assigns an integer priority to pods. The scheduler queues higher priority pods first, and when no node fits can preempt lower priority pods. Use a few classes: system critical for platform components, high for important services, default for most and low for batch that may be displaced. Setting everything to high removes the benefit.</p>
+<h2 id="sharing-a-cluster">Sharing a cluster</h2>
+<p>A common model is one namespace per team with a quota sized to the team share, defaults from a LimitRange, and priorities for production over batch. Review quota use against actual use regularly, and add a report so teams see their own consumption.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">LimitRange, ResourceQuota and priority classes</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">LimitRange</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ResourceQuota</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Admission</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">PriorityClass</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, LimitRange to ResourceQuota; 2, ResourceQuota to Admission; 3, Admission to PriorityClass.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>LimitRange <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Defaults and bounds.</dd><dd><span class="dg-k">If it fails or is weak:</span> Absent.</dd></div><div class="dg-item"><dt>ResourceQuota <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Namespace ceiling.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too small.</dd></div><div class="dg-item"><dt>Admission <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rejects over quota.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unclear errors.</dd></div><div class="dg-item"><dt>PriorityClass <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Order and preemption.</dd><dd><span class="dg-k">If it fails or is weak:</span> Everything high.</dd></div></dl></figure>
+<h2 id="incident-pods-that-were-never-created">Incident: Pods that were never created</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deployment showed zero pods and no Pending ones after a scale up.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy web</span><span class="ln out">NAME   READY   UP-TO-DATE   AVAILABLE</span><span class="ln out">web    2/6     2            2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe rs web-6b5c | grep -i quota</span><span class="ln out">Warning  FailedCreate  ... forbidden: exceeded quota: team-quota, requested: requests.cpu=500m, used: requests.cpu=3800m, limited: requests.cpu=4</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The namespace CPU request quota was nearly used, so new pods were refused when the ReplicaSet tried to create them. There were no Pending pods because pods did not exist. Raising the quota for a justified need, or reducing requests on over-provisioned pods, fixed it. Check ReplicaSet events when pods are missing rather than Pending.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking for Pending pods when the quota refuses creation</li>
+<li>Setting a quota without defaults</li>
+<li>Making every workload high priority</li>
+<li>Setting LimitRange maximums that block legitimate jobs</li>
+<li>Never reviewing quota against usage</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-resources/limitrange-resourcequota-and-priority">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-resources">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cpu-and-memory-behaviour-throttling-and-oom/">Previous: CPU and memory behaviour: throttling and out-of-memory kills</a> <a href="../node-allocatable-pressure-and-eviction/">Next: Node allocatable, pressure and eviction</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

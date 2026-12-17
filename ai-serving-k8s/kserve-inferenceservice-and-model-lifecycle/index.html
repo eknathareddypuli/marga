@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KServe: InferenceService and the model lifecycle | AI model serving on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Deploy models with the InferenceService resource, pick a runtime, choose a deployment mode and roll out new versions with a canary. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="KServe: InferenceService and the model lifecycle | AI model serving on Kubernetes">
+<meta property="og:description" content="Deploy models with the InferenceService resource, pick a runtime, choose a deployment mode and roll out new versions with a canary. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"KServe: InferenceService and the model lifecycle | AI model serving on Kubernetes","item":"https://marga.eknathalabs.com/skills/ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"KServe: InferenceService and the model lifecycle","description":"Deploy models with the InferenceService resource, pick a runtime, choose a deployment mode and roll out new versions with a canary.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"AI model serving on Kubernetes","url":"https://marga.eknathalabs.com/skills/ai-serving-k8s/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AI model serving on Kubernetes</a></p><h1>KServe: InferenceService and the model lifecycle</h1><p class="lede">Deploy models with the InferenceService resource, pick a runtime, choose a deployment mode and roll out new versions with a canary.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>KServe adds a Kubernetes resource called InferenceService. You describe the model and how it should run, and the controller creates the server, the route and the scaling.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The InferenceService resource</li>
+<li>Serving runtimes and model formats</li>
+<li>Raw deployment and serverless modes</li>
+<li>Canary rollouts and traffic splits</li>
+<li>Storage, cache and versioning</li>
+</ul>
+<h2 id="one-resource-per-model">One resource per model</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">serving.kserve.io/v1beta1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">InferenceService</span>
+<span class="hljs-attr">metadata:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">sentiment</span>, <span class="hljs-attr">namespace:</span> <span class="hljs-string">ml</span> }
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">predictor:</span>
+    <span class="hljs-attr">model:</span>
+      <span class="hljs-attr">modelFormat:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">huggingface</span> }
+      <span class="hljs-attr">storageUri:</span> <span class="hljs-string">s3://models/sentiment/v7/</span>
+    <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">1</span>
+    <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">6</span></code></pre></div>
+<p>The controller picks a <strong>ServingRuntime</strong> that supports the model format, starts pods, creates a service and a route, and reports a status you can read with <code>kubectl get inferenceservice</code>.</p>
+<h2 id="deployment-modes">Deployment modes</h2>
+<p>In <strong>serverless mode</strong> KServe uses Knative, which can scale to zero and handles request based scaling. In <strong>raw deployment mode</strong> it creates ordinary Deployments and Services and you scale with HPA or KEDA. Raw mode has fewer moving parts. Serverless mode saves money for models used rarely, but cold starts matter for big models.</p>
+<h2 id="canary">Canary</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">predictor:</span>
+    <span class="hljs-attr">canaryTrafficPercent:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">model:</span>
+      <span class="hljs-attr">storageUri:</span> <span class="hljs-string">s3://models/sentiment/v8/</span></code></pre></div>
+<p>A new revision takes ten percent of traffic while the previous revision keeps the rest. Compare error rate, latency and quality, then raise the share or roll back.</p>
+<h2 id="versioning">Versioning</h2>
+<p>Use a new immutable path for each model version. Reusing a path with new files breaks caches, makes rollback unclear and hides which weights served a request.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">From manifest to traffic</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">InferenceService</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">KServe controller</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Revisions</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Traffic split</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, InferenceService to KServe controller; 2, KServe controller to Revisions; 3, Revisions to Traffic split.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>InferenceService <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Declares the model.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong runtime.</dd></div><div class="dg-item"><dt>KServe controller <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Builds the server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Controller down stalls changes.</dd></div><div class="dg-item"><dt>Revisions <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Old and new pods.</dd><dd><span class="dg-k">If it fails or is weak:</span> Both cost GPUs.</dd></div><div class="dg-item"><dt>Traffic split <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Canary percent.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad share harms users.</dd></div></dl></figure>
+<h2 id="incident-half-the-traffic-got-the-old-model">Incident: Half the traffic got the old model</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new revision served stale weights because a cache was keyed on the path.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get inferenceservice sentiment -n ml</span><span class="ln out">NAME READY PREV LATEST PREVROLLEDOUTREVISION LATESTREADYREVISION</span><span class="ln out">sentiment True 90 10 sentiment-predictor-00006 sentiment-predictor-00007</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A team updated model files in place at the same storage path and deployed a new revision. A node cache keyed on the path kept the older files, so half the pods served the previous model for a day while dashboards showed no errors. They moved to a new immutable path per version, added the model hash to the response headers, and checked it during canaries.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Updating model files in place at the same path</li>
+<li>Using serverless scale to zero for a model with a long load time</li>
+<li>Sending a canary without comparing quality</li>
+<li>Leaving the old revision running after the rollout</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ai-serving-k8s/kserve-inferenceservice-and-model-lifecycle">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ai-serving-k8s">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-shape-of-inference-on-kubernetes/">Previous: The shape of inference on Kubernetes</a> <a href="../llm-d-and-distributed-llm-inference/">Next: llm-d and distributed LLM inference</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

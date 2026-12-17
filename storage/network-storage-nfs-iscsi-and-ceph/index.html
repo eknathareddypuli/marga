@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network storage: NFS, iSCSI and Ceph | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="See how storage is shared over a network with NFS and iSCSI, and what a distributed system such as Ceph adds. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/network-storage-nfs-iscsi-and-ceph/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Network storage: NFS, iSCSI and Ceph | Storage and filesystems">
+<meta property="og:description" content="See how storage is shared over a network with NFS and iSCSI, and what a distributed system such as Ceph adds. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/network-storage-nfs-iscsi-and-ceph/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Network storage: NFS, iSCSI and Ceph | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/network-storage-nfs-iscsi-and-ceph/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Network storage: NFS, iSCSI and Ceph","description":"See how storage is shared over a network with NFS and iSCSI, and what a distributed system such as Ceph adds.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Network storage: NFS, iSCSI and Ceph</h1><p class="lede">See how storage is shared over a network with NFS and iSCSI, and what a distributed system such as Ceph adds.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>When many servers need the same data, or a server&#39;s disk must outlive the server, storage moves onto the network.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>NAS and SAN, and how NFS and iSCSI fit</li>
+<li>Mounting NFS and the options that matter</li>
+<li>iSCSI initiators and targets</li>
+<li>What Ceph is and how it keeps copies</li>
+</ul>
+<h2 id="nas-and-san">NAS and SAN</h2>
+<ul>
+<li><strong>NAS</strong> (network attached storage) shares <strong>files</strong>. Clients see folders. NFS and SMB are NAS protocols.</li>
+<li><strong>SAN</strong> (storage area network) shares <strong>blocks</strong>. Clients see a disk and format it. iSCSI and Fibre Channel are SAN protocols.</li>
+</ul>
+<h2 id="nfs">NFS</h2>
+<p>NFS lets a server export a folder that clients mount like a local one.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>showmount -e nas01</span><span class="ln out">Export list for nas01:</span><span class="ln out">/exports/media 10.0.0.0/24</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mount -t nfs4 -o rw,hard,timeo=600 nas01:/exports/media /mnt/media</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>findmnt /mnt/media</span><span class="ln out">TARGET     SOURCE            FSTYPE OPTIONS</span><span class="ln out">/mnt/media nas01:/exports/media nfs4  rw,relatime,hard,timeo=600</span></code></pre></div>
+<p>Options worth knowing:</p>
+<ul>
+<li><strong>hard</strong> keeps retrying when the server is unreachable, so applications wait instead of getting errors that corrupt data. <strong>soft</strong> gives up and returns an error, which can silently lose writes.</li>
+<li>File ownership uses numbers (UID and GID). If the user is 1001 on the client and 1002 on the server, permissions look wrong. Either keep IDs in sync or use a central directory.</li>
+<li>A client that cannot reach the server may freeze commands such as <code>ls</code> or <code>df</code> on that mount. Applications that hang in uninterruptible sleep (state <code>D</code>) are a common sign.</li>
+</ul>
+<h2 id="iscsi">iSCSI</h2>
+<p>iSCSI carries SCSI commands over ordinary IP. The server that offers a disk is the <strong>target</strong>, and the client is the <strong>initiator</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> iscsiadm -m discovery -t sendtargets -p 10.0.1.20</span><span class="ln out">10.0.1.20:3260,1 iqn.2026-01.example:storage.lun1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> iscsiadm -m node -T iqn.2026-01.example:storage.lun1 -p 10.0.1.20 --login</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>lsblk | grep sdc</span><span class="ln out">sdc      8:32   0  200G  0 disk</span></code></pre></div>
+<p>The new disk is raw; you create a filesystem on it. Use a separate network or VLAN for iSCSI, and <strong>multipath</strong> (two paths to the storage) so one switch failure does not remove the disk.</p>
+<h2 id="ceph">Ceph</h2>
+<p><strong>Ceph</strong> is a distributed storage system that runs on ordinary servers. It offers block (RBD), file (CephFS) and object (RGW, S3 compatible) storage on the same cluster.</p>
+<ul>
+<li><strong>OSDs</strong> store the data, one per disk.</li>
+<li><strong>Monitors</strong> keep the cluster map and need a majority to agree.</li>
+<li>Data is split into objects placed by an algorithm called <strong>CRUSH</strong>, so no central table is needed.</li>
+<li>Each object has copies on different hosts (commonly 3), or is spread with <strong>erasure coding</strong>, which uses less space but costs CPU and repair work.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ceph -s</span><span class="ln out">  cluster:</span><span class="ln out">    health: HEALTH_WARN</span><span class="ln out">            1 osds down</span><span class="ln out">  data:</span><span class="ln out">    pools:   3 pools, 128 pgs</span><span class="ln out">    usage:   4.1 TiB used, 18 TiB / 22 TiB avail</span><span class="ln out">    pgs:     128 active+undersized+degraded</span></code></pre></div>
+<p>A down OSD leaves data with fewer copies than intended, shown as <strong>degraded</strong>. Ceph rebuilds copies on other disks automatically. Replacing the disk quickly keeps the cluster safe, and a full cluster is a serious failure: Ceph stops writes at about 95 percent full to protect itself.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Network storage: NFS, iSCSI and Ceph fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NAS and SAN</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NFS</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">iSCSI</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Ceph</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, NAS and SAN to NFS; 2, NFS to iSCSI; 3, iSCSI to Ceph.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>NAS and SAN <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> NAS (network attached storage) shares files.</dd><dd><span class="dg-k">If it fails or is weak:</span> iSCSI on the same network as general traffic, with no multipath.</dd></div><div class="dg-item"><dt>NFS <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> NFS lets a server export a folder that clients mount like a local one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using soft mounts for data that matters.</dd></div><div class="dg-item"><dt>iSCSI <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> iSCSI carries SCSI commands over ordinary IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Different user IDs on client and server.</dd></div><div class="dg-item"><dt>Ceph <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Ceph is a distributed storage system that runs on ordinary servers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting a Ceph cluster fill past 85 percent.</dd></div></dl></figure>
+<h2 id="incident-the-share-that-froze-every-server">Incident: The share that froze every server</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One NFS server was rebooted, and thirty application servers hung within a minute.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps -eo pid,<span class="hljs-built_in">stat</span>,wchan:20,cmd | grep <span class="hljs-string">&#x27; D &#x27;</span></span><span class="ln out">2231 D    nfs_wait_bit_killable  /opt/app/report-worker</span><span class="ln out">2240 D    nfs_wait_bit_killable  df -h</span></code></pre></div>
+<p>The applications were mounted with <code>hard</code>, so they waited for the server, which is the safe choice for data but blocks everything. Because even <code>df -h</code> touched the mount, monitoring checks hung too. The NFS server came back after 12 minutes and everything resumed. The fix was to make the exports highly available, and to stop monitoring scripts calling <code>df</code> on network mounts without a timeout.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using soft mounts for data that matters</li>
+<li>Different user IDs on client and server</li>
+<li>iSCSI on the same network as general traffic, with no multipath</li>
+<li>Letting a Ceph cluster fill past 85 percent</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/network-storage-nfs-iscsi-and-ceph">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../lvm-and-raid/">Previous: LVM and RAID</a> <a href="../performance-backups-and-troubleshooting/">Next: Performance, backups and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

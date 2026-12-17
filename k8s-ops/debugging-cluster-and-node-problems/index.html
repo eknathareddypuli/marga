@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging cluster and node problems | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Find the cause of NotReady nodes, Pending pods, evictions and a slow API server using an ordered checklist. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/debugging-cluster-and-node-problems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging cluster and node problems | Kubernetes administration and operations">
+<meta property="og:description" content="Find the cause of NotReady nodes, Pending pods, evictions and a slow API server using an ordered checklist. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/debugging-cluster-and-node-problems/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging cluster and node problems | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/debugging-cluster-and-node-problems/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging cluster and node problems","description":"Find the cause of NotReady nodes, Pending pods, evictions and a slow API server using an ordered checklist.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Debugging cluster and node problems</h1><p class="lede">Find the cause of NotReady nodes, Pending pods, evictions and a slow API server using an ordered checklist.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Cluster problems feel dramatic, but they respond to an ordered method: confirm the symptom, find the layer (workload, node, control plane, network), gather evidence, change one thing, and verify. This lesson gives you the checks and commands for the failures you will meet most.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Triage from workload to node to control plane</li>
+<li>Diagnose a NotReady node</li>
+<li>Diagnose Pending pods and evictions</li>
+<li>Check the control plane and API server health</li>
+</ul>
+<h2 id="order-of-checks">Order of checks</h2>
+<p>Start at the symptom. A pod problem: <code>kubectl describe pod</code> (events), <code>kubectl logs --previous</code>. If the pod is fine, look at the node: <code>kubectl get nodes</code>, <code>kubectl describe node</code>. If several nodes or the API misbehave, look at the control plane. Resist changing things before you know which layer is at fault.</p>
+<h2 id="notready-nodes">NotReady nodes</h2>
+<p><code>kubectl describe node</code> shows conditions: Ready, MemoryPressure, DiskPressure, PIDPressure, NetworkUnavailable. On the node, check <code>systemctl status kubelet</code>, <code>journalctl -u kubelet -n 100</code>, the container runtime (<code>crictl ps</code>, <code>systemctl status containerd</code>), disk space and inodes (<code>df -h</code>, <code>df -i</code>), memory, and the network plugin pods. Common causes: full disk, a stopped kubelet or runtime, expired certificates, or lost network.</p>
+<h2 id="pending-and-evicted-pods">Pending and evicted pods</h2>
+<p>A Pending pod shows the reason in events: insufficient CPU or memory, node selector or affinity mismatch, untolerated taints, unbound volume claims. Evicted pods usually indicate node pressure (often ephemeral storage or memory); look at which pods use the most and at requests. CrashLoopBackOff and ImagePullBackOff are workload-level problems, not node-level.</p>
+<h2 id="control-plane-health">Control plane health</h2>
+<p>Check <code>kubectl get --raw=/readyz?verbose</code>, API server logs, etcd health and disk latency, and certificate expiry (<code>kubeadm certs check-expiration</code>). A slow API often comes from etcd latency, an overloaded API server due to a misbehaving client making huge list calls, or admission webhooks that time out and block writes.</p>
+<h2 id="close-the-loop">Close the loop</h2>
+<p>Record the timeline, the cause, the fix and a prevention (an alert on disk usage or certificate expiry, a quota, a runbook). Practise these in a test cluster so the first time is not production.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A node is NotReady and kubelet logs say &quot;no space left on device&quot;. What do you check next?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Disk usage and inodes on the node, especially image storage and logs, then free space or resize.</p><p>Common cause.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging cluster and node problems fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Order of checks</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">NotReady nodes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Pending and evicted pods</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Control plane health</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Close the loop</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Order of checks to NotReady nodes; 2, NotReady nodes to Pending and evicted pods; 3, Pending and evicted pods to Control plane health; 4, Control plane health to Close the loop.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Order of checks <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Start at the symptom. A pod problem: kubectl describe pod (events), kubectl logs --previous.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting things before looking at events.</dd></div><div class="dg-item"><dt>NotReady nodes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubectl describe node shows conditions: Ready, MemoryPressure, DiskPressure, PIDPressure, NetworkUnavailable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring node conditions.</dd></div><div class="dg-item"><dt>Pending and evicted pods <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A Pending pod shows the reason in events: insufficient CPU or memory, node selector or affinity mismatch, untolerated taints, unbound volume claims.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Control plane health <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check kubectl get --raw=/readyz?verbose, API server logs, etcd health and disk latency, and certificate expiry (kubeadm certs check-expiration).</dd><dd><span class="dg-k">If it fails or is weak:</span> No monitoring of certificate expiry.</dd></div><div class="dg-item"><dt>Close the loop <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Record the timeline, the cause, the fix and a prevention (an alert on disk usage or certificate expiry, a quota, a runbook).</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-certificates-expired">Incident: Certificates expired</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>All kubectl commands failed with a certificate error one morning.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">Unable to connect to the server: x509: certificate has expired or is not yet valid</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> kubeadm certs check-expiration | <span class="hljs-built_in">head</span> -4</span><span class="ln out">CERTIFICATE  EXPIRES  RESIDUAL TIME</span><span class="ln out">admin.conf   Mar 01, 2025 02:11 UTC  &lt;invalid&gt;</span></code></pre></div>
+<p>The cluster certificates, issued a year earlier, had expired. The team renewed them with kubeadm, restarted the control plane components, then added a monitor on expiry dates and an annual upgrade schedule that renews them automatically.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting things before looking at events</li>
+<li>Ignoring node conditions</li>
+<li>No monitoring of certificate expiry</li>
+<li>Debugging the wrong layer</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/debugging-cluster-and-node-problems">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-policies-and-pod-security/">Previous: Network policies and pod security</a> <a href="../control-plane-monitoring-and-slos/">Next: Monitoring the control plane and setting SLOs</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

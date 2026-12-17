@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ansible at scale, testing and working with Terraform | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Roll out changes safely with serial batches and limits, test roles with linting and Molecule, scale connections, and divide the work between Terraform and Ansible. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/ansible-at-scale/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Ansible at scale, testing and working with Terraform | Ansible and configuration management">
+<meta property="og:description" content="Roll out changes safely with serial batches and limits, test roles with linting and Molecule, scale connections, and divide the work between Terraform and Ansible. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/ansible-at-scale/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Ansible at scale, testing and working with Terraform | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/ansible-at-scale/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ansible at scale, testing and working with Terraform","description":"Roll out changes safely with serial batches and limits, test roles with linting and Molecule, scale connections, and divide the work between Terraform and Ansible.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Ansible at scale, testing and working with Terraform</h1><p class="lede">Roll out changes safely with serial batches and limits, test roles with linting and Molecule, scale connections, and divide the work between Terraform and Ansible.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Running a playbook against three servers is easy. Running it against three hundred during business hours means batches, health checks, a way to stop, and tests that run before the change reaches anyone.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Rolling updates with <code>serial</code> and failure limits</li>
+<li>Linting and testing roles</li>
+<li>Performance settings for large inventories</li>
+<li>Where Ansible stops and Terraform starts</li>
+<li>A controller such as AWX or a pipeline</li>
+</ul>
+<h2 id="rolling-updates">Rolling updates</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Rolling</span> <span class="hljs-string">update</span> <span class="hljs-string">of</span> <span class="hljs-string">the</span> <span class="hljs-string">web</span> <span class="hljs-string">tier</span>
+  <span class="hljs-attr">hosts:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">become:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">serial:</span> <span class="hljs-string">&quot;20%&quot;</span>
+  <span class="hljs-attr">max_fail_percentage:</span> <span class="hljs-number">10</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Take</span> <span class="hljs-string">the</span> <span class="hljs-string">host</span> <span class="hljs-string">out</span> <span class="hljs-string">of</span> <span class="hljs-string">the</span> <span class="hljs-string">load</span> <span class="hljs-string">balancer</span>
+      <span class="hljs-attr">ansible.builtin.command:</span> <span class="hljs-string">/opt/tools/lb-drain</span> {{ <span class="hljs-string">inventory_hostname</span> }}
+      <span class="hljs-attr">delegate_to:</span> <span class="hljs-string">localhost</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Update</span> <span class="hljs-string">the</span> <span class="hljs-string">application</span>
+      <span class="hljs-attr">ansible.builtin.apt:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">shop-app</span>
+        <span class="hljs-attr">state:</span> <span class="hljs-string">latest</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Wait</span> <span class="hljs-string">for</span> <span class="hljs-string">the</span> <span class="hljs-string">health</span> <span class="hljs-string">endpoint</span>
+      <span class="hljs-attr">ansible.builtin.uri:</span>
+        <span class="hljs-attr">url:</span> <span class="hljs-string">&quot;http://localhost:8080/health&quot;</span>
+        <span class="hljs-attr">status_code:</span> <span class="hljs-number">200</span>
+      <span class="hljs-attr">register:</span> <span class="hljs-string">health</span>
+      <span class="hljs-attr">retries:</span> <span class="hljs-number">10</span>
+      <span class="hljs-attr">delay:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">until:</span> <span class="hljs-string">health.status</span> <span class="hljs-string">==</span> <span class="hljs-number">200</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Put</span> <span class="hljs-string">the</span> <span class="hljs-string">host</span> <span class="hljs-string">back</span>
+      <span class="hljs-attr">ansible.builtin.command:</span> <span class="hljs-string">/opt/tools/lb-enable</span> {{ <span class="hljs-string">inventory_hostname</span> }}
+      <span class="hljs-attr">delegate_to:</span> <span class="hljs-string">localhost</span></code></pre></div>
+<ul>
+<li><code>serial</code> updates a batch at a time instead of everything at once</li>
+<li><code>max_fail_percentage</code> aborts the play when too many hosts fail</li>
+<li><code>retries</code> with <code>until</code> waits for readiness rather than guessing a sleep</li>
+<li><code>delegate_to</code> runs a task on another machine such as a load balancer or localhost</li>
+<li><code>any_errors_fatal: true</code> stops the whole play at the first failure when a partial rollout is worse</li>
+</ul>
+<h2 id="test-before-you-roll">Test before you roll</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible-lint site.yml
+yamllint .
+ansible-playbook site.yml --syntax-check
+ansible-playbook site.yml --check --diff --<span class="hljs-built_in">limit</span> web1.example.com</code></pre></div>
+<p>For roles, <strong>Molecule</strong> creates a throwaway container or VM, applies the role, runs it a second time to prove idempotence, then runs verification checks. A pipeline that runs lint, Molecule and a staging run catches most mistakes before production.</p>
+<h2 id="speed">Speed</h2>
+<ul>
+<li>Turn off <code>gather_facts</code> or use <code>gather_subset</code> when you do not need all facts</li>
+<li>Raise <code>forks</code> (parallel connections, default 5) to match your control node and network</li>
+<li>Enable SSH connection reuse (<code>ControlPersist</code>) and pipelining</li>
+<li>Use <code>strategy: free</code> only when hosts are independent</li>
+<li>Avoid loops that call a module once per item when it accepts a list</li>
+</ul>
+<h2 id="ansible-and-terraform">Ansible and Terraform</h2>
+<p>They solve neighbouring problems and work well together.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Question</th>
+<th>Better fit</th>
+</tr>
+</thead><tbody><tr>
+<td>Create networks, servers, databases, load balancers</td>
+<td>Terraform</td>
+</tr>
+<tr>
+<td>Install packages, render configuration, manage users on a server</td>
+<td>Ansible</td>
+</tr>
+<tr>
+<td>Keep a machine matching a description over time</td>
+<td>Ansible, or rebuild from an image</td>
+</tr>
+<tr>
+<td>Build the server image once</td>
+<td>A tool such as Packer, then Ansible inside it</td>
+</tr>
+</tbody></table></div>
+<p>A common flow: Terraform creates instances and outputs addresses, a dynamic inventory reads them, and Ansible configures them. For container and Kubernetes workloads, immutable images often replace much of host configuration, but Ansible still manages the hosts that run them.</p>
+<h2 id="running-it-for-a-team">Running it for a team</h2>
+<p>Running playbooks from laptops makes results depend on who ran them. A shared controller (AWX or the supported Automation Platform) or a CI pipeline gives you credentials kept in one place, job history, role-based access, scheduling and a standard environment.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A play with serial: 2 targets ten hosts and the third host in the first batch fails. What happens to the remaining hosts?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Hosts already processed stay changed. Whether the remaining batches run depends on settings: by default the play continues for hosts that have not failed, but max_fail_percentage or any_errors_fatal can stop it.</p><p>Decide your stop rule before the rollout, not during it.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A safe fleet rollout</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Lint and test</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Canary batch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Serial waves</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Verify</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Lint and test to Canary batch; 2, Canary batch to Serial waves; 3, Serial waves to Verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Lint and test <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ansible-lint, Molecule and check mode on a test host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping tests sends mistakes to every server at once.</dd></div><div class="dg-item"><dt>Canary batch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Update one small batch first and verify health.</dd><dd><span class="dg-k">If it fails or is weak:</span> A canary without a health check proves nothing.</dd></div><div class="dg-item"><dt>Serial waves <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Continue in batches, draining and restoring each host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without a failure limit one bad change spreads fleet-wide.</dd></div><div class="dg-item"><dt>Verify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check version, health and error rates after each wave.</dd><dd><span class="dg-k">If it fails or is weak:</span> No verification means failures are found by users.</dd></div></dl></figure>
+<h2 id="incident-the-update-that-went-to-every-server-at-once">Incident: the update that went to every server at once</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A playbook with no <code>serial</code> upgraded a library on all web servers simultaneously. The new version had a startup bug, and every server was down at the same moment.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ansible-playbook upgrade.yml --list-hosts | <span class="hljs-built_in">tail</span> -1</span><span class="ln out">  hosts (240):</span></code></pre></div>
+<p>The team added <code>serial</code> with a canary batch, a health check between waves and <code>max_fail_percentage</code>, and made the pipeline refuse to run a production playbook that has none of these.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running all hosts at once during business hours</li>
+<li>Using fixed sleeps instead of health checks</li>
+<li>Using Ansible to create and destroy cloud infrastructure that Terraform already owns</li>
+<li>Letting laptops run production changes</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/ansible-at-scale">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vault-secrets-and-safe-practice/">Previous: Ansible Vault, secrets and safe practice</a> <a href="../dynamic-inventory-for-cloud/">Next: Dynamic inventory for cloud environments</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLSA, provenance and Sigstore in pipelines | DevSecOps: SAST, DAST, SBOM, SLSA and Sigstore | MARGA by EknathaLabs</title>
+<meta name="description" content="Build artifacts on a hardened pipeline, attach signed provenance and an SBOM, and sign keylessly with Sigstore so consumers can verify who built what. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/devsecops-pipeline/slsa-provenance-and-sigstore-in-pipelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SLSA, provenance and Sigstore in pipelines | DevSecOps: SAST, DAST, SBOM, SLSA and Sigstore">
+<meta property="og:description" content="Build artifacts on a hardened pipeline, attach signed provenance and an SBOM, and sign keylessly with Sigstore so consumers can verify who built what. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/devsecops-pipeline/slsa-provenance-and-sigstore-in-pipelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SLSA, provenance and Sigstore in pipelines | DevSecOps: SAST, DAST, SBOM, SLSA and Sigstore","item":"https://marga.eknathalabs.com/skills/devsecops-pipeline/slsa-provenance-and-sigstore-in-pipelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SLSA, provenance and Sigstore in pipelines","description":"Build artifacts on a hardened pipeline, attach signed provenance and an SBOM, and sign keylessly with Sigstore so consumers can verify who built what.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"DevSecOps: SAST, DAST, SBOM, SLSA and Sigstore","url":"https://marga.eknathalabs.com/skills/devsecops-pipeline/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">DevSecOps: SAST, DAST, SBOM, SLSA and Sigstore</a></p><h1>SLSA, provenance and Sigstore in pipelines</h1><p class="lede">Build artifacts on a hardened pipeline, attach signed provenance and an SBOM, and sign keylessly with Sigstore so consumers can verify who built what.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A signature and a provenance record turn &quot;this image came from our registry&quot; into &quot;this image was built from this commit by this workflow, and nobody changed it since&quot;. That is what supply chain frameworks ask for.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What SLSA asks for at each level</li>
+<li>Provenance and attestations</li>
+<li>Keyless signing with Sigstore in CI</li>
+<li>A pipeline job that builds, signs and attests</li>
+<li>Verifying at the point of use</li>
+</ul>
+<h2 id="slsa-levels">SLSA levels</h2>
+<p>SLSA is a set of levels for build integrity. Level 1 asks that the build produces provenance that says how the artifact was made. Level 2 asks that a hosted build service generates and signs that provenance, so a user cannot forge it. Level 3 adds a hardened build platform where runs are isolated from each other and the signing keys are out of reach of the build steps. Use the levels as a roadmap and pick the next one you can reach.</p>
+<h2 id="provenance-and-attestations">Provenance and attestations</h2>
+<p><strong>Provenance</strong> records the source repository and commit, the builder, the build steps and the inputs. An <strong>attestation</strong> is a signed statement about an artifact, in a standard envelope, such as its provenance, its SBOM or a test result. Consumers verify the signature and then read the statement, which is much stronger than trusting a tag or a name.</p>
+<h2 id="sigstore-and-keyless-signing">Sigstore and keyless signing</h2>
+<p>Sigstore provides signing without long lived private keys. The CI job proves its identity with an OpenID Connect token, a short lived certificate is issued for that identity, the signature is made, and the event is written to a public transparency log. Verifiers check the signature, the certificate&#39;s identity and its issuer. There is no key to steal, but the workflow that can sign becomes the thing to protect.</p>
+<h2 id="a-pipeline-job">A pipeline job</h2>
+<p>This workflow builds an image, then signs it by digest and attaches an SBOM. The job needs the permission to request an identity token and to write to the registry package storage, and nothing more.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">name:</span> <span class="hljs-string">release</span>
+<span class="hljs-attr">on:</span>
+  <span class="hljs-attr">push:</span>
+    <span class="hljs-attr">tags:</span> [<span class="hljs-string">&quot;v*&quot;</span>]
+<span class="hljs-attr">permissions:</span>
+  <span class="hljs-attr">contents:</span> <span class="hljs-string">read</span>
+<span class="hljs-attr">jobs:</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">runs-on:</span> <span class="hljs-string">ubuntu-24.04</span>
+    <span class="hljs-attr">permissions:</span>
+      <span class="hljs-attr">contents:</span> <span class="hljs-string">read</span>
+      <span class="hljs-attr">packages:</span> <span class="hljs-string">write</span>
+      <span class="hljs-attr">id-token:</span> <span class="hljs-string">write</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v6</span>  <span class="hljs-comment"># pin to the reviewed commit SHA in your repository</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Build</span> <span class="hljs-string">and</span> <span class="hljs-string">push</span>
+        <span class="hljs-attr">id:</span> <span class="hljs-string">build</span>
+        <span class="hljs-attr">run:</span> <span class="hljs-string">|
+          docker build -t ghcr.io/example/shop-api:${GITHUB_REF_NAME} .
+          docker push ghcr.io/example/shop-api:${GITHUB_REF_NAME}
+          echo &quot;digest=$(docker inspect --format=&#x27;{{index .RepoDigests 0}}&#x27; ghcr.io/example/shop-api:${GITHUB_REF_NAME})&quot; &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
+</span>      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Sign</span> <span class="hljs-string">and</span> <span class="hljs-string">attest</span>
+        <span class="hljs-attr">run:</span> <span class="hljs-string">|
+          cosign sign --yes &quot;${{ steps.build.outputs.digest }}&quot;
+          syft &quot;${{ steps.build.outputs.digest }}&quot; -o cyclonedx-json=sbom.cdx.json
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json &quot;${{ steps.build.outputs.digest }}&quot;</span></code></pre></div>
+<p>Sign the digest, never the tag. Pin the third party actions and tools by commit SHA, and run builds for release only from protected branches or tags.</p>
+<h2 id="verifying">Verifying</h2>
+<p>Verification belongs where the artifact is used. In the deploy step and in the cluster admission policy, check that a signature exists for the digest, and that the certificate identity matches your release workflow on the expected branch or tag, and the issuer is the expected one. A loose pattern that accepts any workflow in the organisation lets a test job sign a release.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cosign verify ghcr.io/example/shop-api@sha256:41be0d20 \
+  --certificate-identity-regexp <span class="hljs-string">&#x27;^https://github.com/example/shop/.github/workflows/release.yml@refs/tags/v&#x27;</span> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com</code></pre></div>
+<h2 id="hardening-the-build">Hardening the build</h2>
+<p>Keep build steps reproducible by pinning base images by digest and dependencies by lock file. Do not let pull requests from forks reach secrets or signing. Separate the job that runs untrusted code from the job that signs. Keep logs and attestations for the retention period your auditors need.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">SLSA, provenance and Sigstore in pipelines</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="16.7" y2="83.3"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Source commit</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Hardened build</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Sign and attest</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Verify at deploy</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Source commit to Hardened build; 2, Hardened build to Sign and attest; 3, Sign and attest to Verify at deploy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Source commit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Reviewed on a protected branch.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unreviewed push.</dd></div><div class="dg-item"><dt>Hardened build <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Isolated, produces provenance.</dd><dd><span class="dg-k">If it fails or is weak:</span> Shared runner.</dd></div><div class="dg-item"><dt>Sign and attest <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Keyless, logged in a transparency log.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong identity allowed.</dd></div><div class="dg-item"><dt>Verify at deploy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Identity, issuer and digest.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not enforced.</dd></div></dl></figure>
+<h2 id="incident-signed-by-the-wrong-workflow">Incident: Signed by the wrong workflow</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An image signed by a test workflow was accepted because the identity check matched any workflow in the organisation.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>cosign verify ghcr.io/example/shop-api@sha256:41be0d20 --certificate-identity-regexp <span class="hljs-string">&#x27;^https://github.com/example/&#x27;</span> --certificate-oidc-issuer https://token.actions.githubusercontent.com | <span class="hljs-built_in">head</span> -c 100</span><span class="ln out">Verification for ghcr.io/example/shop-api@sha256:41be0d20 --</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The regular expression was too broad. It was tightened to the release workflow on version tags, a protected environment was added for the signing job, and the admission policy now fails any other identity.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Signing tags instead of digests</li>
+<li>Accepting any identity from the right issuer</li>
+<li>Letting untrusted pull request code run in the signing job</li>
+<li>Not storing attestations with the artifact</li>
+<li>Verifying only in CI and never at admission</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/devsecops-pipeline/slsa-provenance-and-sigstore-in-pipelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/devsecops-pipeline">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dependencies-sbom-and-license-risk/">Previous: Dependencies, SBOMs and license risk</a> <a href="../dast-iac-scanning-and-pipeline-gates/">Next: DAST, IaC scanning and pipeline gates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

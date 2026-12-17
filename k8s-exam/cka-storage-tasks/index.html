@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: storage tasks | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Handle persistent storage tasks: create volumes and claims that bind, use storage classes and dynamic provisioning, choose access modes and reclaim policies, mount volumes in pods and expand claims..">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-storage-tasks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: storage tasks | CKA and CKS exam practice">
+<meta property="og:description" content="Handle persistent storage tasks: create volumes and claims that bind, use storage classes and dynamic provisioning, choose access modes and reclaim policies, mount volumes in pods and expand claims..">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-storage-tasks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: storage tasks | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-storage-tasks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: storage tasks","description":"Handle persistent storage tasks: create volumes and claims that bind, use storage classes and dynamic provisioning, choose access modes and reclaim policies, mount volumes in pods and expand claims.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: storage tasks</h1><p class="lede">Handle persistent storage tasks: create volumes and claims that bind, use storage classes and dynamic provisioning, choose access modes and reclaim policies, mount volumes in pods and expand claims.</p><p class="small">12 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Storage is the smallest CKA domain by weight, about a tenth, yet the tasks are specific and a single wrong field stops a claim from binding. The Kubernetes module explains the model. Here you practise the objects and the failure patterns.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>PersistentVolumes, claims and how binding works</li>
+<li>StorageClasses and dynamic provisioning</li>
+<li>Access modes, volume modes and reclaim policies</li>
+<li>Mounting, expanding and debugging claims</li>
+</ul>
+<h2 id="the-objects">The objects</h2>
+<p>A <strong>PersistentVolume</strong> (PV) is a piece of storage in the cluster. A <strong>PersistentVolumeClaim</strong> (PVC) is a request for storage by a user. A pod mounts a claim, not the volume directly. A <strong>StorageClass</strong> describes a kind of storage and how to provision it dynamically.</p>
+<p>A static volume, backed by a directory on a node, as used in exercises:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PersistentVolume</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">pv-data</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">capacity:</span>
+    <span class="hljs-attr">storage:</span> <span class="hljs-string">5Gi</span>
+  <span class="hljs-attr">accessModes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">ReadWriteOnce</span>
+  <span class="hljs-attr">persistentVolumeReclaimPolicy:</span> <span class="hljs-string">Retain</span>
+  <span class="hljs-attr">storageClassName:</span> <span class="hljs-string">manual</span>
+  <span class="hljs-attr">hostPath:</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">/mnt/data</span></code></pre></div>
+<p>A claim that can bind to it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PersistentVolumeClaim</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">data</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">accessModes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">ReadWriteOnce</span>
+  <span class="hljs-attr">resources:</span>
+    <span class="hljs-attr">requests:</span>
+      <span class="hljs-attr">storage:</span> <span class="hljs-string">2Gi</span>
+  <span class="hljs-attr">storageClassName:</span> <span class="hljs-string">manual</span></code></pre></div>
+<p>Binding requires the claim&#39;s class, access modes and capacity request to be satisfied by a volume: the volume must be at least as large, include the requested access mode and match the storage class name. A claim without a storage class name uses the cluster&#39;s default class if one exists; set <code>storageClassName: &quot;&quot;</code> to request a volume with no class.</p>
+<h2 id="use-the-claim-in-a-pod">Use the claim in a pod</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Pod</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">nginx:1.27</span>
+      <span class="hljs-attr">volumeMounts:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">data</span>
+          <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/usr/share/nginx/html</span>
+  <span class="hljs-attr">volumes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">data</span>
+      <span class="hljs-attr">persistentVolumeClaim:</span>
+        <span class="hljs-attr">claimName:</span> <span class="hljs-string">data</span></code></pre></div>
+<p>The claim must be in the same namespace as the pod. Volumes themselves are cluster-scoped.</p>
+<h2 id="access-modes">Access modes</h2>
+<ul>
+<li><code>ReadWriteOnce</code> (RWO): mounted read-write by one node</li>
+<li><code>ReadOnlyMany</code> (ROX): mounted read-only by many nodes</li>
+<li><code>ReadWriteMany</code> (RWX): mounted read-write by many nodes</li>
+<li><code>ReadWriteOncePod</code> (RWOP): mounted read-write by one pod only</li>
+</ul>
+<p>Not every storage type supports every mode, so a request for RWX on a block disk will not bind. RWO is per node, so several pods on the same node can share it.</p>
+<h2 id="storageclasses-and-dynamic-provisioning">StorageClasses and dynamic provisioning</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">storage.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">StorageClass</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">fast</span>
+<span class="hljs-attr">provisioner:</span> <span class="hljs-string">example.com/provisioner</span>
+<span class="hljs-attr">reclaimPolicy:</span> <span class="hljs-string">Delete</span>
+<span class="hljs-attr">allowVolumeExpansion:</span> <span class="hljs-literal">true</span>
+<span class="hljs-attr">volumeBindingMode:</span> <span class="hljs-string">WaitForFirstConsumer</span></code></pre></div>
+<p>With dynamic provisioning, creating a claim that names the class makes the provisioner create a volume. <code>WaitForFirstConsumer</code> delays binding until a pod is scheduled, so the volume is created where the pod can use it; that is why a claim can stay <code>Pending</code> until a pod uses it, and that is not an error. A default class is marked with the annotation <code>storageclass.kubernetes.io/is-default-class: &quot;true&quot;</code>.</p>
+<h2 id="reclaim-policy">Reclaim policy</h2>
+<p>What happens to the volume when its claim is deleted:</p>
+<ul>
+<li><code>Retain</code>: the volume stays with its data and must be cleaned manually; it shows <code>Released</code> and will not bind again until the old claim reference is cleared</li>
+<li><code>Delete</code>: the volume and the backing storage are deleted</li>
+<li><code>Recycle</code> is deprecated</li>
+</ul>
+<p>You can change the policy on an existing PV with <code>kubectl patch pv pv-data -p &#39;{&quot;spec&quot;:{&quot;persistentVolumeReclaimPolicy&quot;:&quot;Retain&quot;}}&#39;</code>.</p>
+<h2 id="expanding-a-claim">Expanding a claim</h2>
+<p>If the class allows expansion, edit the claim and increase <code>spec.resources.requests.storage</code>. The size can only grow. Some drivers need the pod to restart before the filesystem resize completes, and the claim shows conditions describing progress.</p>
+<h2 id="other-volume-types">Other volume types</h2>
+<p>Know the short list: <code>emptyDir</code> (scratch space that lives as long as the pod), <code>hostPath</code> (a path on the node, risky), <code>configMap</code> and <code>secret</code> (configuration), <code>projected</code>, and <code>persistentVolumeClaim</code>. Tasks may ask for two containers sharing an <code>emptyDir</code>.</p>
+<h2 id="debug-a-claim">Debug a claim</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pv,pvc -A
+kubectl describe pvc data -n shop
+kubectl get storageclass
+kubectl describe pod app -n shop</code></pre></div>
+<p>The events on the claim and pod show what is missing: no matching volume, no class, a provisioner that is not running or a node that cannot mount.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pvs = [{<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;pv-data&quot;</span>, <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">5</span>, <span class="hljs-string">&quot;modes&quot;</span>: {<span class="hljs-string">&quot;RWO&quot;</span>}, <span class="hljs-string">&quot;cls&quot;</span>: <span class="hljs-string">&quot;manual&quot;</span>, <span class="hljs-string">&quot;free&quot;</span>: <span class="hljs-literal">True</span>}]
+claim = {<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&quot;modes&quot;</span>: {<span class="hljs-string">&quot;RWO&quot;</span>}, <span class="hljs-string">&quot;cls&quot;</span>: <span class="hljs-string">&quot;manual&quot;</span>}
+<span class="hljs-keyword">match</span> = [p[<span class="hljs-string">&quot;name&quot;</span>] <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> pvs <span class="hljs-keyword">if</span> p[<span class="hljs-string">&quot;free&quot;</span>] <span class="hljs-keyword">and</span> p[<span class="hljs-string">&quot;size&quot;</span>] &gt;= claim[<span class="hljs-string">&quot;size&quot;</span>] <span class="hljs-keyword">and</span> claim[<span class="hljs-string">&quot;modes&quot;</span>] &lt;= p[<span class="hljs-string">&quot;modes&quot;</span>] <span class="hljs-keyword">and</span> p[<span class="hljs-string">&quot;cls&quot;</span>] == claim[<span class="hljs-string">&quot;cls&quot;</span>]]
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;binds to:&quot;</span>, <span class="hljs-keyword">match</span>)</code></pre></div>
+<figure class="dg" style="--rows:4"><figcaption class="dg-title">From claim to mounted storage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="12.5" x2="30.0" y2="37.5"/><line x1="30.0" y1="37.5" x2="50.0" y2="37.5"/><line x1="50.0" y1="37.5" x2="70.0" y2="37.5"/><line x1="70.0" y1="37.5" x2="90.0" y2="37.5"/><line x1="50.0" y1="37.5" x2="50.0" y2="87.5"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:12.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">StorageClass</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">PersistentVolumeClaim</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">PersistentVolume</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Pod</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Container path</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:87.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Reclaim policy</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, StorageClass to PersistentVolumeClaim; 2, PersistentVolumeClaim to PersistentVolume; 3, PersistentVolume to Pod; 4, Pod to Container path; 5, PersistentVolume to Reclaim policy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>StorageClass <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Type of storage and provisioner.</dd><dd><span class="dg-k">If it fails or is weak:</span> No default class set.</dd></div><div class="dg-item"><dt>PersistentVolumeClaim <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Size, mode and class requested.</dd><dd><span class="dg-k">If it fails or is weak:</span> Class name typo.</dd></div><div class="dg-item"><dt>PersistentVolume <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Static or dynamically created.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too small or wrong mode.</dd></div><div class="dg-item"><dt>Pod <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mounts the claim by name.</dd><dd><span class="dg-k">If it fails or is weak:</span> Claim in another namespace.</dd></div><div class="dg-item"><dt>Container path <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Data visible at the mount path.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong mountPath.</dd></div><div class="dg-item"><dt>Reclaim policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Retain or delete on claim removal.</dd><dd><span class="dg-k">If it fails or is weak:</span> Data lost on Delete.</dd></div></dl></figure>
+<h2 id="incident-the-claim-that-stayed-pending">Incident: The claim that stayed Pending</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A claim stayed Pending, and the candidate suspected the provisioner. A pod using it had never been created.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc data -n shop</span><span class="ln out">NAME   STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS   AGE</span><span class="ln out">data   Pending                                      fast           6m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pvc data -n shop</span><span class="ln out">Events:</span><span class="ln out">  Normal  WaitForFirstConsumer  6m  persistentvolume-controller  waiting for first consumer to be created before binding</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The storage class used <code>WaitForFirstConsumer</code>, so nothing bound until a pod referenced the claim. The event said so plainly. Creating the pod made the volume appear and the claim bind. Reading the events before changing anything saved time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Requesting a size or mode no volume can satisfy</li>
+<li>A storage class name mismatch between PV and PVC</li>
+<li>Creating the claim in a different namespace from the pod</li>
+<li>Expecting a Pending claim to bind before any pod uses it, with WaitForFirstConsumer</li>
+<li>Forgetting that Retain leaves volumes Released and not reusable until cleaned</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-storage-tasks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-services-ingress-gateway-api-and-dns-tasks/">Previous: CKA: services, Ingress, Gateway API and DNS tasks</a> <a href="../cka-troubleshooting-method-and-scenarios/">Next: CKA: troubleshooting method and scenarios</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

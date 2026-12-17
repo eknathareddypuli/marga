@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network policies and pod security | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Restrict pod-to-pod traffic with network policies and restrict what containers may do with Pod Security Standards. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/network-policies-and-pod-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Network policies and pod security | Kubernetes administration and operations">
+<meta property="og:description" content="Restrict pod-to-pod traffic with network policies and restrict what containers may do with Pod Security Standards. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/network-policies-and-pod-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Network policies and pod security | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/network-policies-and-pod-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Network policies and pod security","description":"Restrict pod-to-pod traffic with network policies and restrict what containers may do with Pod Security Standards.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Network policies and pod security</h1><p class="lede">Restrict pod-to-pod traffic with network policies and restrict what containers may do with Pod Security Standards.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>By default every pod can talk to every other pod, and a container can ask for powers it should not have. Two features close those gaps: NetworkPolicies limit traffic, and Pod Security Admission limits what pods can request. Together they contain damage when something is compromised.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Write a default-deny NetworkPolicy and add allowances</li>
+<li>Know that a policy needs a network plugin that enforces it</li>
+<li>Apply Pod Security Standards by namespace</li>
+<li>Harden containers with a security context</li>
+</ul>
+<h2 id="default-deny-then-allow">Default deny, then allow</h2>
+<p>A NetworkPolicy selects pods and lists allowed ingress and egress. Once any policy selects a pod for a direction, only listed traffic is allowed in that direction.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default-deny</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">podSelector:</span> {}
+  <span class="hljs-attr">policyTypes:</span> [<span class="hljs-string">&quot;Ingress&quot;</span>, <span class="hljs-string">&quot;Egress&quot;</span>]</code></pre></div>
+<p>Then add narrow policies, for instance letting the web pods reach the API pods on one port, and allowing DNS egress. Remember DNS or everything breaks.</p>
+<h2 id="enforcement">Enforcement</h2>
+<p>Policies are enforced by the network plugin (such as Calico or Cilium). If your plugin does not support them, the objects are accepted but do nothing. Test with a pod that should be blocked and confirm it is.</p>
+<h2 id="pod-security-standards">Pod Security Standards</h2>
+<p>Three profiles: <strong>privileged</strong> (no limits), <strong>baseline</strong> (blocks known escalations such as privileged containers and host namespaces) and <strong>restricted</strong> (current hardening practice: non-root, no privilege escalation, dropped capabilities, seccomp). Pod Security Admission applies them per namespace with labels in modes enforce, audit and warn.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label namespace shop pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/warn=restricted</code></pre></div>
+<h2 id="security-context">Security context</h2>
+<p>Set it on pods and containers: <code>runAsNonRoot: true</code>, <code>allowPrivilegeEscalation: false</code>, <code>readOnlyRootFilesystem: true</code>, <code>capabilities: { drop: [&quot;ALL&quot;] }</code> and a seccomp profile. Avoid <code>hostNetwork</code>, <code>hostPID</code>, <code>hostPath</code> and privileged mode. Add policy engines such as Kyverno or OPA Gatekeeper for rules beyond the built-in profiles.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You apply a default-deny egress policy and every pod stops resolving names. What did you forget?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> An allowance for DNS egress to the cluster DNS pods.</p><p>Allow DNS.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Network policies and pod security fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Default deny, then allow</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Enforcement</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod Security Standards</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Security context</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Default deny, then allow to Enforcement; 2, Enforcement to Pod Security Standards; 3, Pod Security Standards to Security context.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Default deny, then allow <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A NetworkPolicy selects pods and lists allowed ingress and egress.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming policies work without a supporting plugin.</dd></div><div class="dg-item"><dt>Enforcement <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Policies are enforced by the network plugin (such as Calico or Cilium).</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Pod Security Standards <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Three profiles: privileged (no limits), baseline (blocks known escalations such as privileged containers and host namespaces) and restricted (current hardening practice...</dd><dd><span class="dg-k">If it fails or is weak:</span> Running containers as root.</dd></div><div class="dg-item"><dt>Security context <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Set it on pods and containers: runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [&quot;ALL&quot;] } and a seccomp profile.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting DNS in egress rules.</dd></div></dl></figure>
+<h2 id="incident-lateral-movement">Incident: Lateral movement</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A compromised front-end pod scanned the cluster and reached the database pods directly.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-5d -- nc -zv db.shop.svc 5432</span><span class="ln out">db.shop.svc (10.96.14.7:5432) open</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get networkpolicy -n shop</span><span class="ln out">No resources found in shop namespace.</span></code></pre></div>
+<p>There were no policies, so every pod could reach the database. The team added default deny, allowed only the API pods to reach the database on its port, enabled the restricted profile for new namespaces, and tested that web pods are now blocked.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming policies work without a supporting plugin</li>
+<li>Forgetting DNS in egress rules</li>
+<li>Running containers as root</li>
+<li>Privileged pods for convenience</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/network-policies-and-pod-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../resource-quotas-limits-and-autoscaling/">Previous: Resource quotas, limits and autoscaling</a> <a href="../debugging-cluster-and-node-problems/">Next: Debugging cluster and node problems</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

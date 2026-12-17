@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: cluster setup with kubeadm and upgrades | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Practise the cluster architecture tasks: prepare nodes, bootstrap a control plane and join workers with kubeadm, install a network plugin, upgrade a cluster one minor version, and manage nodes.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-cluster-setup-with-kubeadm-and-upgrades/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: cluster setup with kubeadm and upgrades | CKA and CKS exam practice">
+<meta property="og:description" content="Practise the cluster architecture tasks: prepare nodes, bootstrap a control plane and join workers with kubeadm, install a network plugin, upgrade a cluster one minor version, and manage nodes.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-cluster-setup-with-kubeadm-and-upgrades/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: cluster setup with kubeadm and upgrades | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-cluster-setup-with-kubeadm-and-upgrades/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: cluster setup with kubeadm and upgrades","description":"Practise the cluster architecture tasks: prepare nodes, bootstrap a control plane and join workers with kubeadm, install a network plugin, upgrade a cluster one minor version, and manage nodes safely.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: cluster setup with kubeadm and upgrades</h1><p class="lede">Practise the cluster architecture tasks: prepare nodes, bootstrap a control plane and join workers with kubeadm, install a network plugin, upgrade a cluster one minor version, and manage nodes safely.</p><p class="small">13 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Cluster architecture, installation and configuration is about a quarter of the CKA. The tasks are procedural and well documented, which makes them good points for a prepared candidate. The Kubernetes module covers the concepts of the control plane and upgrades. This lesson turns them into the exact sequences you type, and what to check after each.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Preparing nodes and bootstrapping with kubeadm</li>
+<li>Joining workers and installing a pod network</li>
+<li>Upgrading a cluster by one minor version</li>
+<li>Draining, cordoning and basic high availability concepts</li>
+</ul>
+<h2 id="prepare-the-nodes">Prepare the nodes</h2>
+<p>kubeadm expects a Linux host with a container runtime, the kubelet, kubeadm and kubectl installed. Before initialising, the usual preparation is: swap disabled, required kernel modules loaded, sysctl values for bridged traffic and IP forwarding set, unique hostnames and MAC addresses, and open ports between nodes. A task may give you nodes that are partly prepared; check each of these rather than assuming.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">swapoff -a
+lsmod | grep br_netfilter
+sysctl net.ipv4.ip_forward
+systemctl status containerd</code></pre></div>
+<h2 id="bootstrap-the-control-plane">Bootstrap the control plane</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubeadm init --pod-network-cidr=10.244.0.0/16 --kubernetes-version=v1.35.0
+<span class="hljs-built_in">mkdir</span> -p <span class="hljs-variable">$HOME</span>/.kube
+<span class="hljs-built_in">cp</span> -i /etc/kubernetes/admin.conf <span class="hljs-variable">$HOME</span>/.kube/config
+kubectl get nodes</code></pre></div>
+<p>The pod network range must match what your network plugin expects. After init, the node shows <code>NotReady</code> until a network plugin is installed. Apply the plugin&#39;s manifest following its documentation. Then check <code>kubectl get pods -n kube-system</code> until system pods are running.</p>
+<h2 id="join-workers">Join workers</h2>
+<p>The init output prints a join command with a token and a CA certificate hash. If it has expired or you lost it, create a new one on the control plane:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubeadm token create --print-join-command</code></pre></div>
+<p>Run the printed command as root on the worker. Then <code>kubectl get nodes</code> on the control plane should list it, and it becomes <code>Ready</code> once the network plugin is running there. For a highly available control plane, kubeadm supports additional control plane nodes behind a stable endpoint, using <code>--control-plane-endpoint</code> at init and <code>--control-plane</code> on join. Know the idea, and follow the docs for the exact flags.</p>
+<h2 id="upgrade-one-minor-version">Upgrade one minor version</h2>
+<p>Kubernetes supports upgrading one minor version at a time. Never skip a minor version. The documented order is control plane first, then workers, node by node. On the first control plane node:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">apt-get update
+apt-cache madison kubeadm | <span class="hljs-built_in">head</span>
+apt-mark unhold kubeadm
+apt-get install -y kubeadm=<span class="hljs-string">&#x27;1.35.1-*&#x27;</span>
+apt-mark hold kubeadm
+kubeadm version
+kubeadm upgrade plan
+kubeadm upgrade apply v1.35.1</code></pre></div>
+<p>Then upgrade the kubelet and kubectl on that node, after draining it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl drain cp1 --ignore-daemonsets
+apt-mark unhold kubelet kubectl
+apt-get install -y kubelet=<span class="hljs-string">&#x27;1.35.1-*&#x27;</span> kubectl=<span class="hljs-string">&#x27;1.35.1-*&#x27;</span>
+apt-mark hold kubelet kubectl
+systemctl daemon-reload
+systemctl restart kubelet
+kubectl uncordon cp1</code></pre></div>
+<p>On each worker, run <code>kubeadm upgrade node</code> after installing the new kubeadm, then drain, upgrade the kubelet, restart it and uncordon. Version numbers above are only an example; use the versions given in the task. On extra control plane nodes, use <code>kubeadm upgrade node</code> instead of <code>apply</code>.</p>
+<h2 id="drain-cordon-and-uncordon">Drain, cordon and uncordon</h2>
+<p><code>kubectl cordon</code> marks a node unschedulable but leaves running pods. <code>kubectl drain</code> cordons and also evicts pods, respecting disruption budgets; it needs <code>--ignore-daemonsets</code> because daemon set pods cannot be evicted, and <code>--delete-emptydir-data</code> when pods use emptyDir volumes. <code>kubectl uncordon</code> makes the node schedulable again. Remember to uncordon after maintenance; leaving a node cordoned is a common lost point.</p>
+<h2 id="other-configuration-tasks">Other configuration tasks</h2>
+<p>The curriculum also covers managing role-based access (next lessons), using Helm and Kustomize to install cluster components, understanding extension interfaces such as CNI, CSI and CRI, and working with custom resource definitions and operators. Practise a basic Helm install and upgrade and a Kustomize overlay, because short tasks appear around them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm repo add podinfo https://stefanprodan.github.io/podinfo
+helm install web podinfo/podinfo -n web --create-namespace --<span class="hljs-built_in">set</span> replicaCount=2
+helm list -A
+kubectl kustomize ./overlays/prod
+kubectl apply -k ./overlays/prod</code></pre></div>
+<h2 id="check-what-you-did">Check what you did</h2>
+<p>After any cluster change, verify: nodes Ready, system pods Running, and a test workload schedules and can reach a service. Certificates created by kubeadm expire after a year unless upgraded, and <code>kubeadm certs check-expiration</code> lists them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">nodes = {<span class="hljs-string">&quot;cp1&quot;</span>: <span class="hljs-string">&quot;1.35.1&quot;</span>, <span class="hljs-string">&quot;w1&quot;</span>: <span class="hljs-string">&quot;1.35.0&quot;</span>, <span class="hljs-string">&quot;w2&quot;</span>: <span class="hljs-string">&quot;1.35.0&quot;</span>}
+target = <span class="hljs-string">&quot;1.35.1&quot;</span>
+todo = [n <span class="hljs-keyword">for</span> n, v <span class="hljs-keyword">in</span> nodes.items() <span class="hljs-keyword">if</span> v != target]
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;nodes still to upgrade:&quot;</span>, todo)
+<span class="hljs-comment"># upgrade order: control plane first, then workers one at a time</span>
+order = [<span class="hljs-string">&quot;cp1&quot;</span>, <span class="hljs-string">&quot;w1&quot;</span>, <span class="hljs-string">&quot;w2&quot;</span>]
+<span class="hljs-built_in">print</span>([n <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> order <span class="hljs-keyword">if</span> n <span class="hljs-keyword">in</span> todo])</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Upgrading one minor version</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="50.0" y1="16.7" x2="70.0" y2="16.7"/><line x1="70.0" y1="16.7" x2="90.0" y2="50.0"/><line x1="90.0" y1="50.0" x2="70.0" y2="83.3"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">kubeadm upgrade plan</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Control plane node</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Drain a worker</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Upgrade worker</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Uncordon</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:70.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Verify</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, kubeadm upgrade plan to Control plane node; 2, Control plane node to Drain a worker; 3, Drain a worker to Upgrade worker; 4, Upgrade worker to Uncordon; 5, Uncordon to Verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>kubeadm upgrade plan <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows available versions and checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Planning a jump across minors.</dd></div><div class="dg-item"><dt>Control plane node <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> upgrade apply, then kubelet.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping the drain.</dd></div><div class="dg-item"><dt>Drain a worker <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Evict pods, respect budgets.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting ignore-daemonsets.</dd></div><div class="dg-item"><dt>Upgrade worker <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> upgrade node, kubelet restart.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong package version.</dd></div><div class="dg-item"><dt>Uncordon <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Make it schedulable again.</dd><dd><span class="dg-k">If it fails or is weak:</span> Left cordoned.</dd></div><div class="dg-item"><dt>Verify <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Nodes Ready, pods Running.</dd><dd><span class="dg-k">If it fails or is weak:</span> No post-check.</dd></div></dl></figure>
+<h2 id="incident-the-worker-that-stayed-cordoned">Incident: The worker that stayed cordoned</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After an upgrade task, a worker node stayed unschedulable, and a later task&#39;s pods stayed Pending.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">NAME   STATUS                     ROLES           AGE   VERSION</span><span class="ln out">cp1    Ready                      control-plane   30d   v1.35.1</span><span class="ln out">w1     Ready,SchedulingDisabled   &lt;none&gt;          30d   v1.35.1</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The candidate had drained the worker, upgraded it, and forgot the final uncordon. Pods that needed to schedule had nowhere to go. The status text <code>SchedulingDisabled</code> is the clue. A habit of ending every maintenance sequence with <code>kubectl get nodes</code> catches it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping a minor version during an upgrade</li>
+<li>Forgetting the daemon set flag when draining</li>
+<li>Not uncordoning after maintenance</li>
+<li>Using a join token that has expired</li>
+<li>Applying a network plugin whose pod range differs from the init setting</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-cluster-setup-with-kubeadm-and-upgrades">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../imperative-kubectl-and-fast-yaml/">Previous: Imperative kubectl and fast YAML</a> <a href="../cka-etcd-backup-restore-and-static-pods/">Next: CKA: etcd backup, restore and static pods</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

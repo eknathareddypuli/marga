@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKS: monitoring, runtime security and the mock run | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Detect and contain attacks: enable audit logging, write Falco rules, keep containers immutable, investigate suspicious behaviour, then plan a full timed mock run of both exams. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cks-monitoring-runtime-security-and-the-mock-run/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKS: monitoring, runtime security and the mock run | CKA and CKS exam practice">
+<meta property="og:description" content="Detect and contain attacks: enable audit logging, write Falco rules, keep containers immutable, investigate suspicious behaviour, then plan a full timed mock run of both exams. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cks-monitoring-runtime-security-and-the-mock-run/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKS: monitoring, runtime security and the mock run | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cks-monitoring-runtime-security-and-the-mock-run/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKS: monitoring, runtime security and the mock run","description":"Detect and contain attacks: enable audit logging, write Falco rules, keep containers immutable, investigate suspicious behaviour, then plan a full timed mock run of both exams.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKS: monitoring, runtime security and the mock run</h1><p class="lede">Detect and contain attacks: enable audit logging, write Falco rules, keep containers immutable, investigate suspicious behaviour, then plan a full timed mock run of both exams.</p><p class="small">14 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The last CKS domain is about seeing attacks while they happen and after. It is also about 20 percent of the exam. This lesson covers audit logs, runtime detection with Falco, immutability and investigation, and ends with a method for running a full practice exam under time pressure.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Kubernetes audit logging and how to enable it</li>
+<li>Falco rules and reading alerts</li>
+<li>Immutable containers and spotting suspicious pods</li>
+<li>A plan for a timed mock exam</li>
+</ul>
+<h2 id="audit-logging">Audit logging</h2>
+<p>The API server can record who did what and when. You choose how much to log with an audit policy, which lists rules matched in order. Levels are <code>None</code>, <code>Metadata</code> (who and what, not the body), <code>Request</code> (adds the request body) and <code>RequestResponse</code> (adds the response). A small policy:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">audit.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Policy</span>
+<span class="hljs-attr">omitStages:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">RequestReceived</span>
+<span class="hljs-attr">rules:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">level:</span> <span class="hljs-string">RequestResponse</span>
+    <span class="hljs-attr">resources:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">group:</span> <span class="hljs-string">&quot;&quot;</span>
+        <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;secrets&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">level:</span> <span class="hljs-string">Metadata</span>
+    <span class="hljs-attr">resources:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">group:</span> <span class="hljs-string">&quot;&quot;</span>
+        <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;pods&quot;</span>, <span class="hljs-string">&quot;configmaps&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">level:</span> <span class="hljs-string">None</span>
+    <span class="hljs-attr">users:</span> [<span class="hljs-string">&quot;system:kube-proxy&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">level:</span> <span class="hljs-string">Metadata</span></code></pre></div>
+<p>Rules are evaluated top to bottom and the first match wins, so order matters. Logging secret bodies is sensitive, so most real policies use <code>Metadata</code> for secrets. To enable the policy on a kubeadm cluster, edit the API server manifest:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">cp</span> /etc/kubernetes/manifests/kube-apiserver.yaml /root/kube-apiserver.yaml.bak
+vim /etc/kubernetes/manifests/kube-apiserver.yaml</code></pre></div>
+<p>Add flags and the volumes that make the files reachable inside the pod:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">    <span class="hljs-bullet">-</span> <span class="hljs-string">--audit-policy-file=/etc/kubernetes/audit/policy.yaml</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">--audit-log-path=/var/log/kubernetes/audit/audit.log</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">--audit-log-maxage=7</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">--audit-log-maxbackup=3</span></code></pre></div>
+<p>Then add <code>volumeMounts</code> and <code>volumes</code> entries for <code>/etc/kubernetes/audit</code> and <code>/var/log/kubernetes/audit</code>. Without them the API server cannot read the policy and will not start. After it restarts, search the log:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">grep <span class="hljs-string">&#x27;&quot;resource&quot;:&quot;secrets&quot;&#x27;</span> /var/log/kubernetes/audit/audit.log | <span class="hljs-built_in">tail</span> -n 3
+jq <span class="hljs-string">&#x27;select(.verb==&quot;delete&quot;) | .user.username&#x27;</span> /var/log/kubernetes/audit/audit.log | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c</code></pre></div>
+<h2 id="falco">Falco</h2>
+<p>Falco watches system calls on a node and raises alerts when behaviour matches a rule, such as a shell starting inside a container or a sensitive file being read. It runs as a service on each node or as a daemon set. Default rules live in <code>/etc/falco/falco_rules.yaml</code>, and your own go in <code>/etc/falco/falco_rules.local.yaml</code>, which survives upgrades.</p>
+<p>A rule has a name, a description, a condition, an output and a priority:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">rule:</span> <span class="hljs-string">Shell</span> <span class="hljs-string">in</span> <span class="hljs-string">container</span>
+  <span class="hljs-attr">desc:</span> <span class="hljs-string">A</span> <span class="hljs-string">shell</span> <span class="hljs-string">was</span> <span class="hljs-string">started</span> <span class="hljs-string">inside</span> <span class="hljs-string">a</span> <span class="hljs-string">container</span>
+  <span class="hljs-attr">condition:</span> <span class="hljs-string">evt.type</span> <span class="hljs-string">=</span> <span class="hljs-string">execve</span> <span class="hljs-string">and</span> <span class="hljs-string">container.id</span> <span class="hljs-type">!=</span> <span class="hljs-string">host</span> <span class="hljs-string">and</span> <span class="hljs-string">proc.name</span> <span class="hljs-string">in</span> <span class="hljs-string">(bash,</span> <span class="hljs-string">sh)</span>
+  <span class="hljs-attr">output:</span> <span class="hljs-string">&quot;Shell started in container (user=%user.name container=%container.name image=%container.image.repository command=%proc.cmdline)&quot;</span>
+  <span class="hljs-attr">priority:</span> <span class="hljs-string">WARNING</span></code></pre></div>
+<p>Read alerts with <code>journalctl -u falco -f</code> or from the configured output file. A task might say: find the pod that spawned a shell in the last few minutes, or change a rule&#39;s output format, then confirm that an alert shows the new format after triggering it with <code>kubectl exec</code>. After editing rules, restart the service and check for syntax errors in its log.</p>
+<h2 id="immutable-containers">Immutable containers</h2>
+<p>Attackers install tools and change files after getting in. If the root filesystem is read-only and containers do not run privileged, much of that fails. Review a namespace for containers that break the rule:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pods -n shop -o json | jq -r <span class="hljs-string">&#x27;.items[] | select(.spec.containers[].securityContext.privileged==true) | .metadata.name&#x27;</span>
+kubectl get pods -n shop -o json | jq -r <span class="hljs-string">&#x27;.items[] | select(.spec.containers[].securityContext.readOnlyRootFilesystem != true) | .metadata.name&#x27;</span></code></pre></div>
+<p>Fix by setting <code>readOnlyRootFilesystem: true</code> and adding writable <code>emptyDir</code> mounts for specific paths. Do not use <code>hostPath</code>, host networking or host PID unless the task justifies it.</p>
+<h2 id="investigate-a-suspicious-pod">Investigate a suspicious pod</h2>
+<p>A method that works: identify the pod and node, check what it runs and as whom, review recent audit events, check Falco alerts, inspect the image, and then contain it by isolating with a network policy, scaling down the owner and preserving evidence before deleting. Do not delete first; you lose the evidence.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pod odd -n shop -o yaml | grep -E <span class="hljs-string">&quot;image:|serviceAccount|hostPath|privileged&quot;</span>
+kubectl logs odd -n shop
+kubectl <span class="hljs-built_in">exec</span> odd -n shop -- ps aux</code></pre></div>
+<h2 id="plan-a-full-mock-run">Plan a full mock run</h2>
+<p>Practise under real conditions, because the second half of the exam is where unpractised candidates slip.</p>
+<ol>
+<li><strong>Set up.</strong> Start a timer for the real duration. Use only the permitted docs.</li>
+<li><strong>Triage first.</strong> Spend three minutes listing the tasks with weights and rough effort.</li>
+<li><strong>Quick points first.</strong> Do short, high-weight tasks, then medium ones.</li>
+<li><strong>Flag at the time cap.</strong> If a task takes more than about twice its expected time, flag it.</li>
+<li><strong>Verify each result.</strong> Run the check command before moving on.</li>
+<li><strong>Reserve the last ten minutes.</strong> Return to flagged tasks and re-read their wording.</li>
+<li><strong>Review afterwards.</strong> For each missed task, write what you would do next time, and drill it.</li>
+</ol>
+<p>Run at least two full mocks per exam, a week apart, and compare timings per domain.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">mock = [
+    (<span class="hljs-string">&quot;etcd backup&quot;</span>, <span class="hljs-number">7</span>, <span class="hljs-number">8</span>, <span class="hljs-number">7</span>),
+    (<span class="hljs-string">&quot;fix kubelet&quot;</span>, <span class="hljs-number">8</span>, <span class="hljs-number">12</span>, <span class="hljs-number">15</span>),
+    (<span class="hljs-string">&quot;network policy&quot;</span>, <span class="hljs-number">5</span>, <span class="hljs-number">7</span>, <span class="hljs-number">6</span>),
+    (<span class="hljs-string">&quot;pod security&quot;</span>, <span class="hljs-number">6</span>, <span class="hljs-number">9</span>, <span class="hljs-number">9</span>),
+]
+<span class="hljs-keyword">for</span> name, weight, planned, actual <span class="hljs-keyword">in</span> mock:
+    flag = <span class="hljs-string">&quot;over&quot;</span> <span class="hljs-keyword">if</span> actual &gt; planned * <span class="hljs-number">1.5</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;ok&quot;</span>
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;<span class="hljs-subst">{name:<span class="hljs-number">16</span>}</span> weight <span class="hljs-subst">{weight}</span>  planned <span class="hljs-subst">{planned}</span>  actual <span class="hljs-subst">{actual}</span>  <span class="hljs-subst">{flag}</span>&quot;</span>)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;score weight done:&quot;</span>, <span class="hljs-built_in">sum</span>(w <span class="hljs-keyword">for</span> _, w, _, _ <span class="hljs-keyword">in</span> mock))</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Seeing and containing an attack</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="16.7" x2="30.0" y2="50.0"/><line x1="10.0" y1="83.3" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Audit log</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:10.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Falco alerts</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Investigate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Contain</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Immutable fix</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-external" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Mock run review</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Audit log to Investigate; 2, Falco alerts to Investigate; 3, Investigate to Contain; 4, Contain to Immutable fix; 5, Immutable fix to Mock run review.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Audit log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Who did what through the API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Policy logging nothing useful.</dd></div><div class="dg-item"><dt>Falco alerts <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Suspicious behaviour on nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rules never tested.</dd></div><div class="dg-item"><dt>Investigate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pod, node, process, image and account.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting before preserving evidence.</dd></div><div class="dg-item"><dt>Contain <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Isolate with policy, scale down owner.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow or partial isolation.</dd></div><div class="dg-item"><dt>Immutable fix <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Read-only root and no privilege.</dd><dd><span class="dg-k">If it fails or is weak:</span> The same weakness left in place.</dd></div><div class="dg-item"><dt>Mock run review <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Timings, misses and drills.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never practising under time.</dd></div></dl></figure>
+<h2 id="incident-the-audit-policy-that-broke-the-api-server">Incident: The audit policy that broke the API server</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A candidate enabled audit logging, and the API server never came back.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crictl ps -a | grep kube-apiserver</span><span class="ln out">a91c3e  kube-apiserver  Exited  3 minutes ago</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crictl logs a91c3e 2&gt;&amp;1 | <span class="hljs-built_in">tail</span> -n 2</span><span class="ln out">Error: failed to load audit policy file: open /etc/kubernetes/audit/policy.yaml: no such file or directory</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The flags were added but the audit directory was not mounted into the API server pod, so the process could not read the policy file. Adding the <code>volumes</code> and <code>volumeMounts</code> entries, and restoring the backup first to get kubectl working again, fixed it. This is why you copy the manifest before editing and check the container log if the pod does not return.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Adding audit flags without the volume mounts</li>
+<li>Logging secret bodies at RequestResponse level in real clusters</li>
+<li>Editing the default Falco rules file instead of the local one</li>
+<li>Deleting a suspicious pod before looking at it</li>
+<li>Doing only single tasks in practice and never a full timed run</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cks-monitoring-runtime-security-and-the-mock-run">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cks-supply-chain-security/">Previous: CKS: supply chain security</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

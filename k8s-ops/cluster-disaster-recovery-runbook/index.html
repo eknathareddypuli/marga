@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A cluster disaster recovery runbook | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Plan for losing a cluster: what to back up, how to rebuild from code and how to restore state, with tests and clear recovery targets. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/cluster-disaster-recovery-runbook/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="A cluster disaster recovery runbook | Kubernetes administration and operations">
+<meta property="og:description" content="Plan for losing a cluster: what to back up, how to rebuild from code and how to restore state, with tests and clear recovery targets. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/cluster-disaster-recovery-runbook/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"A cluster disaster recovery runbook | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/cluster-disaster-recovery-runbook/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"A cluster disaster recovery runbook","description":"Plan for losing a cluster: what to back up, how to rebuild from code and how to restore state, with tests and clear recovery targets.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>A cluster disaster recovery runbook</h1><p class="lede">Plan for losing a cluster: what to back up, how to rebuild from code and how to restore state, with tests and clear recovery targets.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most clusters are cattle if you built them from code, but their data is not. A good disaster plan treats the two separately, gives each a target time and tests both.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What lives where: code, config, secrets and data</li>
+<li>Rebuilding the platform from infrastructure code</li>
+<li>Restoring state from etcd and volume backups</li>
+<li>Rehearsing and timing the recovery</li>
+</ul>
+<h2 id="classify-what-you-have">Classify what you have</h2>
+<ul>
+<li><strong>Infrastructure:</strong> networks, nodes and control plane, defined in code.</li>
+<li><strong>Cluster configuration:</strong> add-ons, policies and applications, defined in Git.</li>
+<li><strong>Secrets and certificates:</strong> in a secret manager and a protected backup.</li>
+<li><strong>State:</strong> databases and volumes, covered by backups and snapshots.</li>
+</ul>
+<p>Define an <strong>RPO</strong> (how much data loss is acceptable) and an <strong>RTO</strong> (how long recovery may take) for each tier of service.</p>
+<h2 id="rebuild">Rebuild</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">terraform -<span class="hljs-built_in">chdir</span>=infra/prod apply            <span class="hljs-comment"># network, control plane, node pools</span>
+./bootstrap/install-delivery-agent.sh          <span class="hljs-comment"># installs the delivery agent</span>
+kubectl apply -f bootstrap/root-app.yaml     <span class="hljs-comment"># pulls platform add-ons and apps from Git</span>
+kubectl get nodes,pods -A | <span class="hljs-built_in">head</span> -30</code></pre></div>
+<p>The order matters: infrastructure, cluster add-ons such as networking and storage drivers, secrets operator, then applications. Write the steps as an executable runbook.</p>
+<h2 id="restore-state">Restore state</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># etcd restore is a last resort for a self-managed control plane</span>
+ETCDCTL_API=3 etcdctl snapshot restore snapshot.db --data-dir /var/lib/etcd-restore
+<span class="hljs-comment"># volumes: restore from snapshot or backup tool</span>
+velero restore create --from-backup nightly-2026-11-04 --include-namespaces shop</code></pre></div>
+<p>Managed control planes do not give you etcd, so rely on application manifests in Git and a backup tool for namespaces and volumes. Databases should have their own backups and point-in-time recovery.</p>
+<h2 id="rehearse">Rehearse</h2>
+<p>Run a game day in an empty account or region at least twice a year. Time each step, record surprises and fix the gaps. Keep the runbook and credentials available outside the cluster being recovered.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How A cluster disaster recovery runbook fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Classify what you have</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rebuild</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Restore state</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rehearse</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Classify what you have to Rebuild; 2, Rebuild to Restore state; 3, Restore state to Rehearse.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Classify what you have <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Infrastructure: networks, nodes and control plane, defined in code.</dd><dd><span class="dg-k">If it fails or is weak:</span> Backups that were never restored.</dd></div><div class="dg-item"><dt>Rebuild <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The order matters: infrastructure, cluster add-ons such as networking and storage drivers, secrets operator, then applications.</dd><dd><span class="dg-k">If it fails or is weak:</span> No order of steps for the rebuild.</dd></div><div class="dg-item"><dt>Restore state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Managed control planes do not give you etcd, so rely on application manifests in Git and a backup tool for namespaces and volumes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restore state Managed control planes do not give you etcd, so rely on application manifests in Git and a backup tool for namespaces and...</dd></div><div class="dg-item"><dt>Rehearse <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run a game day in an empty account or region at least twice a year.</dd><dd><span class="dg-k">If it fails or is weak:</span> Runbooks stored only inside the failed cluster.</dd></div></dl></figure>
+<h2 id="incident-the-database-nobody-had-restored">Incident: The database nobody had restored</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cluster rebuilt quickly but databases took a day to recover.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">cluster rebuilt in 2h05m</span><span class="ln out">restore database: backup chain incomplete</span><span class="ln out">database online after 26h</span></code></pre></div>
+<p>The platform was fully automated and rehearsed, but the databases were only assumed to be backed up. A missing archive segment lengthened the recovery. The team added monthly restore tests per database and included them in the disaster drill.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Backups that were never restored</li>
+<li>Runbooks stored only inside the failed cluster</li>
+<li>No order of steps for the rebuild</li>
+<li>Treating secrets as an afterthought</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/cluster-disaster-recovery-runbook">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../multi-tenancy-namespaces-and-fair-sharing/">Previous: Multi-tenancy, namespaces and fair sharing</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

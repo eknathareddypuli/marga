@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup and DR: Kubernetes, etcd and volume snapshots | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect a Kubernetes cluster by backing up etcd, declarative manifests and persistent volumes, and know what each backup can and cannot restore. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/backup-and-dr-kubernetes-etcd-and-volume-snapshots/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup and DR: Kubernetes, etcd and volume snapshots | Storage and filesystems">
+<meta property="og:description" content="Protect a Kubernetes cluster by backing up etcd, declarative manifests and persistent volumes, and know what each backup can and cannot restore. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/backup-and-dr-kubernetes-etcd-and-volume-snapshots/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup and DR: Kubernetes, etcd and volume snapshots | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/backup-and-dr-kubernetes-etcd-and-volume-snapshots/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup and DR: Kubernetes, etcd and volume snapshots","description":"Protect a Kubernetes cluster by backing up etcd, declarative manifests and persistent volumes, and know what each backup can and cannot restore.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Backup and DR: Kubernetes, etcd and volume snapshots</h1><p class="lede">Protect a Kubernetes cluster by backing up etcd, declarative manifests and persistent volumes, and know what each backup can and cannot restore.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A cluster is made of several things that fail differently: the control plane state in etcd, the manifests that describe your applications, the data in persistent volumes and the cloud resources around it. A good plan covers each of these and makes rebuilding the cluster from code a normal operation.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What to protect in a cluster and in which layer</li>
+<li>Backing up and restoring etcd</li>
+<li>Volume snapshots with the CSI snapshot API</li>
+<li>Application-level backups and cluster rebuild strategy</li>
+</ul>
+<h2 id="layers-of-a-cluster">Layers of a cluster</h2>
+<ol>
+<li><strong>Declarative config</strong>: manifests, Helm values and Terraform in version control. This is the main source for rebuilding workloads, and it is why you do not rely on etcd for application recovery in most cases.</li>
+<li><strong>Cluster state in etcd</strong>: needed for self-managed control planes. Managed services (EKS, AKS, GKE) run it for you, so check what the provider backs up and what you must keep yourself.</li>
+<li><strong>Persistent data</strong>: volumes and external databases. This is the part that cannot be recreated from code.</li>
+<li><strong>Secrets and keys</strong>: encryption keys, certificates and external secret stores. Back these up in a safe way that works if the cluster is gone.</li>
+</ol>
+<h2 id="etcd-snapshots">etcd snapshots</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ETCDCTL_API=3 etcdctl snapshot save /backup/etcd-2026-03-04.db --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ETCDCTL_API=3 etcdctl snapshot status /backup/etcd-2026-03-04.db --write-out=table</span></code></pre></div>
+<p>Take snapshots on a schedule (for example every 30 minutes), copy them off the node, encrypt them (they contain Secrets), and test restoring on a throwaway cluster. Restoring etcd on a multi-node control plane needs a documented procedure: stop the API servers, restore the same snapshot on every member with a new data directory and cluster settings, then restart. Practice it before you need it.</p>
+<h2 id="volume-snapshots">Volume snapshots</h2>
+<p>The CSI snapshot API takes storage-level snapshots of PersistentVolumeClaims, if the driver supports it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">snapshot.storage.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VolumeSnapshot</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">orders-db-2026-03-04</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">volumeSnapshotClassName:</span> <span class="hljs-string">csi-snapclass</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">persistentVolumeClaimName:</span> <span class="hljs-string">orders-db-data</span></code></pre></div>
+<p>To restore, create a new PVC with <code>dataSource</code> pointing at the snapshot. A storage snapshot is <strong>crash-consistent</strong>: it looks like the machine lost power, which databases can usually recover from but may take time. For <strong>application-consistent</strong> backups, flush or quiesce first, or use the database&#39;s own backup tool and store the result off the cluster. Snapshots usually live in the same storage system, so copy important ones to another region or account.</p>
+<h2 id="tools-and-rebuild-strategy">Tools and rebuild strategy</h2>
+<p>Tools such as Velero back up namespaced resources and volumes to object storage and can restore to another cluster, which also helps migrations. A mature approach is: rebuild the cluster from infrastructure code, let your normal delivery pipeline reapply manifests from version control, then restore data volumes and databases from backups. Rehearse this end to end and measure the time.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your cluster is destroyed. Manifests are in version control and the data is in a managed database with backups. What is the fastest safe recovery path?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Recreate the cluster from infrastructure code, redeploy manifests from version control, and restore the database from its backup. An etcd snapshot is not necessary for stateless workloads.</p><p>Rebuild from code, restore the data.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Backup and DR: Kubernetes, etcd and volume... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Layers of a cluster</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">etcd snapshots</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Volume snapshots</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tools and rebuild strategy</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Layers of a cluster to etcd snapshots; 2, etcd snapshots to Volume snapshots; 3, Volume snapshots to Tools and rebuild strategy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Layers of a cluster <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Declarative config: manifests, Helm values and Terraform in version control.</dd><dd><span class="dg-k">If it fails or is weak:</span> Backing up etcd but never testing a restore.</dd></div><div class="dg-item"><dt>etcd snapshots <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Take snapshots on a schedule (for example every 30 minutes), copy them off the node, encrypt them (they contain Secrets), and test restoring on a throwaway cluster.</dd><dd><span class="dg-k">If it fails or is weak:</span> Storing etcd snapshots unencrypted on the node.</dd></div><div class="dg-item"><dt>Volume snapshots <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The CSI snapshot API takes storage-level snapshots of PersistentVolumeClaims, if the driver supports it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a volume snapshot is application-consistent.</dd></div><div class="dg-item"><dt>Tools and rebuild strategy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Tools such as Velero back up namespaced resources and volumes to object storage and can restore to another cluster, which also helps migrations.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping snapshots only in the same storage system.</dd></div></dl></figure>
+<h2 id="incident-the-snapshot-that-restored-a-broken-database">Incident: The snapshot that restored a broken database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team restored a volume snapshot of their database after a failed upgrade, and the database then needed hours of crash recovery and lost recent transactions.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get volumesnapshot -n shop</span><span class="ln out">NAME                    READYTOUSE  SOURCEPVC       CREATIONTIME</span><span class="ln out">orders-db-2026-03-04    true        orders-db-data  3h12m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs orders-db-0 | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">database system was interrupted; last known up at 2026-03-04 09:47:12</span><span class="ln out">redo starts at 0/5A0D2F8</span></code></pre></div>
+<p>The snapshot was taken while the database was writing, so it was crash-consistent and recovery had to replay a long log. The team had never practiced it and had no logical or WAL-based backup as a second path. Afterward they used the database&#39;s native backups with log archiving for data, kept snapshots as a fast first option, and added a pre-snapshot hook and a restore drill each quarter.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Backing up etcd but never testing a restore</li>
+<li>Storing etcd snapshots unencrypted on the node</li>
+<li>Assuming a volume snapshot is application-consistent</li>
+<li>Keeping snapshots only in the same storage system</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/backup-and-dr-kubernetes-etcd-and-volume-snapshots">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../backup-and-dr-database-backups-and-point-in-time-recovery/">Previous: Backup and DR: database backups and point-in-time recovery</a> <a href="../backup-and-dr-testing-restores-and-verifying-backups/">Next: Backup and DR: testing restores and verifying backups</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

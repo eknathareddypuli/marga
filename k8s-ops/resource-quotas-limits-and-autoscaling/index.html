@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resource quotas, limits and autoscaling | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Share a cluster fairly with requests, limits, quotas and LimitRanges, and scale pods and nodes automatically. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/resource-quotas-limits-and-autoscaling/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Resource quotas, limits and autoscaling | Kubernetes administration and operations">
+<meta property="og:description" content="Share a cluster fairly with requests, limits, quotas and LimitRanges, and scale pods and nodes automatically. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/resource-quotas-limits-and-autoscaling/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Resource quotas, limits and autoscaling | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/resource-quotas-limits-and-autoscaling/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Resource quotas, limits and autoscaling","description":"Share a cluster fairly with requests, limits, quotas and LimitRanges, and scale pods and nodes automatically.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Resource quotas, limits and autoscaling</h1><p class="lede">Share a cluster fairly with requests, limits, quotas and LimitRanges, and scale pods and nodes automatically.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A shared cluster needs rules about how much each team and workload can use. Without them, one runaway deployment can starve everything else. With sensible requests, limits, quotas and autoscaling, the cluster stays predictable and cost under control.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Set requests and limits and know their effects</li>
+<li>Apply ResourceQuotas and LimitRanges per namespace</li>
+<li>Use the Horizontal Pod Autoscaler</li>
+<li>Understand node autoscaling</li>
+</ul>
+<h2 id="requests-and-limits">Requests and limits</h2>
+<p>A <strong>request</strong> is what the scheduler reserves; a <strong>limit</strong> is the ceiling. Exceeding the memory limit gets a container OOM-killed. Exceeding the CPU limit throttles it. The ratio of requests to limits sets the quality of service class: Guaranteed (equal), Burstable, or BestEffort (none), which is evicted first under pressure. Many teams set memory request equal to limit, and set CPU requests without a tight CPU limit to avoid throttling.</p>
+<h2 id="quotas-and-defaults">Quotas and defaults</h2>
+<p>A <strong>ResourceQuota</strong> caps the total CPU, memory, storage or object counts in a namespace. A <strong>LimitRange</strong> sets default requests and limits and minimums or maximums per container, so pods without values still get sensible ones. With a quota on CPU or memory, pods must declare those resources or be rejected.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ResourceQuota</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">team-a</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">team-a</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hard:</span>
+    <span class="hljs-attr">requests.cpu:</span> <span class="hljs-string">&quot;20&quot;</span>
+    <span class="hljs-attr">requests.memory:</span> <span class="hljs-string">64Gi</span>
+    <span class="hljs-attr">pods:</span> <span class="hljs-string">&quot;100&quot;</span></code></pre></div>
+<h2 id="horizontal-pod-autoscaler">Horizontal Pod Autoscaler</h2>
+<p>The HPA changes the replica count based on metrics such as CPU use compared with the request, or custom metrics. It needs the metrics server and CPU requests set. Set sensible minimum and maximum replicas, and remember it reacts over minutes: for sudden spikes keep enough baseline. Vertical autoscaling resizes requests and is useful for right-sizing, but changes may restart pods.</p>
+<h2 id="node-autoscaling">Node autoscaling</h2>
+<p>The cluster autoscaler or Karpenter adds nodes when pods are Pending for lack of capacity and removes under-used ones. It relies on accurate requests: if requests are inflated you pay for idle nodes, and if they are too low pods are packed too tightly and suffer. Watch for pods that cannot be moved (local storage, strict budgets) which block scale-down.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A pod is killed with reason OOMKilled. What changed or is wrong?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It exceeded its memory limit; raise the limit based on observed usage or fix a memory leak.</p><p>Memory limits are hard.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Resource quotas, limits and autoscaling fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Requests and limits</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Quotas and defaults</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Horizontal Pod Autoscaler</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Node autoscaling</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Requests and limits to Quotas and defaults; 2, Quotas and defaults to Horizontal Pod Autoscaler; 3, Horizontal Pod Autoscaler to Node autoscaling.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Requests and limits <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> A request is what the scheduler reserves; a limit is the ceiling.</dd><dd><span class="dg-k">If it fails or is weak:</span> CPU limits that cause throttling.</dd></div><div class="dg-item"><dt>Quotas and defaults <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A ResourceQuota caps the total CPU, memory, storage or object counts in a namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Quotas without defaults.</dd></div><div class="dg-item"><dt>Horizontal Pod Autoscaler <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The HPA changes the replica count based on metrics such as CPU use compared with the request, or custom metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> No requests set.</dd></div><div class="dg-item"><dt>Node autoscaling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The cluster autoscaler or Karpenter adds nodes when pods are Pending for lack of capacity and removes under-used ones.</dd><dd><span class="dg-k">If it fails or is weak:</span> HPA without requests.</dd></div></dl></figure>
+<h2 id="incident-namespace-full">Incident: Namespace full</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deployment could not create pods and showed &quot;exceeded quota&quot; events.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe quota team-a -n team-a</span><span class="ln out">Resource          Used  Hard</span><span class="ln out">requests.memory   63Gi  64Gi</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -n team-a | <span class="hljs-built_in">tail</span> -1</span><span class="ln out">FailedCreate  exceeded quota: team-a, requested: requests.memory=4Gi, used: 63Gi, limited: 64Gi</span></code></pre></div>
+<p>The team had grown beyond its quota. They checked actual use, found three over-sized deployments, reduced their requests, and agreed a higher quota through a review rather than deleting the limit.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No requests set</li>
+<li>CPU limits that cause throttling</li>
+<li>Quotas without defaults</li>
+<li>HPA without requests</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/resource-quotas-limits-and-autoscaling">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../nodes-draining-taints-and-capacity/">Previous: Nodes: draining, taints and capacity</a> <a href="../network-policies-and-pod-security/">Next: Network policies and pod security</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

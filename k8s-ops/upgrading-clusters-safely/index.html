@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrading clusters safely | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Plan and run a Kubernetes version upgrade: order of components, version skew, API deprecations, nodes and rollback options. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/upgrading-clusters-safely/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Upgrading clusters safely | Kubernetes administration and operations">
+<meta property="og:description" content="Plan and run a Kubernetes version upgrade: order of components, version skew, API deprecations, nodes and rollback options. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/upgrading-clusters-safely/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Upgrading clusters safely | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/upgrading-clusters-safely/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Upgrading clusters safely","description":"Plan and run a Kubernetes version upgrade: order of components, version skew, API deprecations, nodes and rollback options.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Upgrading clusters safely</h1><p class="lede">Plan and run a Kubernetes version upgrade: order of components, version skew, API deprecations, nodes and rollback options.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes ships a new minor version about three times a year, and each version is supported for roughly a year. Staying on a supported version is a security and reliability task. Upgrades are routine when you plan them and painful when they are a surprise after two years.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Respect the supported upgrade path and version skew</li>
+<li>Find deprecated APIs before they break</li>
+<li>Upgrade the control plane, then nodes</li>
+<li>Prepare a rollback and test in a lower environment</li>
+</ul>
+<h2 id="one-minor-version-at-a-time">One minor version at a time</h2>
+<p>You upgrade from 1.N to 1.N+1, not across several minors at once. The control plane is upgraded first. Kubelets may be older than the API server by a limited number of minor versions (check the version skew policy for the current allowance) but never newer. Components such as kubectl, CNI plugins, ingress controllers and operators have their own compatibility tables: read them before you start.</p>
+<h2 id="deprecated-apis">Deprecated APIs</h2>
+<p>Each release removes some API versions. A manifest using a removed version fails to apply. Before upgrading, scan the cluster and your repositories for deprecated APIs with tools such as <code>kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis</code> or dedicated scanners, update manifests and charts, and read the release notes for removals and behaviour changes.</p>
+<h2 id="control-plane-then-nodes">Control plane then nodes</h2>
+<p>With kubeadm: upgrade the first control plane node (<code>kubeadm upgrade plan</code>, then <code>apply</code>), then the others with <code>kubeadm upgrade node</code>, then upgrade kubelet and kubectl packages and restart the kubelet. For worker nodes, upgrade one or a few at a time: <strong>cordon</strong> and <strong>drain</strong> the node, upgrade it, <strong>uncordon</strong>. Managed services automate much of this; you still choose the timing and check workload health. An alternative is the surge approach: add new nodes at the new version and drain the old ones.</p>
+<h2 id="rollback-and-rehearsal">Rollback and rehearsal</h2>
+<p>Control plane upgrades are hard to undo, so the real rollback plan is a restored etcd snapshot and a documented procedure. Take a fresh snapshot first. Rehearse in a staging cluster that matches production, and run smoke tests after each step. Use PodDisruptionBudgets so draining does not take down a service, and schedule the window when traffic is low.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A manifest uses an API version removed in the next release. When do you find out the cheapest way?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Before the upgrade, by scanning the cluster and repositories for deprecated API use.</p><p>Check first, not after.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Upgrading clusters safely fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">One minor version at a time</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Deprecated APIs</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Control plane then nodes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rollback and rehearsal</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, One minor version at a time to Deprecated APIs; 2, Deprecated APIs to Control plane then nodes; 3, Control plane then nodes to Rollback and rehearsal.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>One minor version at a time <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You upgrade from 1.N to 1.N+1, not across several minors at once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping minor versions.</dd></div><div class="dg-item"><dt>Deprecated APIs <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Each release removes some API versions. A manifest using a removed version fails to apply.</dd><dd><span class="dg-k">If it fails or is weak:</span> Upgrading without a snapshot.</dd></div><div class="dg-item"><dt>Control plane then nodes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With kubeadm: upgrade the first control plane node (kubeadm upgrade plan, then apply), then the others with kubeadm upgrade node, then upgrade kubelet and kubectl...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Rollback and rehearsal <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Control plane upgrades are hard to undo, so the real rollback plan is a restored etcd snapshot and a documented procedure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Draining without disruption budgets.</dd></div></dl></figure>
+<h2 id="incident-ingress-objects-stopped-working">Incident: Ingress objects stopped working</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After an upgrade, a team&#39;s routes disappeared and the pipeline failed to apply them.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl apply -f ingress.yaml</span><span class="ln out">error: unable to recognize &quot;ingress.yaml&quot;: no matches for kind &quot;Ingress&quot; in version &quot;extensions/v1beta1&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl api-versions | grep networking.k8s.io</span><span class="ln out">networking.k8s.io/v1</span></code></pre></div>
+<p>The old API version had been removed. The team updated the manifests to the stable version, added a deprecation scan to the pipeline, and wrote the check into the upgrade checklist so the next release would show problems weeks earlier.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping minor versions</li>
+<li>Ignoring plugin compatibility</li>
+<li>Upgrading without a snapshot</li>
+<li>Draining without disruption budgets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/upgrading-clusters-safely">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../etcd-backup-and-restore/">Previous: etcd backup and restore</a> <a href="../rbac-and-service-accounts/">Next: RBAC and service accounts</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

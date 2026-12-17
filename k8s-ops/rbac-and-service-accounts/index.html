@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RBAC and service accounts | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Grant people and workloads only the Kubernetes API access they need, and audit who can do what. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/rbac-and-service-accounts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="RBAC and service accounts | Kubernetes administration and operations">
+<meta property="og:description" content="Grant people and workloads only the Kubernetes API access they need, and audit who can do what. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/rbac-and-service-accounts/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"RBAC and service accounts | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/rbac-and-service-accounts/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"RBAC and service accounts","description":"Grant people and workloads only the Kubernetes API access they need, and audit who can do what.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>RBAC and service accounts</h1><p class="lede">Grant people and workloads only the Kubernetes API access they need, and audit who can do what.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Role-based access control decides what each identity may do with the Kubernetes API. Pods use service accounts to call that API as well. Poor RBAC is a common cause of both outages (a controller cannot do its job) and breaches (everyone is cluster-admin). The model is simple once you see its four objects.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Write Roles, ClusterRoles and bindings</li>
+<li>Choose namespace-wide or cluster-wide scope</li>
+<li>Use service accounts for workloads</li>
+<li>Audit permissions with kubectl auth can-i</li>
+</ul>
+<h2 id="four-objects">Four objects</h2>
+<p>A <strong>Role</strong> lists allowed verbs on resources inside one namespace. A <strong>ClusterRole</strong> does the same cluster-wide or for non-namespaced resources like nodes. A <strong>RoleBinding</strong> gives a Role (or ClusterRole) to subjects in one namespace. A <strong>ClusterRoleBinding</strong> gives a ClusterRole to subjects everywhere. RBAC only adds permissions; there is no deny.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">rbac.authorization.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Role</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">pod-reader</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">rules:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">apiGroups:</span> [<span class="hljs-string">&quot;&quot;</span>]
+    <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;pods&quot;</span>, <span class="hljs-string">&quot;pods/log&quot;</span>]
+    <span class="hljs-attr">verbs:</span> [<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;watch&quot;</span>]</code></pre></div>
+<h2 id="subjects">Subjects</h2>
+<p>Subjects are users, groups and service accounts. Kubernetes does not store users: they come from your authentication method (certificates, OpenID Connect through a company identity provider). Bind groups rather than individuals so access follows team membership.</p>
+<h2 id="service-accounts">Service accounts</h2>
+<p>Each pod runs as a <strong>service account</strong>, whose short-lived token is mounted into the pod so the application can call the API. The default service account in a namespace should have no extra rights, and pods that never call the API should not mount a token (<code>automountServiceAccountToken: false</code>). Give each application its own service account with only the verbs it needs.</p>
+<h2 id="avoid-broad-rights">Avoid broad rights</h2>
+<p>Be careful with wildcards (<code>*</code>), the <code>cluster-admin</code> role, and powerful verbs such as <code>create</code> on pods, <code>escalate</code>, <code>bind</code>, <code>impersonate</code>, and reading Secrets cluster-wide: each can be used to gain more access. Review ClusterRoleBindings regularly.</p>
+<h2 id="checking-access">Checking access</h2>
+<p>Ask the cluster: <code>kubectl auth can-i delete pods -n shop --as=jane</code> and <code>kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:web</code>. These answer questions without trial and error.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A pod needs to list pods in its own namespace only. What should you create?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A service account, a Role allowing get/list/watch on pods, and a RoleBinding in that namespace.</p><p>Smallest scope.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How RBAC and service accounts fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Four objects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Subjects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Service accounts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Avoid broad rights</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Checking access</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Four objects to Subjects; 2, Subjects to Service accounts; 3, Service accounts to Avoid broad rights; 4, Avoid broad rights to Checking access.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Four objects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A Role lists allowed verbs on resources inside one namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Binding cluster-admin to fix errors.</dd></div><div class="dg-item"><dt>Subjects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Subjects are users, groups and service accounts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using the default service account for everything.</dd></div><div class="dg-item"><dt>Service accounts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each pod runs as a service account, whose short-lived token is mounted into the pod so the application can call the API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never reviewing bindings.</dd></div><div class="dg-item"><dt>Avoid broad rights <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Be careful with wildcards (*), the cluster-admin role, and powerful verbs such as create on pods, escalate, bind, impersonate, and reading Secrets cluster-wide: each can...</dd><dd><span class="dg-k">If it fails or is weak:</span> Granting wildcards.</dd></div><div class="dg-item"><dt>Checking access <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Ask the cluster: kubectl auth can-i delete pods -n shop --as=jane and kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:web.</dd><dd><span class="dg-k">If it fails or is weak:</span> These answer questions without trial and error.</dd></div></dl></figure>
+<h2 id="incident-forbidden-for-the-controller">Incident: Forbidden for the controller</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A custom controller crashed after deployment with permission errors.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/cert-sync | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">Error from server (Forbidden): secrets is forbidden: User &quot;system:serviceaccount:ops:cert-sync&quot; cannot list resource &quot;secrets&quot; in API group &quot;&quot; in the namespace &quot;shop&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i list secrets -n shop --as=system:serviceaccount:ops:cert-sync</span><span class="ln out">no</span></code></pre></div>
+<p>The error named the exact subject, verb and resource. The team added a Role for that one verb in that one namespace and a binding, and did not use cluster-admin. They then checked the other namespaces with can-i --list.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Binding cluster-admin to fix errors</li>
+<li>Using the default service account for everything</li>
+<li>Granting wildcards</li>
+<li>Never reviewing bindings</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/rbac-and-service-accounts">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../upgrading-clusters-safely/">Previous: Upgrading clusters safely</a> <a href="../nodes-draining-taints-and-capacity/">Next: Nodes: draining, taints and capacity</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

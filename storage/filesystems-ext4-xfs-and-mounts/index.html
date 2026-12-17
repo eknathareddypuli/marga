@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filesystems, mounts and fstab | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare ext4, XFS and others, mount a disk safely, and avoid the fstab mistakes that stop a server from booting. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/filesystems-ext4-xfs-and-mounts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Filesystems, mounts and fstab | Storage and filesystems">
+<meta property="og:description" content="Compare ext4, XFS and others, mount a disk safely, and avoid the fstab mistakes that stop a server from booting. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/filesystems-ext4-xfs-and-mounts/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Filesystems, mounts and fstab | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/filesystems-ext4-xfs-and-mounts/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Filesystems, mounts and fstab","description":"Compare ext4, XFS and others, mount a disk safely, and avoid the fstab mistakes that stop a server from booting.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Filesystems, mounts and fstab</h1><p class="lede">Compare ext4, XFS and others, mount a disk safely, and avoid the fstab mistakes that stop a server from booting.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A filesystem turns a block device into folders and files. Picking one is a smaller choice than most people expect, but mounting it correctly matters a great deal.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>ext4, XFS, btrfs and ZFS in a few sentences each</li>
+<li>Inodes, journals and why a disk can be full with space free</li>
+<li>Mounting by UUID and writing a safe fstab line</li>
+<li>What to do when a filesystem needs repair</li>
+</ul>
+<h2 id="common-filesystems">Common filesystems</h2>
+<ul>
+<li><strong>ext4</strong>: the long-time Linux default. Stable, well understood, can grow and, with care, shrink.</li>
+<li><strong>XFS</strong>: strong with large files and many parallel writes, the default on Red Hat family systems. It can grow while mounted but cannot shrink.</li>
+<li><strong>btrfs</strong>: copy-on-write with snapshots and checksums, used by some distributions.</li>
+<li><strong>ZFS</strong>: combines volume management and filesystem, with checksums, snapshots and replication. Its licence keeps it outside the main Linux kernel.</li>
+</ul>
+<p>Pick what your distribution supports and your team knows. Most production trouble comes from full disks and bad mounts, not from the choice between ext4 and XFS.</p>
+<h2 id="inodes-and-journals">Inodes and journals</h2>
+<p>An <strong>inode</strong> holds a file&#39;s metadata: owner, permissions, size and where its data blocks are. A filesystem has a fixed number of inodes on ext4. A disk with millions of tiny files can run out of inodes while plenty of bytes are free, and every write fails with &quot;No space left on device&quot;.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/sdb1       200G   61G  129G  32% /var</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -i /var</span><span class="ln out">Filesystem      Inodes   IUsed IFree IUse% Mounted on</span><span class="ln out">/dev/sdb1     13107200 13107200     0  100% /var</span></code></pre></div>
+<p>A <strong>journal</strong> records changes before making them, so after a crash the filesystem replays the journal instead of checking everything.</p>
+<h2 id="mounting">Mounting</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>blkid /dev/sdb1</span><span class="ln out">/dev/sdb1: UUID=&quot;3f1c0d7e-8a42-4b9b-9c11-2e6a5d0f1a77&quot; TYPE=&quot;ext4&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">mkdir</span> -p /data</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mount /dev/sdb1 /data</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>findmnt /data</span><span class="ln out">TARGET SOURCE    FSTYPE OPTIONS</span><span class="ln out">/data  /dev/sdb1 ext4   rw,relatime</span></code></pre></div>
+<p>Device names such as <code>/dev/sdb1</code> can change between boots. In <code>/etc/fstab</code>, refer to the disk by <strong>UUID</strong>:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">UUID=3f1c0d7e-8a42-4b9b-9c11-2e6a5d0f1a77  /data  ext4  defaults,nofail  0  2</code></pre></div>
+<p>The six fields are device, mount point, type, options, dump (leave 0) and fsck order. <code>nofail</code> lets the server boot even if the disk is missing. Without it, a missing data disk can drop the machine into emergency mode. After editing fstab, always run <code>sudo mount -a</code>: it mounts everything in the file and shows an error now, not at the next reboot.</p>
+<h2 id="repair">Repair</h2>
+<p>An unclean shutdown usually needs only a journal replay. When <code>fsck</code> is needed, run it on an unmounted filesystem and read what it will change first. Never run it on a mounted disk. For a disk with hardware errors, copy what you can with a tool such as <code>ddrescue</code> before repairing.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Filesystems, mounts and fstab fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Common filesystems</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Inodes and journals</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Mounting</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Repair</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Common filesystems to Inodes and journals; 2, Inodes and journals to Mounting; 3, Mounting to Repair.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Common filesystems <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ext4: the long-time Linux default. Stable, well understood, can grow and, with care, shrink.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running fsck on a mounted filesystem.</dd></div><div class="dg-item"><dt>Inodes and journals <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An inode holds a file's metadata: owner, permissions, size and where its data blocks are.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing fstab and not testing with mount -a.</dd></div><div class="dg-item"><dt>Mounting <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Device names such as /dev/sdb1 can change between boots.</dd><dd><span class="dg-k">If it fails or is weak:</span> Referring to disks by /dev/sdX in fstab.</dd></div><div class="dg-item"><dt>Repair <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An unclean shutdown usually needs only a journal replay.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looking only at df -h and forgetting df -i.</dd></div></dl></figure>
+<h2 id="incident-the-server-that-did-not-come-back">Incident: The server that did not come back</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a routine reboot a server stayed in emergency mode and the team had no console access plan.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">[ TIME ] Timed out waiting for device /dev/disk/by-uuid/3f1c0d7e-8a42-4b9b-9c11-2e6a5d0f1a7.</span><span class="ln out">[DEPEND] Dependency failed for /data.</span><span class="ln out">You are in emergency mode.</span></code></pre></div>
+<p>Someone had retyped a UUID into fstab and dropped the last character, and the line had no <code>nofail</code>. The system waited for a device that did not exist. Fixing the UUID in <code>/etc/fstab</code> from the emergency shell and rebooting restored service. The team now copies UUIDs from <code>blkid</code>, adds <code>nofail</code> for data disks, and runs <code>mount -a</code> before leaving the server.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Mount a new disk by its device name in fstab.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>/dev/sdb1  /data  ext4  defaults  0 2</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(works)
+# after adding another disk, names shift
+mount: /data: wrong fs type, bad option, bad superblock on /dev/sdb1</code></pre><p class="wp-why"><strong>Why it fails.</strong> Device names depend on detection order and can change at reboot. The wrong disk may be mounted or the boot may stop.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>blkid /dev/sdb1
+UUID=7f1c2a9e-0d3a-4c1e-9f55-1d6b2a0a77c1  /data  ext4  defaults,nofail  0 2
+mount -a</code></pre><p>Use the UUID, add nofail for non-critical mounts, and run mount -a before rebooting.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Referring to disks by <code>/dev/sdX</code> in fstab</li>
+<li>Editing fstab and not testing with <code>mount -a</code></li>
+<li>Looking only at <code>df -h</code> and forgetting <code>df -i</code></li>
+<li>Running fsck on a mounted filesystem</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/filesystems-ext4-xfs-and-mounts">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../block-file-and-object-storage/">Previous: Block, file and object storage</a> <a href="../lvm-and-raid/">Next: LVM and RAID</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

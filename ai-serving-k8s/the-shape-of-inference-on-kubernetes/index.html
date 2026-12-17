@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The shape of inference on Kubernetes | AI model serving on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="See what makes model serving different from a normal web service: large weights, GPU memory, long and uneven requests, and slow cold starts. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ai-serving-k8s/the-shape-of-inference-on-kubernetes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The shape of inference on Kubernetes | AI model serving on Kubernetes">
+<meta property="og:description" content="See what makes model serving different from a normal web service: large weights, GPU memory, long and uneven requests, and slow cold starts. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ai-serving-k8s/the-shape-of-inference-on-kubernetes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The shape of inference on Kubernetes | AI model serving on Kubernetes","item":"https://marga.eknathalabs.com/skills/ai-serving-k8s/the-shape-of-inference-on-kubernetes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The shape of inference on Kubernetes","description":"See what makes model serving different from a normal web service: large weights, GPU memory, long and uneven requests, and slow cold starts.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"AI model serving on Kubernetes","url":"https://marga.eknathalabs.com/skills/ai-serving-k8s/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AI model serving on Kubernetes</a></p><h1>The shape of inference on Kubernetes</h1><p class="lede">See what makes model serving different from a normal web service: large weights, GPU memory, long and uneven requests, and slow cold starts.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A model server turns a request into tokens or predictions using weights that may be tens of gigabytes. That changes almost every operating habit you use for ordinary services.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a model server does and why it is heavy</li>
+<li>Memory, batching and the KV cache</li>
+<li>Time to first token and tokens per second</li>
+<li>Slow starts and readiness</li>
+<li>Where Kubernetes helps and where it does not</li>
+</ul>
+<h2 id="a-heavy-uneven-workload">A heavy, uneven workload</h2>
+<p>Weights must sit in GPU memory before the first request. A large model can take minutes to download and load. Requests also differ a lot: one prompt may produce ten tokens, another two thousand, so request time is not uniform and CPU is a poor signal of load.</p>
+<h2 id="memory-is-the-limit">Memory is the limit</h2>
+<p>GPU memory holds the weights and the <strong>KV cache</strong>, which stores attention data for each active request. When the cache is full the server queues or rejects work. Batching several requests together raises throughput, but a larger batch uses more cache and can raise latency.</p>
+<h2 id="what-to-measure">What to measure</h2>
+<p>Track <strong>time to first token</strong>, <strong>tokens per second</strong>, queue length, GPU memory and error rate. Average latency hides the long tail that users notice in long answers.</p>
+<h2 id="start-up-and-readiness">Start up and readiness</h2>
+<p>A pod is not ready until the model is loaded and a test request succeeds. Cache weights on a fast volume or an image layer close to the node so scale up does not download them every time.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A request through a model server</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Gateway</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Request queue</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Model on GPU</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Token stream</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Gateway to Request queue; 2, Request queue to Model on GPU; 3, Model on GPU to Token stream.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Gateway <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Routes requests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong routing wastes cache.</dd></div><div class="dg-item"><dt>Request queue <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Holds waiting work.</dd><dd><span class="dg-k">If it fails or is weak:</span> Long queue means timeouts.</dd></div><div class="dg-item"><dt>Model on GPU <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Weights and KV cache.</dd><dd><span class="dg-k">If it fails or is weak:</span> Memory full stops work.</dd></div><div class="dg-item"><dt>Token stream <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Replies as it goes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow first token.</dd></div></dl></figure>
+<h2 id="incident-scaling-while-the-model-was-still-loading">Incident: Scaling while the model was still loading</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>New pods started but could not serve for minutes and timeouts spread.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=llm</span><span class="ln out">llm-6d8 1/1 Running 0 3m</span><span class="ln out">llm-9fa 0/1 Running 0 40s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs llm-9fa | <span class="hljs-built_in">tail</span> -1</span><span class="ln out">Loading model weights 41 percent</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A team served a large model with a CPU based autoscaler. Load rose, the scaler added pods, and each new pod spent minutes loading weights while still marked ready. Traffic reached pods that could not answer, and timeouts spread. They added a readiness check that sent a test prompt, cached weights on a node volume, and scaled on queue depth.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Marking the pod ready before the model is loaded</li>
+<li>Scaling on CPU for a GPU workload</li>
+<li>Downloading weights on every start</li>
+<li>Watching average latency only</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ai-serving-k8s/the-shape-of-inference-on-kubernetes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ai-serving-k8s">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../kserve-inferenceservice-and-model-lifecycle/">Next: KServe: InferenceService and the model lifecycle</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKS: minimize microservice vulnerabilities | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Make each workload a hard target: enforce pod security standards, set security contexts, sandbox untrusted code with runtime classes, encrypt secrets at rest and protect traffic between services..">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cks-minimize-microservice-vulnerabilities/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKS: minimize microservice vulnerabilities | CKA and CKS exam practice">
+<meta property="og:description" content="Make each workload a hard target: enforce pod security standards, set security contexts, sandbox untrusted code with runtime classes, encrypt secrets at rest and protect traffic between services..">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cks-minimize-microservice-vulnerabilities/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKS: minimize microservice vulnerabilities | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cks-minimize-microservice-vulnerabilities/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKS: minimize microservice vulnerabilities","description":"Make each workload a hard target: enforce pod security standards, set security contexts, sandbox untrusted code with runtime classes, encrypt secrets at rest and protect traffic between services.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKS: minimize microservice vulnerabilities</h1><p class="lede">Make each workload a hard target: enforce pod security standards, set security contexts, sandbox untrusted code with runtime classes, encrypt secrets at rest and protect traffic between services.</p><p class="small">13 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>This is the largest CKS domain, about a fifth of the exam. The topic is the security of the workloads themselves and the data they handle. The common thread is defence in depth: assume one layer will fail and make sure the next one holds.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Enforcing Pod Security Standards with admission labels</li>
+<li>Security context settings that matter</li>
+<li>Sandboxed runtimes with RuntimeClass</li>
+<li>Encryption of Secrets at rest, and mutual TLS between services</li>
+</ul>
+<h2 id="pod-security-standards-and-admission">Pod Security Standards and admission</h2>
+<p>Kubernetes defines three profiles. <strong>Privileged</strong> is unrestricted. <strong>Baseline</strong> blocks known privilege escalations, such as host namespaces and privileged containers. <strong>Restricted</strong> follows current hardening practice, requiring non-root users, dropped capabilities and a seccomp profile. The built-in Pod Security admission controller enforces them per namespace through labels:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label namespace shop pod-security.kubernetes.io/enforce=restricted
+kubectl label namespace shop pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
+kubectl get namespace shop --show-labels</code></pre></div>
+<p>The modes are <code>enforce</code> (reject), <code>warn</code> (allow with a warning) and <code>audit</code> (log). Start with warn to see what would break. A task may ask you to label a namespace and then fix a deployment so its pods are admitted. The rejection message lists which fields violate the profile.</p>
+<h2 id="security-context">Security context</h2>
+<p>A restricted-compliant pod looks like this:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Pod</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">hardened</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">securityContext:</span>
+    <span class="hljs-attr">runAsNonRoot:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">runAsUser:</span> <span class="hljs-number">10001</span>
+    <span class="hljs-attr">seccompProfile:</span>
+      <span class="hljs-attr">type:</span> <span class="hljs-string">RuntimeDefault</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">nginx:1.27</span>
+      <span class="hljs-attr">securityContext:</span>
+        <span class="hljs-attr">allowPrivilegeEscalation:</span> <span class="hljs-literal">false</span>
+        <span class="hljs-attr">readOnlyRootFilesystem:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">capabilities:</span>
+          <span class="hljs-attr">drop:</span> [<span class="hljs-string">&quot;ALL&quot;</span>]
+      <span class="hljs-attr">volumeMounts:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">tmp</span>
+          <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/tmp</span>
+  <span class="hljs-attr">volumes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">tmp</span>
+      <span class="hljs-attr">emptyDir:</span> {}</code></pre></div>
+<p>A read-only root filesystem breaks programs that write to disk, so give them an <code>emptyDir</code> for the paths they need. Many stock images need changes to run as non-root, for example listening on a port above 1024.</p>
+<h2 id="sandboxed-runtimes">Sandboxed runtimes</h2>
+<p>Ordinary containers share the host kernel. For untrusted or multi-tenant code, a sandbox adds a second boundary, such as gVisor, which implements a user-space kernel, or Kata Containers, which uses a lightweight VM. In Kubernetes, you define a RuntimeClass and reference it from the pod.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">node.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">RuntimeClass</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">gvisor</span>
+<span class="hljs-attr">handler:</span> <span class="hljs-string">runsc</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">runtimeClassName:</span> <span class="hljs-string">gvisor</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">untrusted</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">nginx:1.27</span></code></pre></div>
+<p>The handler name must match one configured in the container runtime on the node. If it does not, the pod fails with an event about the missing handler. Sandboxing has a performance cost and does not support every feature, so use it where the risk justifies it.</p>
+<h2 id="secrets-handling-and-encryption-at-rest">Secrets: handling and encryption at rest</h2>
+<p>Secrets are base64 encoded by default and stored unencrypted in etcd unless you enable encryption. Anyone with etcd access, or a backup, can read them. Enable encryption with an <code>EncryptionConfiguration</code> file and an API server flag.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apiserver.config.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">EncryptionConfiguration</span>
+<span class="hljs-attr">resources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">secrets</span>
+    <span class="hljs-attr">providers:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">aescbc:</span>
+          <span class="hljs-attr">keys:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">key1</span>
+              <span class="hljs-attr">secret:</span> <span class="hljs-string">&lt;base64-encoded</span> <span class="hljs-number">32</span> <span class="hljs-string">byte</span> <span class="hljs-string">key&gt;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">identity:</span> {}</code></pre></div>
+<p>Pass <code>--encryption-provider-config=/etc/kubernetes/enc/enc.yaml</code> to the API server, and mount the file into the static pod. The first provider is used for writing; <code>identity</code> last lets the server still read old unencrypted data. Existing secrets are only encrypted when rewritten, so replace them:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get secrets -A -o json | kubectl replace -f -</code></pre></div>
+<p>Verify by reading a secret directly from etcd; the stored value should start with <code>k8s:enc:aescbc:v1:</code> instead of plain text. Production setups usually use a key management service provider so the key never sits on disk.</p>
+<p>Also reduce exposure in use: mount secrets as files rather than environment variables when possible, limit who can read them with RBAC, and do not put them in images or configuration maps.</p>
+<h2 id="traffic-between-services">Traffic between services</h2>
+<p>Inside the cluster, traffic is plain unless you protect it. Mutual TLS gives each service an identity and encrypts the connection. A service mesh or a CNI with encryption features can provide it. For the exam, know the purpose and be able to read a policy that requires it, and know that network policies control who may connect while mTLS controls who is talking and hides the contents.</p>
+<h2 id="admission-and-policy-engines">Admission and policy engines</h2>
+<p>Policy engines such as Open Policy Agent Gatekeeper and Kyverno enforce custom rules on objects at admission: required labels, allowed registries, banned settings. Tasks may give you a constraint template and ask you to create a constraint that applies it to a namespace, then show a violating pod being denied.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pod = {<span class="hljs-string">&quot;runAsNonRoot&quot;</span>: <span class="hljs-literal">True</span>, <span class="hljs-string">&quot;allowPrivilegeEscalation&quot;</span>: <span class="hljs-literal">False</span>, <span class="hljs-string">&quot;readOnlyRootFilesystem&quot;</span>: <span class="hljs-literal">True</span>,
+       <span class="hljs-string">&quot;capabilities_drop&quot;</span>: [<span class="hljs-string">&quot;ALL&quot;</span>], <span class="hljs-string">&quot;seccomp&quot;</span>: <span class="hljs-string">&quot;RuntimeDefault&quot;</span>, <span class="hljs-string">&quot;privileged&quot;</span>: <span class="hljs-literal">False</span>}
+problems = []
+<span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> pod[<span class="hljs-string">&quot;runAsNonRoot&quot;</span>]: problems.append(<span class="hljs-string">&quot;runs as root&quot;</span>)
+<span class="hljs-keyword">if</span> pod[<span class="hljs-string">&quot;allowPrivilegeEscalation&quot;</span>]: problems.append(<span class="hljs-string">&quot;privilege escalation allowed&quot;</span>)
+<span class="hljs-keyword">if</span> pod[<span class="hljs-string">&quot;capabilities_drop&quot;</span>] != [<span class="hljs-string">&quot;ALL&quot;</span>]: problems.append(<span class="hljs-string">&quot;capabilities not dropped&quot;</span>)
+<span class="hljs-keyword">if</span> pod[<span class="hljs-string">&quot;privileged&quot;</span>]: problems.append(<span class="hljs-string">&quot;privileged container&quot;</span>)
+<span class="hljs-built_in">print</span>(problems <span class="hljs-keyword">or</span> <span class="hljs-string">&quot;meets the restricted profile&quot;</span>)</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Layers around one workload</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="30.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="70.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Admission</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Security context</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Runtime class</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Encrypted secrets</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Network and mTLS</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Workload</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Admission to Security context; 2, Security context to Runtime class; 3, Security context to Encrypted secrets; 4, Runtime class to Network and mTLS; 5, Encrypted secrets to Network and mTLS; 6, Network and mTLS to Workload.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Admission <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Pod Security labels and policy engine.</dd><dd><span class="dg-k">If it fails or is weak:</span> Namespace without labels.</dd></div><div class="dg-item"><dt>Security context <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Non-root, no escalation, dropped capabilities.</dd><dd><span class="dg-k">If it fails or is weak:</span> Defaults left permissive.</dd></div><div class="dg-item"><dt>Runtime class <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Sandbox for untrusted code.</dd><dd><span class="dg-k">If it fails or is weak:</span> Handler not installed on the node.</dd></div><div class="dg-item"><dt>Encrypted secrets <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Encryption at rest and tight RBAC.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keys stored with the data.</dd></div><div class="dg-item"><dt>Network and mTLS <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Allowed paths and encrypted connections.</dd><dd><span class="dg-k">If it fails or is weak:</span> Plain traffic between pods.</dd></div><div class="dg-item"><dt>Workload <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The hardened service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trusting one layer only.</dd></div></dl></figure>
+<h2 id="incident-secrets-in-the-clear">Incident: Secrets in the clear</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An engineer assumed secrets were safe in the cluster. A backup of etcd was copied to a shared disk, and a quick search revealed a database password in plain text.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ETCDCTL_API=3 etcdctl get /registry/secrets/shop/db --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key | strings | <span class="hljs-built_in">head</span> -3</span><span class="ln out">/registry/secrets/shop/db</span><span class="ln out">password</span><span class="ln out">s3cret</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The secret was stored unencrypted. The team enabled encryption at rest, rewrote all secrets, rotated the exposed password and restricted who could read etcd backups. Reading the value back with etcdctl and seeing the <code>k8s:enc:</code> prefix confirmed the fix.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enabling encryption but not rewriting existing secrets</li>
+<li>Enforcing a Pod Security profile without checking what would break first</li>
+<li>Setting a read-only root filesystem without writable paths for temp files</li>
+<li>Referencing a RuntimeClass whose handler is not installed</li>
+<li>Treating base64 as protection</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cks-minimize-microservice-vulnerabilities">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cks-system-hardening-apparmor-seccomp-and-the-host/">Previous: CKS: system hardening with AppArmor, seccomp and the host</a> <a href="../cks-supply-chain-security/">Next: CKS: supply chain security</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

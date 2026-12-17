@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: troubleshooting method and scenarios | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Troubleshooting is the largest CKA domain. Learn a fixed order of checks, then apply it to application failures, services, nodes that are NotReady, broken control plane components and certificate.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-troubleshooting-method-and-scenarios/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: troubleshooting method and scenarios | CKA and CKS exam practice">
+<meta property="og:description" content="Troubleshooting is the largest CKA domain. Learn a fixed order of checks, then apply it to application failures, services, nodes that are NotReady, broken control plane components and certificate.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-troubleshooting-method-and-scenarios/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: troubleshooting method and scenarios | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-troubleshooting-method-and-scenarios/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: troubleshooting method and scenarios","description":"Troubleshooting is the largest CKA domain. Learn a fixed order of checks, then apply it to application failures, services, nodes that are NotReady, broken control plane components and certificate expiry.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: troubleshooting method and scenarios</h1><p class="lede">Troubleshooting is the largest CKA domain. Learn a fixed order of checks, then apply it to application failures, services, nodes that are NotReady, broken control plane components and certificate expiry.</p><p class="small">12 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Troubleshooting carries about thirty percent of the CKA, and in real life it is the skill that matters most. The exam gives you a broken thing and a time limit. The people who do well are not the ones who know the most obscure flag; they are the ones who look in the right order and read what the system tells them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A repeatable top-to-bottom order of checks</li>
+<li>Application and service failures</li>
+<li>Node failures: kubelet, runtime and network</li>
+<li>Control plane failures and certificates</li>
+</ul>
+<h2 id="the-method">The method</h2>
+<ol>
+<li><strong>Define the symptom.</strong> What exactly fails, where, and since when?</li>
+<li><strong>Look at the object.</strong> <code>kubectl get</code> and <code>kubectl describe</code>, read the events.</li>
+<li><strong>Look at the logs.</strong> Container logs, previous logs, component logs.</li>
+<li><strong>Go down a layer.</strong> Pod, then node, then control plane, then infrastructure.</li>
+<li><strong>Change one thing at a time</strong> and verify.</li>
+</ol>
+<p>Avoid guessing. Each command should answer a question you can state.</p>
+<h2 id="pod-failures">Pod failures</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pods -A
+kubectl describe pod web-1 -n shop
+kubectl logs web-1 -n shop
+kubectl logs web-1 -n shop --previous
+kubectl get events -n shop --sort-by=.lastTimestamp</code></pre></div>
+<p>Map the status to the cause:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Status</th>
+<th>Usual cause</th>
+<th>Where to look</th>
+</tr>
+</thead><tbody><tr>
+<td>Pending</td>
+<td>No node fits, unbound claim</td>
+<td>describe events</td>
+</tr>
+<tr>
+<td>ImagePullBackOff</td>
+<td>Wrong image name or tag, registry access</td>
+<td>describe events</td>
+</tr>
+<tr>
+<td>CrashLoopBackOff</td>
+<td>Process exits, bad config or command</td>
+<td>logs --previous</td>
+</tr>
+<tr>
+<td>CreateContainerConfigError</td>
+<td>Missing ConfigMap or Secret key</td>
+<td>describe events</td>
+</tr>
+<tr>
+<td>OOMKilled in last state</td>
+<td>Memory limit too low</td>
+<td>describe, limits</td>
+</tr>
+<tr>
+<td>Running but not Ready</td>
+<td>Failing readiness probe</td>
+<td>describe, probe settings</td>
+</tr>
+</tbody></table></div>
+<h2 id="service-failures">Service failures</h2>
+<p>Work from the client to the pod: does the name resolve, does the service have endpoints, does the pod respond on the target port, and does a policy block it? The most common causes are a selector that does not match pod labels, a wrong <code>targetPort</code>, readiness probes that fail so pods are not in the endpoints, and network policies.</p>
+<h2 id="node-failures">Node failures</h2>
+<p>When <code>kubectl get nodes</code> shows <code>NotReady</code>, log in to the node and check the kubelet and the runtime:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">systemctl status kubelet
+journalctl -u kubelet -n 50 --no-pager
+systemctl status containerd
+crictl ps -a
+<span class="hljs-built_in">cat</span> /var/lib/kubelet/config.yaml</code></pre></div>
+<p>Typical findings: the kubelet service is stopped or disabled (start and enable it), a wrong path in its configuration or service drop-in, an expired or wrong certificate, a runtime socket that does not exist, swap enabled, or a full disk. After a fix, <code>systemctl daemon-reload</code> if you changed a unit file, then <code>systemctl restart kubelet</code>, and check again from the control plane.</p>
+<h2 id="control-plane-failures">Control plane failures</h2>
+<p>On a kubeadm cluster the control plane components are static pods. If <code>kubectl</code> cannot connect at all, the API server is the first suspect. Look from the node:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">crictl ps -a | grep -E <span class="hljs-string">&quot;kube-apiserver|etcd|scheduler|controller&quot;</span>
+crictl logs CONTAINER_ID
+<span class="hljs-built_in">ls</span> /etc/kubernetes/manifests
+journalctl -u kubelet -n 50 --no-pager</code></pre></div>
+<p>Typical faults: a typo or wrong path in a manifest, a wrong certificate file name, a wrong etcd address, a port clash. The kubelet log often says that it cannot create the pod and why. When only a component such as the scheduler is down, pods stay Pending with no events from the scheduler, and <code>kubectl get pods -n kube-system</code> shows its pod failing. Fix the manifest and the kubelet recreates the pod.</p>
+<p>If workloads start but never become Ready or deployments do not roll, look at the controller manager. If pods are created but never scheduled, look at the scheduler. Know the division.</p>
+<h2 id="certificates">Certificates</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubeadm certs check-expiration
+kubeadm certs renew all</code></pre></div>
+<p>Expired certificates cause confusing errors such as failing <code>kubectl</code> or kubelet connections. After renewal, restart the control plane static pods by moving their manifests away and back, or restart the kubelet, as the docs describe.</p>
+<h2 id="networking-and-dns">Networking and DNS</h2>
+<p>Pods that cannot resolve names point to CoreDNS or a policy. Nodes that cannot reach each other point to the network plugin pods in <code>kube-system</code>. A plugin that is not running makes new pods stay in <code>ContainerCreating</code> with network errors in the events.</p>
+<h2 id="resource-and-capacity-problems">Resource and capacity problems</h2>
+<p><code>kubectl top nodes</code> and <code>kubectl top pods</code> need the metrics server. A node with <code>MemoryPressure</code> or <code>DiskPressure</code> conditions evicts pods; check <code>kubectl describe node</code>.</p>
+<h2 id="write-down-what-you-find">Write down what you find</h2>
+<p>When a task asks you to record the cause, such as &quot;write the reason the pod failed to a file&quot;, copy exact text from the events or logs rather than paraphrasing.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">symptoms = {
+    <span class="hljs-string">&quot;ImagePullBackOff&quot;</span>: <span class="hljs-string">&quot;check image name, tag and registry access&quot;</span>,
+    <span class="hljs-string">&quot;CrashLoopBackOff&quot;</span>: <span class="hljs-string">&quot;kubectl logs --previous&quot;</span>,
+    <span class="hljs-string">&quot;Pending&quot;</span>: <span class="hljs-string">&quot;kubectl describe pod, read scheduler events&quot;</span>,
+    <span class="hljs-string">&quot;NotReady node&quot;</span>: <span class="hljs-string">&quot;systemctl status kubelet and journalctl&quot;</span>,
+}
+<span class="hljs-keyword">for</span> s, hint <span class="hljs-keyword">in</span> symptoms.items():
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;<span class="hljs-subst">{s:<span class="hljs-number">18</span>}</span> <span class="hljs-subst">{hint}</span>&quot;</span>)</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A top-to-bottom troubleshooting order</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="70.0" y2="16.7"/><line x1="50.0" y1="50.0" x2="70.0" y2="83.3"/><line x1="70.0" y1="16.7" x2="90.0" y2="50.0"/><line x1="70.0" y1="83.3" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Symptom</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Object and events</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Logs</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Node and kubelet</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Control plane</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Fix and verify</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Symptom to Object and events; 2, Object and events to Logs; 3, Logs to Node and kubelet; 4, Logs to Control plane; 5, Node and kubelet to Fix and verify; 6, Control plane to Fix and verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Symptom <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> State what fails and where.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixing before understanding.</dd></div><div class="dg-item"><dt>Object and events <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> get, describe and events.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not reading the events.</dd></div><div class="dg-item"><dt>Logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Container and previous logs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing --previous.</dd></div><div class="dg-item"><dt>Node and kubelet <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> systemctl, journalctl and crictl.</dd><dd><span class="dg-k">If it fails or is weak:</span> Kubelet disabled after reboot.</dd></div><div class="dg-item"><dt>Control plane <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Static pod manifests and certificates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Typo in a manifest path.</dd></div><div class="dg-item"><dt>Fix and verify <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> One change, then check.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing many things at once.</dd></div></dl></figure>
+<h2 id="incident-the-kubelet-that-was-stopped-not-broken">Incident: The kubelet that was stopped, not broken</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A node was NotReady. The candidate spent ten minutes on pod networking before looking at the node itself.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl status kubelet</span><span class="ln out">kubelet.service - kubelet: The Kubernetes Node Agent</span><span class="ln out">     Loaded: loaded (/lib/systemd/system/kubelet.service; disabled)</span><span class="ln out">     Active: inactive (dead)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The kubelet was inactive and disabled, so it had not started after a reboot. Starting and enabling it, then checking <code>kubectl get nodes</code>, fixed the task in under a minute. The lesson is to check the lowest layer a symptom could involve before digging into higher layers that depend on it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking at pods when the node is down</li>
+<li>Forgetting logs --previous for a crashed container</li>
+<li>Editing several things before testing the first</li>
+<li>Not checking the kubelet log when a static pod does not start</li>
+<li>Paraphrasing an error when the task asks for the exact reason</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-troubleshooting-method-and-scenarios">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-storage-tasks/">Previous: CKA: storage tasks</a> <a href="../cks-cluster-setup-and-hardening/">Next: CKS: cluster setup and hardening</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

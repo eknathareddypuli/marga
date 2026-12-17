@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance, backups and troubleshooting | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Find why a disk is slow or full, understand df versus du, and design backups that you have actually restored. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/performance-backups-and-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Performance, backups and troubleshooting | Storage and filesystems">
+<meta property="og:description" content="Find why a disk is slow or full, understand df versus du, and design backups that you have actually restored. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/performance-backups-and-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Performance, backups and troubleshooting | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/performance-backups-and-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Performance, backups and troubleshooting","description":"Find why a disk is slow or full, understand df versus du, and design backups that you have actually restored.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Performance, backups and troubleshooting</h1><p class="lede">Find why a disk is slow or full, understand df versus du, and design backups that you have actually restored.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Storage faults come in a few shapes: the disk is full, the disk is slow, the disk is gone. This lesson gives you a method for each and ends with the part that matters most: backups you have tested.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading iostat and iowait</li>
+<li>Finding what fills a disk, including deleted files that are still open</li>
+<li>Backup types, the 3-2-1 rule, and restore tests</li>
+<li>A short troubleshooting order</li>
+</ul>
+<h2 id="a-slow-disk">A slow disk</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -x 2 2</span><span class="ln out">Device   r/s    w/s   rkB/s   wkB/s  await  aqu-sz  %util</span><span class="ln out">sda      12.0  480.0  96.0   30720.0  85.3   41.2   100.0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>top -bn1 | grep Cpu</span><span class="ln out">%Cpu(s):  3.0 us,  2.0 sy,  0.0 ni, 12.0 id, 83.0 wa</span></code></pre></div>
+<ul>
+<li><strong>await</strong> is the average wait per request in milliseconds. High await with high <code>%util</code> means the device is saturated.</li>
+<li><strong>aqu-sz</strong> (queue size) shows how many requests are waiting.</li>
+<li><strong>iowait</strong> (<code>wa</code>) is CPU time spent idle while waiting for disk. A CPU that is 83 percent iowait is not busy; it is waiting.</li>
+</ul>
+<p>Next, find who is doing the I/O: <code>iotop</code> or <code>pidstat -d 2</code> name the process. Then decide whether to slow the writer, move it, or move to faster storage.</p>
+<h2 id="a-full-disk">A full disk</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/sda3        50G   50G     0 100% /var</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">du</span> -xh /var --max-depth=2 | <span class="hljs-built_in">sort</span> -h | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">1.2G    /var/lib</span><span class="ln out">2.5G    /var/cache</span><span class="ln out">4.1G    /var/log/app</span><span class="ln out">8.0G    /var/log</span></code></pre></div>
+<p><code>du</code> adds up the files it can see, <code>df</code> reports what the filesystem has allocated. Here <code>du</code> finds only 8 GB of 50 GB. The difference is often <strong>a deleted file that a process still holds open</strong>. The name is gone, so <code>du</code> does not see it, but the space is not freed until the process closes it.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lsof +L1 | <span class="hljs-built_in">head</span> -3</span><span class="ln out">COMMAND  PID USER  FD  TYPE  SIZE/OFF NLINK NAME</span><span class="ln out">java    1822 app   7w  REG   40G       0     /var/log/app/old.log (deleted)</span></code></pre></div>
+<p><code>NLINK 0</code> and <code>(deleted)</code> identify the culprit. Restarting the process frees the space. If you cannot restart it, truncating through the file descriptor (<code>: &gt; /proc/1822/fd/7</code>) frees the space without a restart, but know what you are discarding. The lasting fix is log rotation that signals the program to reopen its log.</p>
+<p>Also check inodes with <code>df -i</code>, and file systems mounted over a directory that hides files beneath it.</p>
+<h2 id="backups">Backups</h2>
+<ul>
+<li>A <strong>full</strong> backup copies everything. An <strong>incremental</strong> copies changes since the last backup of any kind, and a <strong>differential</strong> copies changes since the last full one.</li>
+<li><strong>3-2-1 rule</strong>: three copies, on two kinds of media, one off-site.</li>
+<li><strong>Snapshots</strong> are fast and local; they complement backups but do not replace them.</li>
+<li><strong>Immutable</strong> or write-once backups protect against ransomware that deletes the backups it can reach.</li>
+<li>Define <strong>RPO</strong> (how much data you can lose) and <strong>RTO</strong> (how long you can be down). They set how often you back up and how fast you must restore.</li>
+</ul>
+<p>A backup you have not restored is a hope. Schedule a restore test, restore to a scratch machine, and check that the application starts and data looks right.</p>
+<h2 id="troubleshooting-order">Troubleshooting order</h2>
+<ol>
+<li>Is the device present and healthy? <code>lsblk</code>, <code>dmesg</code>, SMART data.</li>
+<li>Is it mounted as expected? <code>findmnt</code>, <code>mount</code>.</li>
+<li>Is there space and are there inodes? <code>df -h</code>, <code>df -i</code>.</li>
+<li>Is it slow? <code>iostat -x</code>, then find the process.</li>
+<li>Is a network dependency hanging? Look for <code>D</code> state processes on NFS mounts.</li>
+</ol>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Performance, backups and troubleshooting fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A slow disk</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A full disk</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backups</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Troubleshooting order</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, A slow disk to A full disk; 2, A full disk to Backups; 3, Backups to Troubleshooting order.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A slow disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> await is the average wait per request in milliseconds.</dd><dd><span class="dg-k">If it fails or is weak:</span> Backups with no restore test, or stored on the same disk.</dd></div><div class="dg-item"><dt>A full disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> du adds up the files it can see, df reports what the filesystem has allocated.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting random files to free space instead of finding the cause.</dd></div><div class="dg-item"><dt>Backups <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A full backup copies everything. An incremental copies changes since the last backup of any kind, and a differential copies changes since the last full one.</dd><dd><span class="dg-k">If it fails or is weak:</span> - Snapshots are fast and local; they complement backups but do not replace them.</dd></div><div class="dg-item"><dt>Troubleshooting order <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Is the device present and healthy?. lsblk, dmesg, SMART data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-log-that-ate-the-disk">Incident: The log that ate the disk</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A disk alert fired at 100 percent, but the team could not find the files using the space.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">du</span> -sh /var/log</span><span class="ln out">3.4G    /var/log</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var/log</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/sda3        50G   50G     0 100% /var/log</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lsof +L1 | grep deleted</span><span class="ln out">java  1822 app  7w  REG  44G  0  /var/log/app/app.log (deleted)</span></code></pre></div>
+<p>A logrotate job had removed <code>app.log</code> while the Java process kept writing to it. The 44 GB file had no name but still took the space. Restarting the service released the space and a <code>copytruncate</code> option was added to the rotation. The team had spent an hour looking for files that no longer existed by name.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Trusting <code>du</code> alone when <code>df</code> disagrees</li>
+<li>Deleting random files to free space instead of finding the cause</li>
+<li>Backups with no restore test, or stored on the same disk</li>
+<li>Reading iowait as CPU load</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/performance-backups-and-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-storage-nfs-iscsi-and-ceph/">Previous: Network storage: NFS, iSCSI and Ceph</a> <a href="../backup-and-dr-strategy-3-2-1-and-retention/">Next: Backup and DR: strategy, the 3-2-1 rule and retention</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

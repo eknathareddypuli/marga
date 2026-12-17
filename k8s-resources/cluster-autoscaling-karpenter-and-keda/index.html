@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cluster autoscaling, Karpenter and KEDA | Resource management and autoscaling | MARGA by EknathaLabs</title>
+<meta name="description" content="See how the Cluster Autoscaler and Karpenter add and remove nodes in response to pending pods, and how KEDA scales workloads from events, including to zero. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-resources/cluster-autoscaling-karpenter-and-keda/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Cluster autoscaling, Karpenter and KEDA | Resource management and autoscaling">
+<meta property="og:description" content="See how the Cluster Autoscaler and Karpenter add and remove nodes in response to pending pods, and how KEDA scales workloads from events, including to zero. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-resources/cluster-autoscaling-karpenter-and-keda/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Cluster autoscaling, Karpenter and KEDA | Resource management and autoscaling","item":"https://marga.eknathalabs.com/skills/k8s-resources/cluster-autoscaling-karpenter-and-keda/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Cluster autoscaling, Karpenter and KEDA","description":"See how the Cluster Autoscaler and Karpenter add and remove nodes in response to pending pods, and how KEDA scales workloads from events, including to zero.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Resource management and autoscaling","url":"https://marga.eknathalabs.com/skills/k8s-resources/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Resource management and autoscaling</a></p><h1>Cluster autoscaling, Karpenter and KEDA</h1><p class="lede">See how the Cluster Autoscaler and Karpenter add and remove nodes in response to pending pods, and how KEDA scales workloads from events, including to zero.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Pod autoscaling is only useful if there are nodes to place the new pods. Node autoscaling closes that gap, and event driven autoscaling lets workloads follow queues rather than CPU.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The Cluster Autoscaler and what it reacts to</li>
+<li>How scale down decisions are made and blocked</li>
+<li>Karpenter and just-in-time node provisioning</li>
+<li>KEDA and scaling to zero</li>
+<li>Cost and safety guardrails</li>
+</ul>
+<h2 id="cluster-autoscaler">Cluster Autoscaler</h2>
+<p>The Cluster Autoscaler watches for pods that are Pending because no node has room. It picks a node group whose template would fit them, simulates the placement and increases that group size. It also finds nodes that have been underused for a period, checks that their pods can run elsewhere, and removes them. It works with node groups defined in the cloud provider, so node shapes are fixed by those groups.</p>
+<h2 id="blocked-scale-down">Blocked scale down</h2>
+<p>Scale down is blocked by pods that cannot be moved: pods with local storage, pods not backed by a controller, restrictive PodDisruptionBudgets, pods with the annotation <code>cluster-autoscaler.kubernetes.io/safe-to-evict</code> set to false, and system pods in some configurations. A cluster that never shrinks often has one such pod on every node.</p>
+<h2 id="karpenter">Karpenter</h2>
+<p>Karpenter takes a different approach. It watches Pending pods directly, evaluates their combined requirements, and launches nodes of suitable types and sizes through the cloud API, without predefined node groups. It also consolidates by replacing or removing nodes to reduce cost, and can handle spot interruptions. You define NodePools with limits and constraints such as instance families, zones and capacity types.</p>
+<h2 id="keda">KEDA</h2>
+<p>KEDA adds scalers for event sources, such as message queues, streams, databases and schedules, and exposes them as external metrics to the HPA. Its main addition is scaling to zero and back when events arrive. A queue worker with an empty queue then costs nothing, and starts when messages appear.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">keda.sh/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ScaledObject</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">worker</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">worker</span>
+  <span class="hljs-attr">minReplicaCount:</span> <span class="hljs-number">0</span>
+  <span class="hljs-attr">maxReplicaCount:</span> <span class="hljs-number">30</span>
+  <span class="hljs-attr">triggers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">rabbitmq</span>
+      <span class="hljs-attr">metadata:</span>
+        <span class="hljs-attr">queueName:</span> <span class="hljs-string">jobs</span>
+        <span class="hljs-attr">value:</span> <span class="hljs-string">&quot;20&quot;</span></code></pre></div>
+<h2 id="guardrails">Guardrails</h2>
+<p>Set maximum node counts or limits so a runaway workload cannot create an unbounded bill. Spread across zones. Keep PodDisruptionBudgets for important workloads so consolidation is safe. Make sure daemons and system add-ons have enough requests. Test scale up latency, since node start time adds to the time before new pods run, and keep a small buffer of spare capacity if that delay is unacceptable.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Cluster autoscaling, Karpenter and KEDA</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pending pods</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Autoscaler or Karpenter</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">New node</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Consolidation</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Pending pods to Autoscaler or Karpenter; 2, Autoscaler or Karpenter to New node; 3, New node to Consolidation.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pending pods <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Signal for scale up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong requests.</dd></div><div class="dg-item"><dt>Autoscaler or Karpenter <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Adds nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Quota.</dd></div><div class="dg-item"><dt>New node <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Joins and becomes Ready.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow start.</dd></div><div class="dg-item"><dt>Consolidation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Removes idle nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blocked pods.</dd></div></dl></figure>
+<h2 id="incident-the-cluster-that-never-scaled-down">Incident: The cluster that never scaled down</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cluster stayed at its peak node count for weeks after a one-day load test.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system logs deploy/cluster-autoscaler | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">I1114 06:10:01 scale_down.go:  node ip-10-0-3-21 cannot be removed: pod kube-system/metrics-agent is not replicated</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -A -o wide | grep ip-10-0-3-21 | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">11</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A single unmanaged pod with local storage sat on the node and blocked its removal, and similar pods blocked others. Moving the agent to a DaemonSet, adding safe-to-evict annotations where valid and reviewing PodDisruptionBudgets let nodes drain and the cluster shrink. If a cluster never scales down, ask the autoscaler why in its log.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving unmanaged or non-evictable pods on every node</li>
+<li>No maximum node limit</li>
+<li>Autoscaling nodes without requests on pods</li>
+<li>Ignoring node start time in latency targets</li>
+<li>Using consolidation without PodDisruptionBudgets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-resources/cluster-autoscaling-karpenter-and-keda">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-resources">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vertical-scaling-and-right-sizing/">Previous: Vertical scaling and right-sizing</a> <a href="../disruption-budgets-topology-spread-and-capacity-planning/">Next: Disruption budgets, topology spread and capacity planning</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

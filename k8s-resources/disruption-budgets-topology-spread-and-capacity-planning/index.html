@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disruption budgets, topology spread and capacity planning | Resource management and autoscaling | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect availability during voluntary disruption with PodDisruptionBudgets and topology spread, and plan capacity with headroom for failures and growth. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-resources/disruption-budgets-topology-spread-and-capacity-planning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Disruption budgets, topology spread and capacity planning | Resource management and autoscaling">
+<meta property="og:description" content="Protect availability during voluntary disruption with PodDisruptionBudgets and topology spread, and plan capacity with headroom for failures and growth. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-resources/disruption-budgets-topology-spread-and-capacity-planning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Disruption budgets, topology spread and capacity planning | Resource management and autoscaling","item":"https://marga.eknathalabs.com/skills/k8s-resources/disruption-budgets-topology-spread-and-capacity-planning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Disruption budgets, topology spread and capacity planning","description":"Protect availability during voluntary disruption with PodDisruptionBudgets and topology spread, and plan capacity with headroom for failures and growth.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Resource management and autoscaling","url":"https://marga.eknathalabs.com/skills/k8s-resources/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Resource management and autoscaling</a></p><h1>Disruption budgets, topology spread and capacity planning</h1><p class="lede">Protect availability during voluntary disruption with PodDisruptionBudgets and topology spread, and plan capacity with headroom for failures and growth.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Autoscaling and upgrades both move pods around. Disruption budgets and spread constraints say how much movement a workload can take, and capacity planning makes sure there is room to move into.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>PodDisruptionBudgets: minAvailable and maxUnavailable</li>
+<li>Voluntary versus involuntary disruption</li>
+<li>Topology spread constraints and anti-affinity</li>
+<li>Planning N plus one capacity</li>
+<li>A review checklist</li>
+</ul>
+<h2 id="disruptions">Disruptions</h2>
+<p>Voluntary disruptions are actions by operators and tools: drains, upgrades, consolidation and eviction API calls. Involuntary ones are hardware failures, kernel panics and node loss. PodDisruptionBudgets apply to voluntary evictions made through the eviction API, so they do not stop a node crashing, but they do slow a drain.</p>
+<h2 id="poddisruptionbudgets">PodDisruptionBudgets</h2>
+<p>A PDB selects pods and declares <code>minAvailable</code> or <code>maxUnavailable</code>, as a number or a percentage. The eviction API refuses an eviction that would break it. Choose values that match the workload: a three replica service might allow one unavailable. A budget of zero allowed disruptions blocks all drains, which is the cause of many stuck upgrades.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">policy/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PodDisruptionBudget</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">maxUnavailable:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">web</span></code></pre></div>
+<h2 id="spreading">Spreading</h2>
+<p>Topology spread constraints tell the scheduler to keep replicas evenly spread over zones or nodes, within a maximum skew. They are clearer than pod anti-affinity for most uses. Combine them with several replicas so that the loss of a zone or node leaves enough capacity.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">topologySpreadConstraints:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">maxSkew:</span> <span class="hljs-number">1</span>
+    <span class="hljs-attr">topologyKey:</span> <span class="hljs-string">topology.kubernetes.io/zone</span>
+    <span class="hljs-attr">whenUnsatisfiable:</span> <span class="hljs-string">DoNotSchedule</span>
+    <span class="hljs-attr">labelSelector:</span>
+      <span class="hljs-attr">matchLabels:</span>
+        <span class="hljs-attr">app:</span> <span class="hljs-string">web</span></code></pre></div>
+<h2 id="capacity-planning">Capacity planning</h2>
+<p>Plan so that the cluster survives the loss of the largest failure domain you care about. With three zones, that means the remaining two can carry the load, so run each zone at no more than about two thirds of its capacity. Add headroom for the autoscaler delay and for upgrades, which need spare room to drain into. Review growth trends monthly.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">zones = <span class="hljs-number">3</span>
+load = <span class="hljs-number">100.0</span>
+capacity_per_zone = load / (zones - <span class="hljs-number">1</span>) * <span class="hljs-number">1.15</span>
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;capacity per zone:&quot;</span>, <span class="hljs-built_in">round</span>(capacity_per_zone, <span class="hljs-number">1</span>))
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;total:&quot;</span>, <span class="hljs-built_in">round</span>(capacity_per_zone * zones, <span class="hljs-number">1</span>))</code></pre></div>
+<h2 id="checklist">Checklist</h2>
+<p>For each production workload: at least two or three replicas, a PDB that allows one disruption, a spread constraint over zones, requests that reflect reality, a readiness probe and a graceful shutdown. For the cluster: node headroom, autoscaler limits, and a tested drain of one node and one zone.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Disruption budgets, topology spread and capacity planning</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">PodDisruptionBudget</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Topology spread</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Capacity headroom</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Drain test</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, PodDisruptionBudget to Topology spread; 2, Topology spread to Capacity headroom; 3, Capacity headroom to Drain test.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>PodDisruptionBudget <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Limits evictions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Zero allowed.</dd></div><div class="dg-item"><dt>Topology spread <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Even placement.</dd><dd><span class="dg-k">If it fails or is weak:</span> One zone.</dd></div><div class="dg-item"><dt>Capacity headroom <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Room to move.</dd><dd><span class="dg-k">If it fails or is weak:</span> Full nodes.</dd></div><div class="dg-item"><dt>Drain test <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Proves it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never run.</dd></div></dl></figure>
+<h2 id="incident-a-zone-loss-that-took-the-service-down">Incident: A zone loss that took the service down</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A single zone failed and a service with six replicas went fully unavailable.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=web -o wide --no-headers | awk <span class="hljs-string">&#x27;{print $7}&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c</span><span class="ln out">      6 node-a1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -L topology.kubernetes.io/zone | grep node-a1</span><span class="ln out">node-a1   Ready   zone-a</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>All six replicas had been scheduled to one node in one zone because no spread constraint was set and that node had the most free resources. When the zone failed, nothing was left. A zone spread constraint, a PDB and a capacity plan with headroom in the other zones would have kept the service up. Replica count is not availability unless the replicas are spread.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Several replicas on one node or zone</li>
+<li>A PDB with no allowed disruptions</li>
+<li>Running every zone at high utilisation</li>
+<li>No test of a drain or a zone loss</li>
+<li>Confusing voluntary and involuntary disruption</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-resources/disruption-budgets-topology-spread-and-capacity-planning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-resources">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cluster-autoscaling-karpenter-and-keda/">Previous: Cluster autoscaling, Karpenter and KEDA</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU and memory behaviour: throttling and out-of-memory kills | Resource management and autoscaling | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand CFS quota throttling, cpu shares, memory working sets and OOM scoring, so performance symptoms can be tied to resource settings. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-resources/cpu-and-memory-behaviour-throttling-and-oom/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CPU and memory behaviour: throttling and out-of-memory kills | Resource management and autoscaling">
+<meta property="og:description" content="Understand CFS quota throttling, cpu shares, memory working sets and OOM scoring, so performance symptoms can be tied to resource settings. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-resources/cpu-and-memory-behaviour-throttling-and-oom/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CPU and memory behaviour: throttling and out-of-memory kills | Resource management and autoscaling","item":"https://marga.eknathalabs.com/skills/k8s-resources/cpu-and-memory-behaviour-throttling-and-oom/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CPU and memory behaviour: throttling and out-of-memory kills","description":"Understand CFS quota throttling, cpu shares, memory working sets and OOM scoring, so performance symptoms can be tied to resource settings.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Resource management and autoscaling","url":"https://marga.eknathalabs.com/skills/k8s-resources/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Resource management and autoscaling</a></p><h1>CPU and memory behaviour: throttling and out-of-memory kills</h1><p class="lede">Understand CFS quota throttling, cpu shares, memory working sets and OOM scoring, so performance symptoms can be tied to resource settings.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Resource settings turn into kernel settings, and the kernel reacts in specific ways. Learning those reactions lets you tell throttling from a slow dependency and an OOM kill from an application crash.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How CPU requests become shares and limits become quota</li>
+<li>What throttling looks like and how to measure it</li>
+<li>Working set memory and what counts toward the limit</li>
+<li>The OOM killer, oom_score_adj and exit code 137</li>
+<li>Practical tuning</li>
+</ul>
+<h2 id="cpu-shares-and-quota">CPU shares and quota</h2>
+<p>A CPU request sets cgroup cpu shares, a relative weight used when the node is busy. A CPU limit sets a CFS quota, for example 50 ms of CPU time in each 100 ms period for a limit of 0.5 cores. A multi-threaded application can use its whole quota in a few milliseconds and then be paused for the rest of the period, which shows up as latency spikes even when average CPU looks low.</p>
+<h2 id="measuring-throttling">Measuring throttling</h2>
+<p>The metric <code>container_cpu_cfs_throttled_periods_total</code> against <code>container_cpu_cfs_periods_total</code> gives the throttled share. A pod that is throttled in a large share of periods needs a higher limit, or no limit, or fewer threads. Many teams drop CPU limits for latency sensitive workloads and rely on requests for fairness, while keeping namespace level quotas.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl top pod -n shop
+kubectl <span class="hljs-built_in">exec</span> api-1 -- <span class="hljs-built_in">cat</span> /sys/fs/cgroup/cpu.stat</code></pre></div>
+<h2 id="memory">Memory</h2>
+<p>The limit counts the working set: anonymous memory, page cache that cannot be dropped cheaply and kernel memory attributed to the container. Page cache that can be reclaimed does not cause a kill by itself. <code>kubectl top</code> shows the working set, which is what the kubelet uses for eviction decisions. Languages with managed heaps need explicit limits that respect the container, such as a Java heap percentage or Go memory limit.</p>
+<h2 id="the-oom-killer">The OOM killer</h2>
+<p>When a cgroup hits its limit and reclaim fails, the kernel kills a process in it. Kubernetes sets oom_score_adj so that BestEffort processes are chosen first on node pressure and Guaranteed last. A kill shows as exit code 137 and reason OOMKilled. If the main process is killed, the container restarts with backoff. A killed child process may not be visible at all.</p>
+<h2 id="tuning-in-practice">Tuning in practice</h2>
+<p>Watch usage and throttling over a week that includes peaks. Increase memory limits to cover the peak with margin and fix leaks rather than raising them endlessly. Choose CPU limits deliberately: leave them off for latency critical services or set them well above the request. Tune the runtime too, for example worker counts, to match the CPU you actually get.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">CPU and memory behaviour: throttling and out-of-memory kills</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="50.0" y2="50.0"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">CPU request</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">CPU limit</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">cgroup</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Throttling</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">OOM kill</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, CPU request to cgroup; 2, CPU limit to cgroup; 3, cgroup to Throttling; 4, cgroup to OOM kill.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>CPU request <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Relative share.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too low.</dd></div><div class="dg-item"><dt>CPU limit <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Quota per period.</dd><dd><span class="dg-k">If it fails or is weak:</span> Throttled.</dd></div><div class="dg-item"><dt>cgroup <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Applies both.</dd><dd><span class="dg-k">If it fails or is weak:</span> Misread.</dd></div><div class="dg-item"><dt>Throttling <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Paused time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Latency spikes.</dd></div><div class="dg-item"><dt>OOM kill <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Exit 137.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restart loop.</dd></div></dl></figure>
+<h2 id="incident-latency-spikes-with-low-average-cpu">Incident: Latency spikes with low average CPU</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A service with a CPU limit of one core had periodic latency spikes while dashboards showed 30 percent CPU use.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> api-1 -- <span class="hljs-built_in">cat</span> /sys/fs/cgroup/cpu.stat</span><span class="ln out">usage_usec 91240000</span><span class="ln out">nr_periods 18200</span><span class="ln out">nr_throttled 6100</span><span class="ln out">throttled_usec 41200000</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A third of all periods were throttled. The application ran eight worker threads that burned the quota early in each period and then waited. Raising the limit and reducing the worker count to match removed the spikes. Average CPU hides throttling, so look at the throttled share directly.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading average CPU as proof there is no throttling</li>
+<li>Setting tiny CPU limits on multi-threaded services</li>
+<li>Raising memory limits to hide leaks</li>
+<li>Ignoring runtime tuning inside the container</li>
+<li>Treating page cache as application memory</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-resources/cpu-and-memory-behaviour-throttling-and-oom">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-resources">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../requests-limits-and-qos-classes/">Previous: Requests, limits and QoS classes</a> <a href="../limitrange-resourcequota-and-priority/">Next: LimitRange, ResourceQuota and priority classes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

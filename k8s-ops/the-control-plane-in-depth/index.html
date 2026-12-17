@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The control plane in depth | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Know what each control plane component does, how a request flows through it, and which failures matter most. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/the-control-plane-in-depth/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The control plane in depth | Kubernetes administration and operations">
+<meta property="og:description" content="Know what each control plane component does, how a request flows through it, and which failures matter most. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/the-control-plane-in-depth/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The control plane in depth | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/the-control-plane-in-depth/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The control plane in depth","description":"Know what each control plane component does, how a request flows through it, and which failures matter most.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>The control plane in depth</h1><p class="lede">Know what each control plane component does, how a request flows through it, and which failures matter most.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Using Kubernetes means writing manifests. Running it means keeping the control plane healthy. When you operate clusters you need to know exactly what the API server, etcd, scheduler and controller manager do, how they depend on each other, and what breaks when each one fails. This knowledge is what lets you stay calm when <code>kubectl</code> stops answering.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Trace a request through the API server</li>
+<li>Explain what etcd stores and why it matters most</li>
+<li>Describe the scheduler and controller manager roles</li>
+<li>Predict the effect of each component failing</li>
+</ul>
+<h2 id="the-api-server">The API server</h2>
+<p>Every read and write goes through the <strong>API server</strong>. It authenticates the caller, authorises the request (RBAC), runs admission controllers that can mutate or reject objects, validates the object, and stores it in etcd. Nothing else writes to etcd. Kubelets, controllers and users are all clients of this one gateway. It is stateless and can run as several replicas behind a load balancer.</p>
+<h2 id="etcd">etcd</h2>
+<p><strong>etcd</strong> is a consistent key-value store holding all cluster state: every object you create. It uses a consensus protocol and needs a majority of members to work, so three or five members are typical. It is sensitive to slow disks and network latency: slow writes show up as slow API calls. If etcd is lost with no backup, the cluster state is lost, although running containers continue for a while.</p>
+<h2 id="scheduler-and-controllers">Scheduler and controllers</h2>
+<p>The <strong>scheduler</strong> watches for pods with no node and picks one by filtering (resources, taints, affinity) and scoring. The <strong>controller manager</strong> runs control loops: the Deployment controller creates ReplicaSets, the ReplicaSet controller creates pods, the node controller marks unreachable nodes, and many more. Each loop compares desired with actual state and acts to close the gap. The cloud controller manager does the same for cloud load balancers and routes.</p>
+<h2 id="on-each-node">On each node</h2>
+<p>The <strong>kubelet</strong> receives pod specs for its node, asks the container runtime to run them, runs probes and reports status. <strong>kube-proxy</strong> (or an alternative network layer) implements service routing. A node can keep running existing pods if the control plane is down, but nothing new is scheduled and nothing is repaired.</p>
+<h2 id="what-breaks-when">What breaks when</h2>
+<p>API server down: no changes and no <code>kubectl</code>; existing pods keep running. etcd down or slow: the API server fails or lags. Scheduler down: new pods stay Pending. Controller manager down: no scaling, no replacement of failed pods. Kubelet down on a node: that node goes NotReady and its pods are rescheduled after a timeout.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The scheduler is down for ten minutes. A Deployment is scaled from 3 to 6. What do you see?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Three new pods are created but stay Pending without a node, until the scheduler returns.</p><p>Controllers create, the scheduler places.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How The control plane in depth fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-client" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The API server</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">etcd</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Scheduler and controllers</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">On each node</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">What breaks when</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The API server to etcd; 2, etcd to Scheduler and controllers; 3, Scheduler and controllers to On each node; 4, On each node to What breaks when.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The API server <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Every read and write goes through the API server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running etcd on slow shared disks.</dd></div><div class="dg-item"><dt>etcd <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> etcd is a consistent key-value store holding all cluster state: every object you create.</dd><dd><span class="dg-k">If it fails or is weak:</span> No monitoring of control plane latency.</dd></div><div class="dg-item"><dt>Scheduler and controllers <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The scheduler watches for pods with no node and picks one by filtering (resources, taints, affinity) and scoring.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating the control plane as an afterthought.</dd></div><div class="dg-item"><dt>On each node <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The kubelet receives pod specs for its node, asks the container runtime to run them, runs probes and reports status.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>What breaks when <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> API server down: no changes and no kubectl; existing pods keep running.</dd><dd><span class="dg-k">If it fails or is weak:</span> Single API server in production.</dd></div></dl></figure>
+<h2 id="incident-kubectl-hangs">Incident: kubectl hangs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Engineers could not run any kubectl command and the dashboard timed out.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">Unable to connect to the server: net/http: request canceled (Client.Timeout exceeded)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sk https://10.0.0.10:6443/livez?verbose | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">[-]etcd failed: reason withheld</span><span class="ln out">livez check failed</span></code></pre></div>
+<p>The health endpoint pointed at etcd. Disk latency on the etcd members had risen after a noisy neighbour job. Moving etcd to dedicated fast disks and alerting on write latency restored the API; running workloads had stayed up the whole time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating the control plane as an afterthought</li>
+<li>Running etcd on slow shared disks</li>
+<li>Single API server in production</li>
+<li>No monitoring of control plane latency</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/the-control-plane-in-depth">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../etcd-backup-and-restore/">Next: etcd backup and restore</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

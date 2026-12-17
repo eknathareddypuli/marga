@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LVM and RAID | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Grow volumes online with LVM, understand RAID levels and their trade-offs, and handle a failed disk calmly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/lvm-and-raid/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="LVM and RAID | Storage and filesystems">
+<meta property="og:description" content="Grow volumes online with LVM, understand RAID levels and their trade-offs, and handle a failed disk calmly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/lvm-and-raid/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"LVM and RAID | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/lvm-and-raid/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"LVM and RAID","description":"Grow volumes online with LVM, understand RAID levels and their trade-offs, and handle a failed disk calmly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>LVM and RAID</h1><p class="lede">Grow volumes online with LVM, understand RAID levels and their trade-offs, and handle a failed disk calmly.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A server&#39;s data will outgrow its disk. LVM lets you add space without moving data, and RAID lets a disk fail without losing it. They solve different problems and are often used together.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Physical volumes, volume groups and logical volumes</li>
+<li>Growing a volume and its filesystem online</li>
+<li>RAID 0, 1, 5, 6 and 10 and when each fits</li>
+<li>What to do when a disk fails</li>
+</ul>
+<h2 id="lvm">LVM</h2>
+<p><strong>LVM</strong> (logical volume manager) adds a layer between disks and filesystems.</p>
+<ul>
+<li>A <strong>physical volume (PV)</strong> is a disk or partition given to LVM.</li>
+<li>A <strong>volume group (VG)</strong> is a pool made of one or more PVs.</li>
+<li>A <strong>logical volume (LV)</strong> is a slice of the pool that you format and mount.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> pvs</span><span class="ln out">  PV         VG   Fmt  Attr PSize   PFree</span><span class="ln out">  /dev/sdb   vg0  lvm2 a--  500.00g 120.00g</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> vgs</span><span class="ln out">  VG   #PV #LV #SN Attr   VSize   VFree</span><span class="ln out">  vg0    1   2   0 wz--n- 500.00g 120.00g</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvs</span><span class="ln out">  LV   VG  Attr       LSize</span><span class="ln out">  data vg0 -wi-ao---- 300.00g</span><span class="ln out">  logs vg0 -wi-ao---- 80.00g</span></code></pre></div>
+<p>To grow the <code>data</code> volume by 50 GB, the pool needs free space (here 120 GB is free) and the filesystem must grow too:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvextend -r -L +50G /dev/vg0/data</span><span class="ln out">  Size of logical volume vg0/data changed from 300.00 GiB to 350.00 GiB.</span><span class="ln out">  Logical volume vg0/data successfully resized.</span></code></pre></div>
+<p>The <code>-r</code> option resizes the filesystem as well. Without it the volume is larger but <code>df</code> shows the old size, because the filesystem still thinks it has 300 GiB. In that case run <code>resize2fs</code> (ext4) or <code>xfs_growfs</code> (XFS). If the pool has no free space, add a new disk with <code>pvcreate</code> and <code>vgextend</code> first. XFS can grow but not shrink.</p>
+<h2 id="raid">RAID</h2>
+<p><strong>RAID</strong> combines disks for speed, safety or both. It protects against disk failure, not against deletion, corruption or fire. It is not a backup.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>Disks</th>
+<th>Survives</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>0</td>
+<td>2+</td>
+<td>Nothing</td>
+<td>Speed only: one failure loses everything</td>
+</tr>
+<tr>
+<td>1</td>
+<td>2</td>
+<td>One disk</td>
+<td>Mirror, half the capacity</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3+</td>
+<td>One disk</td>
+<td>Parity, slow to rebuild on big disks</td>
+</tr>
+<tr>
+<td>6</td>
+<td>4+</td>
+<td>Two disks</td>
+<td>Double parity, better for large disks</td>
+</tr>
+<tr>
+<td>10</td>
+<td>4+</td>
+<td>One per mirror</td>
+<td>Mirrors striped, fast and safe</td>
+</tr>
+</tbody></table></div>
+<p>Rebuilding a large disk takes many hours, and the surviving disks work hard the whole time. With RAID 5 on big disks the chance of a second failure during rebuild is real, which is why RAID 6 or RAID 10 is preferred for large arrays.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/mdstat</span><span class="ln out">md0 : active raid1 sdb1[0] sdc1[1](F)</span><span class="ln out">      976630336 blocks [2/1] [U_]</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --detail /dev/md0 | grep -E <span class="hljs-string">&#x27;State|Failed&#x27;</span></span><span class="ln out">          State : clean, degraded</span><span class="ln out"> Failed Devices : 1</span></code></pre></div>
+<p><code>[U_]</code> shows one of two members is missing: the array is <strong>degraded</strong> but working.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How LVM and RAID fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">LVM</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">RAID</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Incident: Two failures, one night</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, LVM to RAID; 2, RAID to Incident: Two failures, one night.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>LVM <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> LVM (logical volume manager) adds a layer between disks and filesystems.</dd><dd><span class="dg-k">If it fails or is weak:</span> Extending an LV and forgetting to grow the filesystem.</dd></div><div class="dg-item"><dt>RAID <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RAID combines disks for speed, safety or both.</dd><dd><span class="dg-k">If it fails or is weak:</span> RAID 5 on very large disks with no spare.</dd></div><div class="dg-item"><dt>Incident: Two failures, one night <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> One disk had failed a week before, the alert went to an unmonitored mailbox, and the rebuild began only after a second disk showed errors.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating RAID as a backup.</dd></div></dl></figure>
+<h2 id="incident-two-failures-one-night">Incident: Two failures, one night</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A RAID 5 array lost a second disk while rebuilding the first.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/mdstat</span><span class="ln out">md0 : active raid5 sde1[4](S) sdd1[3](F) sdc1[2] sdb1[1](F) sda1[0]</span><span class="ln out">      [5/3] [U_U__]</span></code></pre></div>
+<p>One disk had failed a week before, the alert went to an unmonitored mailbox, and the rebuild began only after a second disk showed errors. With two members gone the array stopped. The team restored from last night&#39;s backup and rebuilt the array as RAID 6 with working alerts. RAID kept the first failure harmless; nothing in the design covered a second one that nobody knew about.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> RAID 5 on large disks is cheap redundancy, so use it everywhere.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>mdadm --create /dev/md0 --level=5 --raid-devices=6 /dev/sd[b-g]1  # 16 TB disks</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(works)
+# a disk fails, rebuild takes 3 days
+second disk reports read errors during rebuild
+md0: array failed</code></pre><p class="wp-why"><strong>Why it fails.</strong> With very large disks the rebuild takes days, and during that time a second failure or an unreadable sector loses the array. Redundancy is only as good as the rebuild window.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>mdadm --create /dev/md0 --level=6 --raid-devices=6 /dev/sd[b-g]1
+# and tested backups
+mdadm --detail /dev/md0</code></pre><p>Use RAID 6 or mirrors for big disks, monitor rebuilds, and keep backups because RAID is not a backup.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating RAID as a backup</li>
+<li>Extending an LV and forgetting to grow the filesystem</li>
+<li>No alert on a degraded array</li>
+<li>RAID 5 on very large disks with no spare</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/lvm-and-raid">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../filesystems-ext4-xfs-and-mounts/">Previous: Filesystems, mounts and fstab</a> <a href="../network-storage-nfs-iscsi-and-ceph/">Next: Network storage: NFS, iSCSI and Ceph</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

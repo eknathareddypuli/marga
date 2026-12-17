@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ansible basics, inventory and ad-hoc commands | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand agentless configuration management, describe your servers in an inventory, and run one-off commands and modules across many hosts. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/ansible-basics-inventory-and-ad-hoc/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Ansible basics, inventory and ad-hoc commands | Ansible and configuration management">
+<meta property="og:description" content="Understand agentless configuration management, describe your servers in an inventory, and run one-off commands and modules across many hosts. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/ansible-basics-inventory-and-ad-hoc/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Ansible basics, inventory and ad-hoc commands | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/ansible-basics-inventory-and-ad-hoc/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ansible basics, inventory and ad-hoc commands","description":"Understand agentless configuration management, describe your servers in an inventory, and run one-off commands and modules across many hosts.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Ansible basics, inventory and ad-hoc commands</h1><p class="lede">Understand agentless configuration management, describe your servers in an inventory, and run one-off commands and modules across many hosts.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>You have twelve servers that should all have the same web server, the same users and the same firewall rules. Logging in to each one works for a week. After that, one server has a different package version, one has a forgotten manual change, and nobody can say which. Configuration management keeps servers matching a description instead of matching someone&#39;s memory.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What configuration management solves, and where Ansible fits</li>
+<li>How Ansible reaches hosts without installing an agent</li>
+<li>Writing an inventory with groups and variables</li>
+<li>Running ad-hoc commands and modules</li>
+</ul>
+<h2 id="how-ansible-works">How Ansible works</h2>
+<p>Ansible runs on a <strong>control node</strong> (your laptop or a build server). It connects to <strong>managed nodes</strong> over SSH (or WinRM for Windows), copies a small module to each, runs it, reads the result and removes it. Nothing needs to be installed on the managed nodes except Python and an SSH login.</p>
+<ul>
+<li><strong>Agentless</strong>: no daemon to patch or secure on each server</li>
+<li><strong>Declarative modules</strong>: you say &quot;package nginx is present&quot;, not &quot;run apt install&quot;</li>
+<li><strong>Push model</strong>: you decide when changes happen, which suits controlled rollouts</li>
+</ul>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead><tbody><tr>
+<td>Control node</td>
+<td>The machine that runs <code>ansible</code> commands</td>
+</tr>
+<tr>
+<td>Managed node</td>
+<td>A server Ansible configures</td>
+</tr>
+<tr>
+<td>Inventory</td>
+<td>The list of hosts and groups</td>
+</tr>
+<tr>
+<td>Module</td>
+<td>A unit of work such as <code>apt</code>, <code>copy</code> or <code>service</code></td>
+</tr>
+<tr>
+<td>Playbook</td>
+<td>A YAML file that lists tasks to run (next lesson)</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-inventory">The inventory</h2>
+<p>An inventory names your hosts and sorts them into groups. The INI form is the quickest to read.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[web]
+web1.example.com
+web2.example.com ansible_user=deploy
+
+[db]
+db1.example.com
+
+[prod:children]
+web
+db
+
+[prod:vars]
+ansible_python_interpreter=/usr/bin/python3</code></pre></div>
+<ul>
+<li><code>[web]</code> and <code>[db]</code> are groups of hosts</li>
+<li><code>[prod:children]</code> makes <code>prod</code> a group made of other groups</li>
+<li><code>[prod:vars]</code> sets variables for every host in <code>prod</code></li>
+</ul>
+<p>Check what Ansible sees before you change anything:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible-inventory -i inventory.ini --graph
+ansible-inventory -i inventory.ini --host web2.example.com</code></pre></div>
+<p>Cloud environments change constantly, so teams often use a <strong>dynamic inventory</strong> plugin that asks the cloud API for current instances instead of a hand-written file.</p>
+<h2 id="ad-hoc-commands">Ad-hoc commands</h2>
+<p>An ad-hoc command runs one module on a set of hosts. It is ideal for quick facts and one-off fixes.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible all -i inventory.ini -m ping
+ansible web -i inventory.ini -m <span class="hljs-built_in">command</span> -a <span class="hljs-string">&quot;uptime&quot;</span>
+ansible web -i inventory.ini -m apt -a <span class="hljs-string">&quot;name=nginx state=present&quot;</span> --become
+ansible db -i inventory.ini -m service -a <span class="hljs-string">&quot;name=postgresql state=started&quot;</span> --become</code></pre></div>
+<ul>
+<li><code>-m</code> chooses the module and <code>-a</code> gives its arguments</li>
+<li><code>--become</code> runs with elevated rights (sudo)</li>
+<li><code>--check</code> shows what would change without changing it</li>
+<li><code>--limit web1.example.com</code> restricts the run to part of the inventory</li>
+</ul>
+<p>The <code>ping</code> module is not an ICMP ping. It checks that SSH works and Python is usable on the target.</p>
+<h2 id="why-modules-beat-shell-commands">Why modules beat shell commands</h2>
+<p><code>state=present</code> can be run ten times and install the package once. The module reports <code>changed</code> only when it altered something. A raw <code>command: apt install nginx</code> has no such awareness. Use a module when one exists, and reserve <code>command</code> or <code>shell</code> for the cases that have none.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You run the same ad-hoc apt module with state=present twice against a host that has no nginx. What do the two runs report?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The first run reports changed (it installed nginx). The second reports ok with no change, because the package is already present.</p><p>That &quot;changed or ok&quot; signal is idempotence, the property that makes Ansible safe to repeat.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">What happens when you run an Ansible command</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Control node</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">SSH connection</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Module copied and run</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">JSON result</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Control node to SSH connection; 2, SSH connection to Module copied and run; 3, Module copied and run to JSON result.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Control node <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Reads the inventory and builds a connection per host.</dd><dd><span class="dg-k">If it fails or is weak:</span> If the control node is lost, so is your only copy of the automation unless it is stored in version control.</dd></div><div class="dg-item"><dt>SSH connection <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Opens an SSH session to each managed node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong keys, firewalls or host key prompts stop the run for that host.</dd></div><div class="dg-item"><dt>Module copied and run <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A small Python module runs on the target and does one job.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing Python on the target gives a module failure, not a config error.</dd></div><div class="dg-item"><dt>JSON result <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The module returns ok, changed or failed, and is then removed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring &quot;failed&quot; on one host can leave the fleet inconsistent.</dd></div></dl></figure>
+<h2 id="incident-the-one-server-nobody-could-rebuild">Incident: the one server nobody could rebuild</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A payment web server died after a disk fault, and no one could recreate it because years of manual changes lived only on that machine.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh web3 <span class="hljs-string">&#x27;dpkg -l | wc -l&#x27;</span></span><span class="ln out">611</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh web1 <span class="hljs-string">&#x27;dpkg -l | wc -l&#x27;</span></span><span class="ln out">498</span></code></pre></div>
+<p>The team spent two days comparing package lists. Afterwards they described the web tier in an inventory and a playbook, ran it against all servers, and made &quot;no manual changes on servers&quot; a rule. The next failure took twenty minutes to replace.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using <code>shell</code> for everything, which gives up change reporting</li>
+<li>Forgetting <code>--become</code> and then misreading permission errors</li>
+<li>Keeping the inventory only on one laptop</li>
+<li>Treating <code>ping</code> as a network test</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/ansible-basics-inventory-and-ad-hoc">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../playbooks-tasks-and-idempotence/">Next: Playbooks, tasks and idempotence</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

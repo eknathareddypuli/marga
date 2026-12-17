@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup and DR: database backups and point-in-time recovery | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Take consistent database backups, archive the write-ahead log for point-in-time recovery, and rehearse restoring to just before a mistake. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/backup-and-dr-database-backups-and-point-in-time-recovery/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup and DR: database backups and point-in-time recovery | Storage and filesystems">
+<meta property="og:description" content="Take consistent database backups, archive the write-ahead log for point-in-time recovery, and rehearse restoring to just before a mistake. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/backup-and-dr-database-backups-and-point-in-time-recovery/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup and DR: database backups and point-in-time recovery | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/backup-and-dr-database-backups-and-point-in-time-recovery/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup and DR: database backups and point-in-time recovery","description":"Take consistent database backups, archive the write-ahead log for point-in-time recovery, and rehearse restoring to just before a mistake.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Backup and DR: database backups and point-in-time recovery</h1><p class="lede">Take consistent database backups, archive the write-ahead log for point-in-time recovery, and rehearse restoring to just before a mistake.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Copying database files while the database runs does not give a usable backup. Databases need a consistent snapshot plus a record of changes, so you can go back to a moment, such as one minute before the bad delete. This lesson uses PostgreSQL for examples, and the same ideas apply to MySQL binary logs and other engines.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Logical and physical backups, and when each fits</li>
+<li>Base backups plus continuous log archiving</li>
+<li>Point-in-time recovery to a chosen time</li>
+<li>Practical tooling and what to monitor</li>
+</ul>
+<h2 id="logical-or-physical">Logical or physical</h2>
+<p>A <strong>logical backup</strong> (<code>pg_dump</code>) exports schema and data as SQL or an archive. It is portable across versions and good for single databases or small data, but restoring is slow for large data and it captures a single moment only. A <strong>physical backup</strong> copies the data files together with the write-ahead log (WAL), which is faster to restore at scale and enables point-in-time recovery.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pg_dump -Fc -d orders -f /backup/orders-2026-03-04.dump</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pg_restore -d orders_restored --<span class="hljs-built_in">jobs</span> 4 /backup/orders-2026-03-04.dump</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pg_basebackup -h db1 -U replicator -D /backup/base -Ft -z -P</span></code></pre></div>
+<h2 id="archive-the-wal">Archive the WAL</h2>
+<p>Every change goes to the WAL first. If you archive each WAL segment to safe storage, you can replay changes on top of a base backup up to any moment.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># postgresql.conf (shown as shell for the check): archive WAL continuously</span>
+archive_mode=on
+archive_command=<span class="hljs-string">&#x27;pgbackrest --stanza=main archive-push %p&#x27;</span></code></pre></div>
+<p>Mature tools such as <strong>pgBackRest</strong> and <strong>Barman</strong> manage full, differential and incremental backups, parallel transfer, compression, encryption, retention and verification, so you do not write that logic yourself. Monitor the age of the last successful backup and the lag of WAL archiving, because a quiet failure in <code>archive_command</code> makes recovery points disappear.</p>
+<h2 id="recover-to-a-point-in-time">Recover to a point in time</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pgbackrest --stanza=main --<span class="hljs-built_in">type</span>=<span class="hljs-keyword">time</span> <span class="hljs-string">&quot;--target=2026-03-04 14:29:00+00&quot;</span> --target-action=promote restore</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pg_ctl -D /var/lib/postgresql/data start</span></code></pre></div>
+<p>The restore fetches the base backup, then replays WAL up to the target time and stops. Choose the target just before the mistake, restore <strong>to a new server first</strong>, check the data, and then either switch to it or copy the missing rows back. Do not restore over the damaged primary until you know what you need. Note that recovery returns the database to an earlier state, so changes made after the target are lost unless you extract them.</p>
+<h2 id="mysql-and-others">MySQL and others</h2>
+<p>MySQL uses a full backup (for example with Percona XtraBackup) plus binary logs for point-in-time recovery. Cloud-managed databases offer automated backups and point-in-time restore with a retention window; know that window, test a restore and keep your own export for long retention and for protection against account problems.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A developer ran DELETE without a WHERE at 14:30. You restore the last nightly backup from 02:00. What is lost?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Twelve hours of valid changes. With WAL archiving you could replay up to 14:29 instead and lose almost nothing.</p><p>Continuous archiving shrinks the RPO.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Backup and DR: database backups and point-in-time... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Logical or physical</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Archive the WAL</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Recover to a point in time</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">MySQL and others</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Logical or physical to Archive the WAL; 2, Archive the WAL to Recover to a point in time; 3, Recover to a point in time to MySQL and others.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Logical or physical <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A logical backup (pg_dump) exports schema and data as SQL or an archive.</dd><dd><span class="dg-k">If it fails or is weak:</span> Copying live data files and calling it a backup.</dd></div><div class="dg-item"><dt>Archive the WAL <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every change goes to the WAL first. If you archive each WAL segment to safe storage, you can replay changes on top of a base backup up to any moment.</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert when archiving fails.</dd></div><div class="dg-item"><dt>Recover to a point in time <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The restore fetches the base backup, then replays WAL up to the target time and stops.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restoring over the damaged primary at once.</dd></div><div class="dg-item"><dt>MySQL and others <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> MySQL uses a full backup (for example with Percona XtraBackup) plus binary logs for point-in-time recovery.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never testing a point-in-time restore.</dd></div></dl></figure>
+<h2 id="incident-the-archive-that-stopped-in-january">Incident: The archive that stopped in January</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During a recovery drill the team found that the last archived WAL segment was nine weeks old.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pgbackrest --stanza=main info</span><span class="ln out">wal archive min/max: 000000010000000A000000F2 / 000000010000000B0000003C</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;select last_archived_time, last_failed_time from pg_stat_archiver&quot;</span></span><span class="ln out"> 2026-01-09 03:11:42 | 2026-01-09 03:12:01</span></code></pre></div>
+<p>A credential for the archive bucket had been rotated, and <code>archive_command</code> had failed ever since. The database kept running and WAL files piled up until the disk nearly filled. Nobody had alerts on archive failures. The team fixed the credential, took a new full backup, added alerts on <code>pg_stat_archiver.last_failed_time</code> and the age of the newest backup, and made a quarterly restore drill part of the calendar.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Copying live data files and calling it a backup</li>
+<li>No alert when archiving fails</li>
+<li>Restoring over the damaged primary at once</li>
+<li>Never testing a point-in-time restore</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/backup-and-dr-database-backups-and-point-in-time-recovery">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../backup-and-dr-strategy-3-2-1-and-retention/">Previous: Backup and DR: strategy, the 3-2-1 rule and retention</a> <a href="../backup-and-dr-kubernetes-etcd-and-volume-snapshots/">Next: Backup and DR: Kubernetes, etcd and volume snapshots</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

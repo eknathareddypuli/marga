@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: RBAC, kubeconfig and certificate tasks | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Create roles and bindings, test permissions with auth can-i, build kubeconfig entries and issue a user certificate through the CSR API, the access tasks that appear throughout the CKA. Free lesson.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-rbac-kubeconfig-and-certificate-tasks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: RBAC, kubeconfig and certificate tasks | CKA and CKS exam practice">
+<meta property="og:description" content="Create roles and bindings, test permissions with auth can-i, build kubeconfig entries and issue a user certificate through the CSR API, the access tasks that appear throughout the CKA. Free lesson.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-rbac-kubeconfig-and-certificate-tasks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: RBAC, kubeconfig and certificate tasks | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-rbac-kubeconfig-and-certificate-tasks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: RBAC, kubeconfig and certificate tasks","description":"Create roles and bindings, test permissions with auth can-i, build kubeconfig entries and issue a user certificate through the CSR API, the access tasks that appear throughout the CKA.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: RBAC, kubeconfig and certificate tasks</h1><p class="lede">Create roles and bindings, test permissions with auth can-i, build kubeconfig entries and issue a user certificate through the CSR API, the access tasks that appear throughout the CKA.</p><p class="small">14 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Access control questions are quick to solve when you know the commands, and slow when you build the YAML from scratch. This lesson gives you the imperative forms, the checks and the certificate flow for creating a user.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Roles, cluster roles and bindings from the command line</li>
+<li>Verifying access with auth can-i</li>
+<li>Service accounts and their tokens</li>
+<li>Creating a user certificate with the CSR API and kubeconfig</li>
+</ul>
+<h2 id="roles-and-bindings">Roles and bindings</h2>
+<p>A Role grants permissions inside one namespace. A ClusterRole grants cluster-wide permissions, or permissions on cluster-scoped resources. A RoleBinding grants a Role (or a ClusterRole, within one namespace) to subjects; a ClusterRoleBinding grants cluster-wide.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create role pod-reader --verb=get,list,watch --resource=pods -n dev
+kubectl create rolebinding read-pods --role=pod-reader --user=jane -n dev
+kubectl create clusterrole node-viewer --verb=get,list --resource=nodes
+kubectl create clusterrolebinding view-nodes --clusterrole=node-viewer --user=jane
+kubectl create rolebinding deployer --clusterrole=edit --serviceaccount=dev:deployer -n dev</code></pre></div>
+<p>Note the service account form, <code>namespace:name</code>. Reusing a built-in ClusterRole such as <code>view</code>, <code>edit</code> or <code>admin</code> through a RoleBinding limits it to one namespace and saves writing rules.</p>
+<h2 id="test-before-you-trust">Test before you trust</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl auth can-i list pods -n dev --as jane
+kubectl auth can-i delete pods -n dev --as jane
+kubectl auth can-i get nodes --as jane
+kubectl auth can-i --list -n dev --as jane
+kubectl auth can-i create deployments -n dev --as system:serviceaccount:dev:deployer</code></pre></div>
+<p>The <code>--as</code> option checks permissions for another identity, which needs your own account to be allowed to impersonate. Use <code>yes</code> and <code>no</code> outputs as your verification. If a task says &quot;allow user X to do Y&quot;, confirm both the allowed action and one that should be denied.</p>
+<h2 id="aggregated-rules-and-subresources">Aggregated rules and subresources</h2>
+<p>Rules can name subresources such as <code>pods/log</code> or <code>deployments/scale</code>, and specific resource names through <code>--resource-name</code>. When a task needs &quot;read logs of pods&quot; you need <code>pods/log</code>, not only <code>pods</code>. If you are unsure, use <code>kubectl api-resources</code> to see resource names and API groups, and note that group names matter for the <code>apiGroups</code> field in YAML: core resources use an empty group, deployments use <code>apps</code>.</p>
+<h2 id="service-accounts">Service accounts</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create serviceaccount deployer -n dev
+kubectl create token deployer -n dev
+kubectl run tool --image=busybox:1.36 --overrides=<span class="hljs-string">&#x27;{&quot;spec&quot;:{&quot;serviceAccountName&quot;:&quot;deployer&quot;}}&#x27;</span> -n dev --dry-run=client -o yaml</code></pre></div>
+<p>Since Kubernetes 1.24, service accounts no longer get long-lived token secrets automatically, and <code>kubectl create token</code> issues a short-lived token. In a pod, set <code>serviceAccountName</code> in the spec to use an account. To stop a pod from receiving a token it does not need, set <code>automountServiceAccountToken: false</code>.</p>
+<h2 id="create-a-user-with-the-csr-api">Create a user with the CSR API</h2>
+<p>Kubernetes has no user objects; users are identities proven by certificates or other authentication. To add a user with a client certificate:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">openssl genrsa -out jane.key 2048
+openssl req -new -key jane.key -subj <span class="hljs-string">&quot;/CN=jane/O=dev-team&quot;</span> -out jane.csr
+<span class="hljs-built_in">base64</span> -w0 jane.csr</code></pre></div>
+<p>Create a CertificateSigningRequest object with that content:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">certificates.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">CertificateSigningRequest</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">jane</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">request:</span> <span class="hljs-string">LS0tLS1CRUdJTi...</span>   <span class="hljs-comment"># base64 of jane.csr</span>
+  <span class="hljs-attr">signerName:</span> <span class="hljs-string">kubernetes.io/kube-apiserver-client</span>
+  <span class="hljs-attr">usages:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">client</span> <span class="hljs-string">auth</span></code></pre></div>
+<p>Then approve it and fetch the certificate:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl certificate approve jane
+kubectl get csr jane -o jsonpath=<span class="hljs-string">&#x27;{.status.certificate}&#x27;</span> | <span class="hljs-built_in">base64</span> -d &gt; jane.crt</code></pre></div>
+<p>The CN becomes the user name and O becomes a group. Grant permissions with a binding to the user or group.</p>
+<h2 id="build-a-kubeconfig-entry">Build a kubeconfig entry</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl config set-credentials jane --client-certificate=jane.crt --client-key=jane.key --embed-certs=<span class="hljs-literal">true</span>
+kubectl config set-context jane@kubernetes --cluster=kubernetes --user=jane --namespace=dev
+kubectl config use-context jane@kubernetes
+kubectl config view --minify</code></pre></div>
+<p>When a task says to write a kubeconfig to a given file, use <code>--kubeconfig=/path</code> consistently on each command, or set <code>KUBECONFIG</code>. Check the result with <code>kubectl --kubeconfig=/path config view</code>.</p>
+<h2 id="check-bindings-you-did-not-write">Check bindings you did not write</h2>
+<p>Sometimes the task is to find who can do something dangerous or why a service account is denied. Use <code>kubectl get rolebinding,clusterrolebinding -A -o wide</code>, and <code>kubectl describe</code> a binding to see the role and subjects. Remember that permissions only add up: there are no deny rules.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">rules = {
+    <span class="hljs-string">&quot;pod-reader&quot;</span>: {<span class="hljs-string">&quot;pods&quot;</span>: {<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;watch&quot;</span>}},
+    <span class="hljs-string">&quot;editor&quot;</span>: {<span class="hljs-string">&quot;pods&quot;</span>: {<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;create&quot;</span>, <span class="hljs-string">&quot;delete&quot;</span>}, <span class="hljs-string">&quot;deployments&quot;</span>: {<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;create&quot;</span>}},
+}
+bindings = {<span class="hljs-string">&quot;jane&quot;</span>: [<span class="hljs-string">&quot;pod-reader&quot;</span>], <span class="hljs-string">&quot;deployer&quot;</span>: [<span class="hljs-string">&quot;editor&quot;</span>]}
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">can</span>(<span class="hljs-params">user, verb, resource</span>):
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">any</span>(verb <span class="hljs-keyword">in</span> rules[r].get(resource, <span class="hljs-built_in">set</span>()) <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> bindings.get(user, []))
+
+<span class="hljs-built_in">print</span>(can(<span class="hljs-string">&quot;jane&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;pods&quot;</span>), can(<span class="hljs-string">&quot;jane&quot;</span>, <span class="hljs-string">&quot;delete&quot;</span>, <span class="hljs-string">&quot;pods&quot;</span>), can(<span class="hljs-string">&quot;deployer&quot;</span>, <span class="hljs-string">&quot;create&quot;</span>, <span class="hljs-string">&quot;deployments&quot;</span>))</code></pre></div>
+<figure class="dg" style="--rows:4"><figcaption class="dg-title">Giving a user access</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="37.5" x2="30.0" y2="37.5"/><line x1="30.0" y1="37.5" x2="50.0" y2="37.5"/><line x1="50.0" y1="37.5" x2="70.0" y2="37.5"/><line x1="70.0" y1="37.5" x2="90.0" y2="37.5"/><line x1="90.0" y1="37.5" x2="90.0" y2="87.5"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Key and CSR</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">CertificateSigningRequest</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Approve and fetch</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">kubeconfig entry</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:90.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Role and binding</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:87.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">auth can-i</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Key and CSR to CertificateSigningRequest; 2, CertificateSigningRequest to Approve and fetch; 3, Approve and fetch to kubeconfig entry; 4, kubeconfig entry to Role and binding; 5, Role and binding to auth can-i.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Key and CSR <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> openssl with CN and O.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong common name.</dd></div><div class="dg-item"><dt>CertificateSigningRequest <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Submitted to the API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong signer name.</dd></div><div class="dg-item"><dt>Approve and fetch <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> kubectl certificate approve.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting to approve.</dd></div><div class="dg-item"><dt>kubeconfig entry <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Credentials and context.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong cluster name.</dd></div><div class="dg-item"><dt>Role and binding <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> What the identity may do.</dd><dd><span class="dg-k">If it fails or is weak:</span> Binding to a different name.</dd></div><div class="dg-item"><dt>auth can-i <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Prove allowed and denied.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing only the allowed case.</dd></div></dl></figure>
+<h2 id="incident-allowed-to-list-not-to-read-logs">Incident: Allowed to list, not to read logs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A user with a pod reader role could list pods but got an error when reading logs for a task.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i get pods/log -n dev --as jane</span><span class="ln out">no</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs web -n dev --as jane</span><span class="ln out">Error from server (Forbidden): pods &quot;web&quot; is forbidden: User &quot;jane&quot; cannot get resource &quot;pods/log&quot; in API group &quot;&quot; in the namespace &quot;dev&quot;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The role named only <code>pods</code>, but logs are a separate subresource, <code>pods/log</code>. Adding it to the role&#39;s resources fixed the problem. The error message names the exact resource, verb and namespace, which is the quickest guide to what to add.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Forgetting subresources such as pods/log or pods/exec</li>
+<li>Writing the service account subject without its namespace</li>
+<li>Creating a CSR with the wrong signer name</li>
+<li>Granting a ClusterRoleBinding when a RoleBinding was enough</li>
+<li>Testing only that access is allowed, not that other access is denied</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-rbac-kubeconfig-and-certificate-tasks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-etcd-backup-restore-and-static-pods/">Previous: CKA: etcd backup, restore and static pods</a> <a href="../cka-workloads-scheduling-and-configuration-tasks/">Next: CKA: workloads, scheduling and configuration tasks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

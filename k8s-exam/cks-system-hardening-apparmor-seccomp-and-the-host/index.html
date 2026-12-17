@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKS: system hardening with AppArmor, seccomp and the host | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Reduce what a compromised container or node can do: shrink the host attack surface, confine processes with AppArmor and seccomp profiles, and limit access to the kernel and network. Free lesson with.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cks-system-hardening-apparmor-seccomp-and-the-host/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKS: system hardening with AppArmor, seccomp and the host | CKA and CKS exam practice">
+<meta property="og:description" content="Reduce what a compromised container or node can do: shrink the host attack surface, confine processes with AppArmor and seccomp profiles, and limit access to the kernel and network. Free lesson with.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cks-system-hardening-apparmor-seccomp-and-the-host/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKS: system hardening with AppArmor, seccomp and the host | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cks-system-hardening-apparmor-seccomp-and-the-host/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKS: system hardening with AppArmor, seccomp and the host","description":"Reduce what a compromised container or node can do: shrink the host attack surface, confine processes with AppArmor and seccomp profiles, and limit access to the kernel and network.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKS: system hardening with AppArmor, seccomp and the host</h1><p class="lede">Reduce what a compromised container or node can do: shrink the host attack surface, confine processes with AppArmor and seccomp profiles, and limit access to the kernel and network.</p><p class="small">14 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Containers share the host kernel. If an attacker escapes a container, the host&#39;s configuration decides how much they can reach. System hardening is the set of controls on the host and on the kernel interface that limit that damage. It is about fifteen percent of the CKS.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reducing the attack surface of the node</li>
+<li>Loading and applying AppArmor profiles</li>
+<li>Applying seccomp profiles to pods</li>
+<li>Other kernel and network controls</li>
+</ul>
+<h2 id="shrink-the-host">Shrink the host</h2>
+<p>A node should run what it needs and nothing more. Habits and checks:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ss -ltnp
+systemctl list-units --<span class="hljs-built_in">type</span>=service --state=running
+dpkg -l | <span class="hljs-built_in">wc</span> -l
+systemctl <span class="hljs-built_in">disable</span> --now snapd
+apt-get remove --purge -y PACKAGE</code></pre></div>
+<p>Look for listening ports you do not recognise, services that are not part of the node&#39;s job, and tools that help an attacker such as compilers or network scanners. Remove or disable them. Restrict SSH: key authentication only, no root login, and limit who can connect. Remove users you do not need, and keep the node patched. A task may give you a listing and ask which unused service to stop.</p>
+<h2 id="apparmor">AppArmor</h2>
+<p>AppArmor is a Linux security module that confines a program by a profile: which files it may read or write, which capabilities and network access it has. A profile must exist on the node where the pod runs.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">aa-status
+<span class="hljs-built_in">cat</span> /etc/apparmor.d/k8s-deny-write
+apparmor_parser -q /etc/apparmor.d/k8s-deny-write</code></pre></div>
+<p>A simple profile that denies writes everywhere:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">#include &lt;tunables/global&gt;
+profile k8s-deny-write flags=(attach_disconnected) {
+  #include &lt;abstractions/base&gt;
+  file,
+  deny /** w,
+}</code></pre></div>
+<p>Load it on every node that may run the pod, with <code>apparmor_parser</code>. Then reference it. In Kubernetes 1.30 and later, the pod field is:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">nginx:1.27</span>
+      <span class="hljs-attr">securityContext:</span>
+        <span class="hljs-attr">appArmorProfile:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">Localhost</span>
+          <span class="hljs-attr">localhostProfile:</span> <span class="hljs-string">k8s-deny-write</span></code></pre></div>
+<p>Older clusters and many tutorials use an annotation instead, <code>container.apparmor.security.beta.kubernetes.io/app: localhost/k8s-deny-write</code>. Check which form the cluster version supports. If the profile is not loaded on the node, the pod fails to start, which is a useful signal. Verify with <code>kubectl exec</code> that the restriction holds, for example that writing a file fails.</p>
+<h2 id="seccomp">Seccomp</h2>
+<p>Seccomp filters which system calls a process may make. The default runtime profile blocks many dangerous calls while allowing normal behaviour.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">securityContext:</span>
+    <span class="hljs-attr">seccompProfile:</span>
+      <span class="hljs-attr">type:</span> <span class="hljs-string">RuntimeDefault</span></code></pre></div>
+<p><code>RuntimeDefault</code> applies the container runtime&#39;s default profile, which is a good baseline for almost all workloads. <code>Unconfined</code> disables filtering and should be avoided. A custom profile is a JSON file placed under the kubelet&#39;s seccomp directory, commonly <code>/var/lib/kubelet/seccomp</code>, and referenced by a path relative to it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">securityContext:</span>
+  <span class="hljs-attr">seccompProfile:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">Localhost</span>
+    <span class="hljs-attr">localhostProfile:</span> <span class="hljs-string">profiles/audit.json</span></code></pre></div>
+<p>The profile file must exist on the node that runs the pod. A task might give you a profile and ask you to apply it to a pod, then show the pod running. If the pod stays in an error state, the events usually say the profile could not be found.</p>
+<h2 id="capabilities-and-privileges">Capabilities and privileges</h2>
+<p>Containers should drop what they do not need:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">securityContext:</span>
+  <span class="hljs-attr">allowPrivilegeEscalation:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">readOnlyRootFilesystem:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">runAsNonRoot:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">capabilities:</span>
+    <span class="hljs-attr">drop:</span> [<span class="hljs-string">&quot;ALL&quot;</span>]</code></pre></div>
+<p>Avoid <code>privileged: true</code>, host namespaces and host paths. Each one removes a layer of isolation. The pod security lesson shows how to enforce this across a namespace.</p>
+<h2 id="kernel-and-network-controls">Kernel and network controls</h2>
+<p>Disable kernel modules that are not needed by blacklisting them, and keep sysctl settings tight. Limit which nodes can talk to each other and to the control plane with firewall rules or cloud security groups, and give nodes the least cloud permissions needed. A node role that can read all storage buckets turns a container escape into a data breach.</p>
+<h2 id="a-host-hardening-checklist">A host hardening checklist</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">checklist = {
+    <span class="hljs-string">&quot;no unneeded listening ports&quot;</span>: <span class="hljs-literal">True</span>,
+    <span class="hljs-string">&quot;ssh root login disabled&quot;</span>: <span class="hljs-literal">True</span>,
+    <span class="hljs-string">&quot;unused services stopped&quot;</span>: <span class="hljs-literal">False</span>,
+    <span class="hljs-string">&quot;apparmor profile loaded for sensitive pods&quot;</span>: <span class="hljs-literal">True</span>,
+    <span class="hljs-string">&quot;seccomp RuntimeDefault on pods&quot;</span>: <span class="hljs-literal">False</span>,
+}
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;to do:&quot;</span>, [k <span class="hljs-keyword">for</span> k, ok <span class="hljs-keyword">in</span> checklist.items() <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> ok])</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Layers of confinement</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="16.7"/><line x1="30.0" y1="16.7" x2="50.0" y2="16.7"/><line x1="30.0" y1="16.7" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="70.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Hardened host</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Kernel controls</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">AppArmor profile</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Seccomp profile</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Container</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Verify</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Hardened host to Kernel controls; 2, Kernel controls to AppArmor profile; 3, Kernel controls to Seccomp profile; 4, AppArmor profile to Container; 5, Seccomp profile to Container; 6, Container to Verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Hardened host <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Few services, patched, limited SSH.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unused services left running.</dd></div><div class="dg-item"><dt>Kernel controls <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Modules and sysctl limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Default permissive settings.</dd></div><div class="dg-item"><dt>AppArmor profile <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> File and capability limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Profile not loaded on the node.</dd></div><div class="dg-item"><dt>Seccomp profile <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> System call filtering.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unconfined profile.</dd></div><div class="dg-item"><dt>Container <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Non-root, no privilege escalation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Privileged mode.</dd></div><div class="dg-item"><dt>Verify <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Exec and test the restriction.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming the profile applies.</dd></div></dl></figure>
+<h2 id="incident-the-profile-that-was-not-there">Incident: The profile that was not there</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pod referencing an AppArmor profile would not start on one node, and the same manifest worked on another.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod locked -o wide</span><span class="ln out">NAME     READY   STATUS    RESTARTS   AGE   NODE</span><span class="ln out">locked   0/1     Blocked   0          1m    w2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod locked | grep -i apparmor</span><span class="ln out">  Warning  Failed  kubelet  Cannot enforce AppArmor: profile &quot;k8s-deny-write&quot; is not loaded</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The profile had been loaded on <code>w1</code> but not on <code>w2</code>. Loading it on every node that could schedule the pod, with a configuration management step to keep them in sync, fixed the problem. If a task has only one node, you only need to load it there; in a larger cluster, remember that the pod may land elsewhere.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Referencing an AppArmor profile that is not loaded on the node</li>
+<li>Loading a profile on one node and scheduling elsewhere</li>
+<li>Using Unconfined seccomp when RuntimeDefault would do</li>
+<li>Not testing that the restriction actually works</li>
+<li>Leaving unused services and open ports on nodes</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cks-system-hardening-apparmor-seccomp-and-the-host">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cks-cluster-setup-and-hardening/">Previous: CKS: cluster setup and hardening</a> <a href="../cks-minimize-microservice-vulnerabilities/">Next: CKS: minimize microservice vulnerabilities</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

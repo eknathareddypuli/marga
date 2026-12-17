@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup and DR: strategy, the 3-2-1 rule and retention | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Design a backup strategy from recovery objectives, apply the 3-2-1 rule, choose full, incremental and snapshot methods, and set retention that matches business needs. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/backup-and-dr-strategy-3-2-1-and-retention/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup and DR: strategy, the 3-2-1 rule and retention | Storage and filesystems">
+<meta property="og:description" content="Design a backup strategy from recovery objectives, apply the 3-2-1 rule, choose full, incremental and snapshot methods, and set retention that matches business needs. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/backup-and-dr-strategy-3-2-1-and-retention/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup and DR: strategy, the 3-2-1 rule and retention | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/backup-and-dr-strategy-3-2-1-and-retention/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup and DR: strategy, the 3-2-1 rule and retention","description":"Design a backup strategy from recovery objectives, apply the 3-2-1 rule, choose full, incremental and snapshot methods, and set retention that matches business needs.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Backup and DR: strategy, the 3-2-1 rule and retention</h1><p class="lede">Design a backup strategy from recovery objectives, apply the 3-2-1 rule, choose full, incremental and snapshot methods, and set retention that matches business needs.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A backup is only useful if it lets you restore what you need, within the time you can afford, from a copy that survived the same disaster. Strategy starts from those requirements, not from the tool.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Define what to protect and how fast you must recover</li>
+<li>The 3-2-1 rule and its modern variations</li>
+<li>Full, incremental, differential and snapshot backups</li>
+<li>Retention, encryption and cost</li>
+</ul>
+<h2 id="start-from-objectives">Start from objectives</h2>
+<p>For each system write down the <strong>RPO</strong> (how much data loss is acceptable) and the <strong>RTO</strong> (how long recovery may take). A reporting database with an RPO of 24 hours can use a nightly backup. A payments database with an RPO of one minute needs continuous log shipping or replication in addition. List what must be backed up: data, but also configuration, infrastructure code, secrets, certificates, DNS zones, and the runbooks and credentials needed to restore. A restore that needs a password stored only inside the system that failed is not a plan.</p>
+<h2 id="the-3-2-1-rule">The 3-2-1 rule</h2>
+<p>Keep <strong>3</strong> copies of your data (the original plus two backups), on <strong>2</strong> different kinds of media or services, with <strong>1</strong> copy off-site (another region, account or provider). Modern advice adds: <strong>1</strong> copy that is offline or immutable, and <strong>0</strong> errors after verified restores (3-2-1-1-0). The point is independence: a failure, a mistake or an attacker should not be able to reach all copies by the same path. A replica is not a backup, because it copies a deletion or corruption within seconds.</p>
+<h2 id="methods">Methods</h2>
+<ul>
+<li><strong>Full</strong>: a complete copy. Simple to restore, but large and slow.</li>
+<li><strong>Incremental</strong>: only changes since the last backup of any kind. Small and fast to take, but a restore needs the whole chain.</li>
+<li><strong>Differential</strong>: changes since the last full. Middle ground.</li>
+<li><strong>Snapshots</strong>: point-in-time copies in the storage layer. Very fast, but usually stored near the source, so they are not a complete answer on their own.</li>
+<li><strong>Deduplicating tools</strong> (restic, borg, pgBackRest, cloud backup services) store changed blocks once and make frequent backups cheap.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>restic -r s3:s3.amazonaws.com/example-backups init</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>restic -r s3:s3.amazonaws.com/example-backups backup /srv/data --tag nightly</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>restic -r s3:s3.amazonaws.com/example-backups snapshots</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>restic -r s3:s3.amazonaws.com/example-backups forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune</span></code></pre></div>
+<h2 id="retention-and-cost">Retention and cost</h2>
+<p>Keep recent backups often and older ones rarely: for example 7 daily, 4 weekly and 12 monthly, with legal or audit requirements overriding. Longer retention helps you find slow corruption and mistakes noticed late, but it costs storage and increases the amount of personal data you hold. Encrypt backups, keep the keys separately from the data (and back up the keys safely too), restrict who can delete, and tag backups with owner and retention.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A team says &quot;we have replicas in three zones, so we don't need backups&quot;. What happens if someone runs DROP TABLE?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The deletion replicates to all copies within seconds. Replicas protect against hardware failure, not against mistakes, bugs or attacks. Backups with history do.</p><p>Replication is not backup.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Backup and DR: strategy, the 3-2-1 rule and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Start from objectives</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The 3-2-1 rule</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Methods</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Retention and cost</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Start from objectives to The 3-2-1 rule; 2, The 3-2-1 rule to Methods; 3, Methods to Retention and cost.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Start from objectives <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> For each system write down the RPO (how much data loss is acceptable) and the RTO (how long recovery may take).</dd><dd><span class="dg-k">If it fails or is weak:</span> Backing up data but not configuration, keys and runbooks.</dd></div><div class="dg-item"><dt>The 3-2-1 rule <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep 3 copies of your data (the original plus two backups), on 2 different kinds of media or services, with 1 copy off-site (another region, account or provider).</dd><dd><span class="dg-k">If it fails or is weak:</span> Storing backups where the same credentials can delete them.</dd></div><div class="dg-item"><dt>Methods <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Full: a complete copy. Simple to restore, but large and slow.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating replication as backup.</dd></div><div class="dg-item"><dt>Retention and cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep recent backups often and older ones rarely: for example 7 daily, 4 weekly and 12 monthly, with legal or audit requirements overriding.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping encryption keys only inside the system being protected.</dd></div></dl></figure>
+<h2 id="incident-the-backup-in-the-same-account">Incident: The backup in the same account</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After an administrator&#39;s credentials were stolen, the attacker deleted a production database and, with the same access, its backups.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3 <span class="hljs-built_in">ls</span> s3://prod-db-backups/</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3api list-object-versions --bucket prod-db-backups --max-items 3</span></code></pre></div>
+<p>Backups lived in the same cloud account, in a bucket the same administrators could empty. The company recovered only from a six-week-old export held by a partner. Afterward it copied backups into a separate account that production credentials could not write to or delete from, enabled object versioning with a retention lock, and added alerts on backup deletion.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating replication as backup</li>
+<li>Storing backups where the same credentials can delete them</li>
+<li>Backing up data but not configuration, keys and runbooks</li>
+<li>Keeping encryption keys only inside the system being protected</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/backup-and-dr-strategy-3-2-1-and-retention">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../performance-backups-and-troubleshooting/">Previous: Performance, backups and troubleshooting</a> <a href="../backup-and-dr-database-backups-and-point-in-time-recovery/">Next: Backup and DR: database backups and point-in-time recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

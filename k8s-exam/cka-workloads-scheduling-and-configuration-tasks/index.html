@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKA: workloads, scheduling and configuration tasks | CKA and CKS exam practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Solve the workload tasks quickly: rollouts and rollbacks, config and secrets, resource limits, scaling, and placing pods with taints, tolerations, node selectors and affinity. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-exam/cka-workloads-scheduling-and-configuration-tasks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CKA: workloads, scheduling and configuration tasks | CKA and CKS exam practice">
+<meta property="og:description" content="Solve the workload tasks quickly: rollouts and rollbacks, config and secrets, resource limits, scaling, and placing pods with taints, tolerations, node selectors and affinity. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-exam/cka-workloads-scheduling-and-configuration-tasks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CKA: workloads, scheduling and configuration tasks | CKA and CKS exam practice","item":"https://marga.eknathalabs.com/skills/k8s-exam/cka-workloads-scheduling-and-configuration-tasks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CKA: workloads, scheduling and configuration tasks","description":"Solve the workload tasks quickly: rollouts and rollbacks, config and secrets, resource limits, scaling, and placing pods with taints, tolerations, node selectors and affinity.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"CKA and CKS exam practice","url":"https://marga.eknathalabs.com/skills/k8s-exam/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CKA and CKS exam practice</a></p><h1>CKA: workloads, scheduling and configuration tasks</h1><p class="lede">Solve the workload tasks quickly: rollouts and rollbacks, config and secrets, resource limits, scaling, and placing pods with taints, tolerations, node selectors and affinity.</p><p class="small">14 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Workloads and scheduling is about fifteen percent of the CKA, but the same skills appear inside other tasks, so they pay off widely. Most of these tasks combine a short imperative command with one block of YAML that you copy from the docs. The goal here is to know which block you need and where to put it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Rollouts, rollbacks and scaling</li>
+<li>ConfigMaps and Secrets used as environment variables and volumes</li>
+<li>Requests, limits and autoscaling</li>
+<li>Placement: node selectors, affinity, taints and tolerations</li>
+</ul>
+<h2 id="deployments-rollouts-and-rollbacks">Deployments, rollouts and rollbacks</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create deployment web --image=nginx:1.26 --replicas=3
+kubectl <span class="hljs-built_in">set</span> image deployment/web nginx=nginx:1.27
+kubectl rollout status deployment/web
+kubectl rollout <span class="hljs-built_in">history</span> deployment/web
+kubectl rollout undo deployment/web
+kubectl rollout undo deployment/web --to-revision=1
+kubectl scale deployment/web --replicas=5</code></pre></div>
+<p>The container name for <code>set image</code> is the name inside the pod template, which for <code>kubectl create deployment</code> equals the image base name. If unsure, <code>kubectl get deployment web -o jsonpath=&#39;{.spec.template.spec.containers[*].name}&#39;</code> tells you. The rolling update strategy, with <code>maxSurge</code> and <code>maxUnavailable</code>, is set under <code>spec.strategy</code>; know where it lives.</p>
+<h2 id="configmaps-and-secrets">ConfigMaps and Secrets</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create configmap app --from-literal=LOG_LEVEL=debug
+kubectl create secret generic db --from-literal=password=s3cret</code></pre></div>
+<p>Use them in a pod as environment variables or files:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">nginx:1.27</span>
+      <span class="hljs-attr">env:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">LOG_LEVEL</span>
+          <span class="hljs-attr">valueFrom:</span>
+            <span class="hljs-attr">configMapKeyRef:</span>
+              <span class="hljs-attr">name:</span> <span class="hljs-string">app</span>
+              <span class="hljs-attr">key:</span> <span class="hljs-string">LOG_LEVEL</span>
+      <span class="hljs-attr">envFrom:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">secretRef:</span>
+            <span class="hljs-attr">name:</span> <span class="hljs-string">db</span>
+      <span class="hljs-attr">volumeMounts:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">cfg</span>
+          <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/etc/app</span>
+  <span class="hljs-attr">volumes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">cfg</span>
+      <span class="hljs-attr">configMap:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">app</span></code></pre></div>
+<p>Secrets are base64 encoded, not encrypted; <code>kubectl get secret db -o jsonpath=&#39;{.data.password}&#39; | base64 -d</code> decodes one. Mounting a ConfigMap as a volume creates a file per key, and mounted files update after a while when the ConfigMap changes, while environment variables do not.</p>
+<h2 id="resources-and-quotas">Resources and quotas</h2>
+<p>Requests are what the scheduler reserves; limits are the ceiling at runtime. A container that exceeds its memory limit is killed with an out-of-memory status, and one that exceeds its CPU limit is throttled.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">resources:</span>
+  <span class="hljs-attr">requests:</span>
+    <span class="hljs-attr">cpu:</span> <span class="hljs-string">100m</span>
+    <span class="hljs-attr">memory:</span> <span class="hljs-string">128Mi</span>
+  <span class="hljs-attr">limits:</span>
+    <span class="hljs-attr">cpu:</span> <span class="hljs-string">500m</span>
+    <span class="hljs-attr">memory:</span> <span class="hljs-string">256Mi</span></code></pre></div>
+<p>A LimitRange sets default and maximum values per namespace, and a ResourceQuota caps the total. A task that says &quot;pods in this namespace must not exceed X&quot; usually means one of these. A pod that asks for more than any node can offer stays Pending, with an event that says insufficient CPU or memory.</p>
+<h2 id="autoscaling">Autoscaling</h2>
+<p>A HorizontalPodAutoscaler needs metrics, normally from the metrics server, and CPU requests set on the target pods. A compact definition:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">autoscaling/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">HorizontalPodAutoscaler</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">2</span>
+  <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">6</span>
+  <span class="hljs-attr">metrics:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+      <span class="hljs-attr">resource:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">cpu</span>
+        <span class="hljs-attr">target:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+          <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">60</span></code></pre></div>
+<p>Check with <code>kubectl get hpa</code>. If the target shows <code>&lt;unknown&gt;</code>, metrics are missing or the pods have no CPU request.</p>
+<h2 id="placing-pods">Placing pods</h2>
+<p>Four tools, from simplest to most flexible:</p>
+<ul>
+<li><strong>nodeSelector</strong>: match a label on the node. <code>kubectl label node w1 disk=ssd</code>, then <code>nodeSelector: {disk: ssd}</code> in the pod spec.</li>
+<li><strong>Node affinity</strong>: required or preferred rules with operators; more expressive than a selector.</li>
+<li><strong>Taints and tolerations</strong>: a taint repels pods from a node, and a toleration lets a pod ignore it.</li>
+<li><strong>Pod affinity and anti-affinity</strong>: place pods near or away from other pods, using a topology key such as <code>kubernetes.io/hostname</code>.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl taint nodes w1 dedicated=gpu:NoSchedule
+kubectl taint nodes w1 dedicated=gpu:NoSchedule-
+kubectl describe node w1 | grep -i taint</code></pre></div>
+<p>The trailing minus removes the taint. A toleration matching it looks like:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">tolerations:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">dedicated</span>
+    <span class="hljs-attr">operator:</span> <span class="hljs-string">Equal</span>
+    <span class="hljs-attr">value:</span> <span class="hljs-string">gpu</span>
+    <span class="hljs-attr">effect:</span> <span class="hljs-string">NoSchedule</span></code></pre></div>
+<p>A toleration allows scheduling on a tainted node; it does not require it. To force pods onto those nodes, combine a toleration with a node selector or affinity.</p>
+<h2 id="probes-init-containers-and-disruption">Probes, init containers and disruption</h2>
+<p>Liveness probes restart stuck containers, readiness probes control service traffic, and startup probes protect slow starters. Init containers run to completion before app containers, which suits waiting for a dependency. A PodDisruptionBudget limits voluntary evictions, such as during a drain; a budget that requires all replicas to be available blocks the drain forever.</p>
+<h2 id="verify-placement">Verify placement</h2>
+<p>After creating a pod, <code>kubectl get pod -o wide</code> shows its node. If it is Pending, <code>kubectl describe pod</code> lists the scheduler&#39;s reason, which names taints, selectors or resources.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">nodes = {<span class="hljs-string">&quot;w1&quot;</span>: {<span class="hljs-string">&quot;taints&quot;</span>: {<span class="hljs-string">&quot;dedicated=gpu&quot;</span>}, <span class="hljs-string">&quot;labels&quot;</span>: {<span class="hljs-string">&quot;disk&quot;</span>: <span class="hljs-string">&quot;ssd&quot;</span>}},
+         <span class="hljs-string">&quot;w2&quot;</span>: {<span class="hljs-string">&quot;taints&quot;</span>: <span class="hljs-built_in">set</span>(), <span class="hljs-string">&quot;labels&quot;</span>: {<span class="hljs-string">&quot;disk&quot;</span>: <span class="hljs-string">&quot;hdd&quot;</span>}}}
+pod = {<span class="hljs-string">&quot;tolerations&quot;</span>: <span class="hljs-built_in">set</span>(), <span class="hljs-string">&quot;selector&quot;</span>: {<span class="hljs-string">&quot;disk&quot;</span>: <span class="hljs-string">&quot;ssd&quot;</span>}}
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">fits</span>(<span class="hljs-params">node</span>):
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> node[<span class="hljs-string">&quot;taints&quot;</span>] &lt;= pod[<span class="hljs-string">&quot;tolerations&quot;</span>]:
+        <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;tainted&quot;</span>
+    <span class="hljs-keyword">if</span> <span class="hljs-built_in">any</span>(node[<span class="hljs-string">&quot;labels&quot;</span>].get(k) != v <span class="hljs-keyword">for</span> k, v <span class="hljs-keyword">in</span> pod[<span class="hljs-string">&quot;selector&quot;</span>].items()):
+        <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;selector mismatch&quot;</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;ok&quot;</span>
+
+<span class="hljs-built_in">print</span>({n: fits(v) <span class="hljs-keyword">for</span> n, v <span class="hljs-keyword">in</span> nodes.items()})</code></pre></div>
+<figure class="dg" style="--rows:4"><figcaption class="dg-title">How a pod finds a node</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="37.5" x2="30.0" y2="12.5"/><line x1="30.0" y1="12.5" x2="50.0" y2="37.5"/><line x1="30.0" y1="12.5" x2="50.0" y2="87.5"/><line x1="50.0" y1="37.5" x2="70.0" y2="37.5"/><line x1="50.0" y1="87.5" x2="70.0" y2="37.5"/><line x1="70.0" y1="37.5" x2="90.0" y2="37.5"/></svg><button type="button" class="dg-node k-external" style="left:10.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Pending pod</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:12.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Resource fit</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Taints and tolerations</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:87.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Selectors and affinity</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Scheduler decision</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Running pod</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Pending pod to Resource fit; 2, Resource fit to Taints and tolerations; 3, Resource fit to Selectors and affinity; 4, Taints and tolerations to Scheduler decision; 5, Selectors and affinity to Scheduler decision; 6, Scheduler decision to Running pod.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pending pod <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Needs a node that fits.</dd><dd><span class="dg-k">If it fails or is weak:</span> No node qualifies.</dd></div><div class="dg-item"><dt>Resource fit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Requests against free capacity.</dd><dd><span class="dg-k">If it fails or is weak:</span> Requests larger than any node.</dd></div><div class="dg-item"><dt>Taints and tolerations <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Tainted nodes repel unless tolerated.</dd><dd><span class="dg-k">If it fails or is weak:</span> Toleration missing.</dd></div><div class="dg-item"><dt>Selectors and affinity <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Labels the pod asks for.</dd><dd><span class="dg-k">If it fails or is weak:</span> Label typo on the node.</dd></div><div class="dg-item"><dt>Scheduler decision <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Chooses among the nodes left.</dd><dd><span class="dg-k">If it fails or is weak:</span> Events show why none fit.</dd></div><div class="dg-item"><dt>Running pod <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Bound to a node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Verify with get -o wide.</dd></div></dl></figure>
+<h2 id="incident-pending-because-of-a-taint">Incident: Pending because of a taint</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pod stayed Pending, and the candidate kept changing resource limits instead of reading the event.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod batch-1</span><span class="ln out">Events:</span><span class="ln out">  Warning  FailedScheduling  0/3 nodes are available: 1 node(s) had untolerated taint {dedicated: gpu}, 2 node(s) didn't match Pod's node affinity/selector.</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The event names both causes: one node was tainted and the others did not match the node selector. Reading the events line showed that the selector pointed to a label that did not exist on any untainted node. The fix was to correct the label, not to adjust resources. The scheduler&#39;s message is nearly always the shortest route to the cause.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using the wrong container name in kubectl set image</li>
+<li>Expecting a toleration to force pods onto a node</li>
+<li>Setting CPU target in an HPA but no CPU request on the pods</li>
+<li>A PodDisruptionBudget that blocks draining</li>
+<li>Changing resources when the event points to a taint or selector</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-exam/cka-workloads-scheduling-and-configuration-tasks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-exam">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-rbac-kubeconfig-and-certificate-tasks/">Previous: CKA: RBAC, kubeconfig and certificate tasks</a> <a href="../cka-services-ingress-gateway-api-and-dns-tasks/">Next: CKA: services, Ingress, Gateway API and DNS tasks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoring the control plane and setting SLOs | Kubernetes administration and operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Watch API server latency, errors, etcd health and controller queues, and define service levels for the cluster itself. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-ops/control-plane-monitoring-and-slos/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Monitoring the control plane and setting SLOs | Kubernetes administration and operations">
+<meta property="og:description" content="Watch API server latency, errors, etcd health and controller queues, and define service levels for the cluster itself. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-ops/control-plane-monitoring-and-slos/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Monitoring the control plane and setting SLOs | Kubernetes administration and operations","item":"https://marga.eknathalabs.com/skills/k8s-ops/control-plane-monitoring-and-slos/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Monitoring the control plane and setting SLOs","description":"Watch API server latency, errors, etcd health and controller queues, and define service levels for the cluster itself.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes administration and operations","url":"https://marga.eknathalabs.com/skills/k8s-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes administration and operations</a></p><h1>Monitoring the control plane and setting SLOs</h1><p class="lede">Watch API server latency, errors, etcd health and controller queues, and define service levels for the cluster itself.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When the control plane is unhealthy, every workload suffers, yet many teams only watch the nodes. A small set of control plane metrics gives early warning and a target to manage against.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The key API server, etcd and controller metrics</li>
+<li>Spotting abusive clients and expensive requests</li>
+<li>Certificates and other expiry risks</li>
+<li>Platform SLOs and alerts</li>
+</ul>
+<h2 id="key-signals">Key signals</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># API server request latency, 99th percentile (non-watch)</span>
+<span class="hljs-built_in">histogram_quantile</span>(<span class="hljs-number">0.99</span>, <span class="hljs-built_in">sum</span> <span class="hljs-keyword">by</span> (le, verb) (<span class="hljs-built_in">rate</span>(apiserver_request_duration_seconds_bucket{<span class="hljs-attr">verb</span>!~<span class="hljs-string">&quot;WATCH|CONNECT&quot;</span>}[<span class="hljs-number">5</span>m])))
+
+<span class="hljs-comment"># API server error ratio</span>
+<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(apiserver_request_total{<span class="hljs-attr">code</span>=~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">5</span>m])) / <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(apiserver_request_total[<span class="hljs-number">5</span>m]))
+
+<span class="hljs-comment"># etcd disk sync latency</span>
+<span class="hljs-built_in">histogram_quantile</span>(<span class="hljs-number">0.99</span>, <span class="hljs-built_in">rate</span>(etcd_disk_wal_fsync_duration_seconds_bucket[<span class="hljs-number">5</span>m]))
+
+<span class="hljs-comment"># etcd database size</span>
+etcd_mvcc_db_total_size_in_bytes</code></pre></div>
+<p>Slow <code>fsync</code> usually means slow disks for etcd. A growing database size means too many objects or no compaction. Also watch scheduler queue depth and controller work queue depth and retries.</p>
+<h2 id="find-heavy-clients">Find heavy clients</h2>
+<p>Large list calls without pagination, aggressive polling and controllers in restart loops can overload the API server. API Priority and Fairness provides metrics by flow.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get --raw /metrics | grep -E <span class="hljs-string">&quot;apiserver_flowcontrol_rejected_requests_total&quot;</span> | <span class="hljs-built_in">head</span>
+kubectl get --raw /metrics | grep apiserver_request_total | <span class="hljs-built_in">sort</span> -t<span class="hljs-string">&#x27; &#x27;</span> -k2 -nr | <span class="hljs-built_in">head</span></code></pre></div>
+<p>Identify the user agent or service account making the most requests, and fix the client.</p>
+<h2 id="expiry">Expiry</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">apiserver_client_certificate_expiration_seconds_count
+<span class="hljs-built_in">min</span>(apiserver_client_certificate_expiration_seconds_bucket) </code></pre></div>
+<p>Alert well before certificates expire, and rehearse renewal. Also track the API server&#39;s own serving certificate and tokens used by controllers.</p>
+<h2 id="slos">SLOs</h2>
+<p>Define platform objectives such as 99.9 percent of API reads under 1 second, and pod scheduling within 30 seconds at the 95th percentile. Alert on <strong>burn rate</strong> and review the numbers monthly with platform users.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Monitoring the control plane and setting SLOs fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Key signals</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find heavy clients</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Expiry</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">SLOs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Key signals to Find heavy clients; 2, Find heavy clients to Expiry; 3, Expiry to SLOs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Key signals <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Slow fsync usually means slow disks for etcd.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring request volume by client.</dd></div><div class="dg-item"><dt>Find heavy clients <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Large list calls without pagination, aggressive polling and controllers in restart loops can overload the API server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Find heavy clients Large list calls without pagination, aggressive polling and controllers in restart loops can overload the API server.</dd></div><div class="dg-item"><dt>Expiry <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Alert well before certificates expire, and rehearse renewal.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing certificate expiry alerts.</dd></div><div class="dg-item"><dt>SLOs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Define platform objectives such as 99.9 percent of API reads under 1 second, and pod scheduling within 30 seconds at the 95th percentile.</dd><dd><span class="dg-k">If it fails or is weak:</span> No SLO for the platform.</dd></div></dl></figure>
+<h2 id="incident-the-controller-that-listed-everything">Incident: The controller that listed everything</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One controller&#39;s polling slowed the whole API.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">verb=LIST resource=pods user-agent=custom-reconciler/0.3</span><span class="ln out">4800 requests/min</span><span class="ln out">API p99 latency: 3.8s</span></code></pre></div>
+<p>A team&#39;s controller listed every pod in the cluster every few seconds. API latency rose for all tenants. After finding it from request metrics, the team switched it to a watch with an informer cache and added a rule to catch similar clients.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Monitoring only nodes and pods</li>
+<li>Ignoring request volume by client</li>
+<li>Missing certificate expiry alerts</li>
+<li>No SLO for the platform</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-ops/control-plane-monitoring-and-slos">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-cluster-and-node-problems/">Previous: Debugging cluster and node problems</a> <a href="../persistent-storage-and-csi-operations/">Next: Persistent storage and CSI operations</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

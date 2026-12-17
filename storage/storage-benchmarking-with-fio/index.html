@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage benchmarking with fio | Storage and filesystems | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure disks and volumes with fio using realistic block sizes, queue depths and read-write mixes, and read latency percentiles correctly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/storage/storage-benchmarking-with-fio/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Storage benchmarking with fio | Storage and filesystems">
+<meta property="og:description" content="Measure disks and volumes with fio using realistic block sizes, queue depths and read-write mixes, and read latency percentiles correctly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/storage/storage-benchmarking-with-fio/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Storage benchmarking with fio | Storage and filesystems","item":"https://marga.eknathalabs.com/skills/storage/storage-benchmarking-with-fio/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Storage benchmarking with fio","description":"Measure disks and volumes with fio using realistic block sizes, queue depths and read-write mixes, and read latency percentiles correctly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Storage and filesystems","url":"https://marga.eknathalabs.com/skills/storage/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Storage and filesystems</a></p><h1>Storage benchmarking with fio</h1><p class="lede">Measure disks and volumes with fio using realistic block sizes, queue depths and read-write mixes, and read latency percentiles correctly.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Disks are described by throughput numbers that rarely match application behavior. A database does small random reads and writes, while backups stream large files. fio lets you reproduce both and see the difference.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What IOPS, bandwidth and latency mean</li>
+<li>Writing fio jobs for common workloads</li>
+<li>Reading percentile latency</li>
+<li>Safe testing practices</li>
+</ul>
+<h2 id="the-basics">The basics</h2>
+<p><strong>IOPS</strong> counts operations per second, <strong>bandwidth</strong> is bytes per second and <strong>latency</strong> is the time per operation. They depend on block size and queue depth. Small random operations stress IOPS and latency, while large sequential operations stress bandwidth.</p>
+<h2 id="jobs-for-real-workloads">Jobs for real workloads</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">; db-like.fio  - random 8k, 70% reads, queue depth 32
+[db-like]
+filename=/mnt/scratch/fio.dat
+size=4G
+direct=1
+ioengine=libaio
+rw=randrw
+rwmixread=70
+bs=8k
+iodepth=32
+numjobs=4
+time_based=1
+runtime=60
+group_reporting=1</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">fio db-like.fio
+fio --name=seqread --filename=/mnt/scratch/fio.dat --size=4G --direct=1 \
+    --rw=<span class="hljs-built_in">read</span> --bs=1M --iodepth=8 --runtime=30 --time_based</code></pre></div>
+<p><code>direct=1</code> bypasses the page cache, otherwise you measure memory. Match <code>bs</code>, <code>iodepth</code> and the read-write mix to your application. Run longer than the time a burst allowance lasts on cloud volumes.</p>
+<h2 id="reading-the-result">Reading the result</h2>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">read: IOPS=11.2k, BW=87.5MiB/s</span><span class="ln out">  clat percentiles (usec):</span><span class="ln out">   | 50.00th=[  620], 95.00th=[ 1860], 99.00th=[ 7300], 99.90th=[21100]</span></code></pre></div>
+<p>Look at the <strong>percentiles</strong>, especially the 99th and 99.9th. Averages hide the slow tail that users feel. Compare results with the limits of the volume type, and watch <code>iostat -x</code> during the test.</p>
+<h2 id="safety">Safety</h2>
+<p>Never run write tests on a device holding data. Use a scratch file or a new volume, and delete it afterwards. Test during maintenance windows on shared storage, since heavy tests affect neighbours.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Storage benchmarking with fio fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The basics</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Jobs for real workloads</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reading the result</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Safety</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The basics to Jobs for real workloads; 2, Jobs for real workloads to Reading the result; 3, Reading the result to Safety.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The basics <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> IOPS counts operations per second, bandwidth is bytes per second and latency is the time per operation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only measuring sequential throughput.</dd></div><div class="dg-item"><dt>Jobs for real workloads <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> direct=1 bypasses the page cache, otherwise you measure memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing without direct I/O.</dd></div><div class="dg-item"><dt>Reading the result <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Look at the percentiles, especially the 99th and 99.9th.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading averages and ignoring the tail.</dd></div><div class="dg-item"><dt>Safety <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Never run write tests on a device holding data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Writing to a device that holds data.</dd></div></dl></figure>
+<h2 id="incident-fast-in-the-test-slow-in-production">Incident: Fast in the test, slow in production</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A sequential test hid poor random latency.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">seqread: BW=1.2GiB/s</span><span class="ln out">randread 4k, iodepth=1: p99 latency 14ms</span><span class="ln out">database commit latency: 19ms</span></code></pre></div>
+<p>The team had chosen a throughput-optimized volume after a large-file test. The database needed low-latency random I/O. They switched to a volume type designed for IOPS and confirmed it with a random test that matched the database settings.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Testing without direct I/O</li>
+<li>Only measuring sequential throughput</li>
+<li>Reading averages and ignoring the tail</li>
+<li>Writing to a device that holds data</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/storage/storage-benchmarking-with-fio">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/storage">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../backup-and-dr-ransomware-immutable-backups-and-runbooks/">Previous: Backup and DR: ransomware, immutable backups and recovery runbooks</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

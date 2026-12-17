@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing custom Ansible modules and filters | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Extend Ansible with a small Python module or filter plugin, keep it idempotent, support check mode and test it. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/writing-custom-ansible-modules-and-filters/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Writing custom Ansible modules and filters | Ansible and configuration management">
+<meta property="og:description" content="Extend Ansible with a small Python module or filter plugin, keep it idempotent, support check mode and test it. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/writing-custom-ansible-modules-and-filters/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Writing custom Ansible modules and filters | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/writing-custom-ansible-modules-and-filters/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Writing custom Ansible modules and filters","description":"Extend Ansible with a small Python module or filter plugin, keep it idempotent, support check mode and test it.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Writing custom Ansible modules and filters</h1><p class="lede">Extend Ansible with a small Python module or filter plugin, keep it idempotent, support check mode and test it.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Most tasks have a module already. When yours does not, a small Python module is better than a pile of shell commands, because it can check state, support dry runs and explain what changed.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Module structure: arguments, state check, change, result</li>
+<li>Idempotence and check mode</li>
+<li>Filter plugins for data transformation</li>
+<li>Testing and distributing with collections</li>
+</ul>
+<h2 id="a-small-module">A small module</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">#!/usr/bin/python</span>
+<span class="hljs-keyword">from</span> ansible.module_utils.basic <span class="hljs-keyword">import</span> AnsibleModule
+<span class="hljs-keyword">import</span> os
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():
+    module = AnsibleModule(
+        argument_spec=<span class="hljs-built_in">dict</span>(
+            path=<span class="hljs-built_in">dict</span>(<span class="hljs-built_in">type</span>=<span class="hljs-string">&quot;path&quot;</span>, required=<span class="hljs-literal">True</span>),
+            content=<span class="hljs-built_in">dict</span>(<span class="hljs-built_in">type</span>=<span class="hljs-string">&quot;str&quot;</span>, required=<span class="hljs-literal">True</span>),
+        ),
+        supports_check_mode=<span class="hljs-literal">True</span>,
+    )
+    path, content = module.params[<span class="hljs-string">&quot;path&quot;</span>], module.params[<span class="hljs-string">&quot;content&quot;</span>]
+    current = <span class="hljs-built_in">open</span>(path).read() <span class="hljs-keyword">if</span> os.path.exists(path) <span class="hljs-keyword">else</span> <span class="hljs-literal">None</span>
+    changed = current != content
+    <span class="hljs-keyword">if</span> changed <span class="hljs-keyword">and</span> <span class="hljs-keyword">not</span> module.check_mode:
+        <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&quot;w&quot;</span>) <span class="hljs-keyword">as</span> f:
+            f.write(content)
+    module.exit_json(changed=changed, path=path)
+
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:
+    main()</code></pre></div>
+<p>The module declares its arguments, reads the <strong>current state</strong>, compares it with the <strong>desired state</strong> and acts only if they differ. With <code>check_mode</code>, it reports what would change without doing it. Use <code>fail_json(msg=...)</code> for errors.</p>
+<h2 id="filters">Filters</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># plugins/filter/bytes_human.py</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">FilterModule</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">filters</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;bytes_human&quot;</span>: <span class="hljs-variable language_">self</span>.bytes_human}
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">bytes_human</span>(<span class="hljs-params">self, n</span>):
+        <span class="hljs-keyword">for</span> unit <span class="hljs-keyword">in</span> [<span class="hljs-string">&quot;B&quot;</span>, <span class="hljs-string">&quot;KiB&quot;</span>, <span class="hljs-string">&quot;MiB&quot;</span>, <span class="hljs-string">&quot;GiB&quot;</span>]:
+            <span class="hljs-keyword">if</span> n &lt; <span class="hljs-number">1024</span>:
+                <span class="hljs-keyword">return</span> <span class="hljs-string">f&quot;<span class="hljs-subst">{n:<span class="hljs-number">.0</span>f}</span> <span class="hljs-subst">{unit}</span>&quot;</span>
+            n /= <span class="hljs-number">1024</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-string">f&quot;<span class="hljs-subst">{n:<span class="hljs-number">.1</span>f}</span> TiB&quot;</span></code></pre></div>
+<p>Use it as <code>{{ ansible_memtotal_mb * 1048576 | bytes_human }}</code>. Filters are pure functions and should not touch the system.</p>
+<h2 id="test-and-ship">Test and ship</h2>
+<p>Unit test the logic with pytest, run the module in a playbook twice and check that the second run reports no change, and run with <code>--check --diff</code>. Package modules and plugins in a <strong>collection</strong> with a version and documentation, and keep them in the same repository as the roles that use them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible-playbook site.yml --check --diff
+ansible-test sanity --docker</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Writing custom Ansible modules and filters fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">A small module</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Filters</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Test and ship</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, A small module to Filters; 2, Filters to Test and ship.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A small module <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The module declares its arguments, reads the current state, compares it with the desired state and acts only if they differ.</dd><dd><span class="dg-k">If it fails or is weak:</span> No check mode support.</dd></div><div class="dg-item"><dt>Filters <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use it as {{ ansible_memtotal_mb * 1048576 / bytes_human }}.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Test and ship <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Unit test the logic with pytest, run the module in a playbook twice and check that the second run reports no change, and run with --check --diff.</dd><dd><span class="dg-k">If it fails or is weak:</span> Shell commands that always report changed.</dd></div></dl></figure>
+<h2 id="incident-always-changed">Incident: Always changed</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A shell-based task reported changed on every run and hid real changes.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">TASK [create user] changed: [web-01]</span><span class="ln out">TASK [create user] changed: [web-01]   (second run)</span><span class="ln out">PLAY RECAP: changed=1 on every run</span></code></pre></div>
+<p>A command task created a user and always reported a change, which made review of real changes impossible. The team wrote a module that checked whether the user existed first, supported check mode and was tested for idempotence in CI.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Shell commands that always report changed</li>
+<li>No check mode support</li>
+<li>Writing a module when one exists</li>
+<li>No tests for idempotence</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/writing-custom-ansible-modules-and-filters">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ansible-performance-and-execution-strategies/">Previous: Ansible performance and execution strategies</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

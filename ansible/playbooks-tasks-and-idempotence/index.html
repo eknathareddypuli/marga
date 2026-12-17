@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playbooks, tasks and idempotence | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Write YAML playbooks with plays and tasks, run them safely with check and diff modes, and understand why idempotence matters. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/playbooks-tasks-and-idempotence/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Playbooks, tasks and idempotence | Ansible and configuration management">
+<meta property="og:description" content="Write YAML playbooks with plays and tasks, run them safely with check and diff modes, and understand why idempotence matters. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/playbooks-tasks-and-idempotence/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Playbooks, tasks and idempotence | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/playbooks-tasks-and-idempotence/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Playbooks, tasks and idempotence","description":"Write YAML playbooks with plays and tasks, run them safely with check and diff modes, and understand why idempotence matters.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Playbooks, tasks and idempotence</h1><p class="lede">Write YAML playbooks with plays and tasks, run them safely with check and diff modes, and understand why idempotence matters.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Ad-hoc commands fix one thing once. A playbook records the whole intended state of a server in a file you can review, run again and keep in version control. It is the central artifact of Ansible.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The structure of a playbook: plays, hosts, tasks</li>
+<li>Using common modules for packages, files, services and users</li>
+<li>Idempotence and how to read <code>changed</code> and <code>ok</code></li>
+<li>Running with <code>--check</code>, <code>--diff</code> and <code>--limit</code></li>
+</ul>
+<h2 id="a-first-playbook">A first playbook</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Configure</span> <span class="hljs-string">web</span> <span class="hljs-string">servers</span>
+  <span class="hljs-attr">hosts:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">become:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Install</span> <span class="hljs-string">nginx</span>
+      <span class="hljs-attr">ansible.builtin.apt:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">nginx</span>
+        <span class="hljs-attr">state:</span> <span class="hljs-string">present</span>
+        <span class="hljs-attr">update_cache:</span> <span class="hljs-literal">true</span>
+
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Create</span> <span class="hljs-string">the</span> <span class="hljs-string">site</span> <span class="hljs-string">directory</span>
+      <span class="hljs-attr">ansible.builtin.file:</span>
+        <span class="hljs-attr">path:</span> <span class="hljs-string">/var/www/shop</span>
+        <span class="hljs-attr">state:</span> <span class="hljs-string">directory</span>
+        <span class="hljs-attr">owner:</span> <span class="hljs-string">www-data</span>
+        <span class="hljs-attr">mode:</span> <span class="hljs-string">&quot;0755&quot;</span>
+
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Ensure</span> <span class="hljs-string">nginx</span> <span class="hljs-string">is</span> <span class="hljs-string">running</span> <span class="hljs-string">and</span> <span class="hljs-string">starts</span> <span class="hljs-string">on</span> <span class="hljs-string">boot</span>
+      <span class="hljs-attr">ansible.builtin.service:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">nginx</span>
+        <span class="hljs-attr">state:</span> <span class="hljs-string">started</span>
+        <span class="hljs-attr">enabled:</span> <span class="hljs-literal">true</span></code></pre></div>
+<ul>
+<li>A <strong>play</strong> maps a group of hosts to tasks</li>
+<li>A <strong>task</strong> calls one module with arguments</li>
+<li>Tasks run top to bottom on each host, and a failed task stops that host</li>
+<li><code>name</code> is optional but it is what you read in the output, so write good ones</li>
+</ul>
+<p>Run it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ansible-playbook -i inventory.ini site.yml
+ansible-playbook -i inventory.ini site.yml --check --diff
+ansible-playbook -i inventory.ini site.yml --<span class="hljs-built_in">limit</span> web1.example.com
+ansible-playbook site.yml --syntax-check</code></pre></div>
+<h2 id="idempotence">Idempotence</h2>
+<p>A task is <strong>idempotent</strong> when running it again changes nothing once the desired state exists. The recap printed at the end of each run tells you:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">PLAY RECAP
+web1 : ok=4  changed=0  unreachable=0  failed=0  skipped=0</code></pre></div>
+<p>A healthy second run shows <code>changed=0</code>. If it keeps reporting changes, something in your playbook is not describing a state, and it will hide real changes later.</p>
+<p>Common causes of fake changes are <code>command</code> or <code>shell</code> tasks, which always report <code>changed</code>. Fix them in one of three ways:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Initialise</span> <span class="hljs-string">the</span> <span class="hljs-string">application</span> <span class="hljs-string">once</span>
+  <span class="hljs-attr">ansible.builtin.command:</span> <span class="hljs-string">/opt/shop/bin/init-db</span>
+  <span class="hljs-attr">args:</span>
+    <span class="hljs-attr">creates:</span> <span class="hljs-string">/opt/shop/.initialised</span>
+
+<span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Read</span> <span class="hljs-string">the</span> <span class="hljs-string">version</span> <span class="hljs-string">without</span> <span class="hljs-string">claiming</span> <span class="hljs-string">a</span> <span class="hljs-string">change</span>
+  <span class="hljs-attr">ansible.builtin.command:</span> <span class="hljs-string">/opt/shop/bin/version</span>
+  <span class="hljs-attr">register:</span> <span class="hljs-string">shop_version</span>
+  <span class="hljs-attr">changed_when:</span> <span class="hljs-literal">false</span></code></pre></div>
+<p><code>creates</code> skips the task when a file exists, and <code>changed_when: false</code> marks a read-only task as unchanged.</p>
+<h2 id="useful-modules">Useful modules</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Need</th>
+<th>Module</th>
+</tr>
+</thead><tbody><tr>
+<td>Packages</td>
+<td><code>ansible.builtin.apt</code>, <code>dnf</code>, <code>package</code></td>
+</tr>
+<tr>
+<td>Files and directories</td>
+<td><code>file</code>, <code>copy</code>, <code>template</code>, <code>lineinfile</code></td>
+</tr>
+<tr>
+<td>Services</td>
+<td><code>service</code>, <code>systemd</code></td>
+</tr>
+<tr>
+<td>Users and keys</td>
+<td><code>user</code>, <code>authorized_key</code></td>
+</tr>
+<tr>
+<td>Run something</td>
+<td><code>command</code>, <code>shell</code> (last resort)</td>
+</tr>
+<tr>
+<td>Download</td>
+<td><code>get_url</code>, <code>unarchive</code></td>
+</tr>
+</tbody></table></div>
+<p>Use the full name such as <code>ansible.builtin.apt</code>. It avoids ambiguity when collections from other sources define modules with the same short name.</p>
+<h2 id="check-mode-and-diff">Check mode and diff</h2>
+<p><code>--check</code> runs the play without changing anything, and <code>--diff</code> prints what would change in files. Together they act as the <code>plan</code> step of Ansible. Not every module can predict its effect, so a clean check is good evidence but not a guarantee.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A playbook has a shell task running &quot;echo done &gt; /tmp/flag&quot;. You run it three times. What does the recap say on each run?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> changed=1 each time, because shell always reports changed unless you add creates or changed_when.</p><p>Idempotence is a property you build with the right module or conditions, not something Ansible guesses.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Anatomy of a playbook run</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Play</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Gather facts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tasks in order</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Recap</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Play to Gather facts; 2, Gather facts to Tasks in order; 3, Tasks in order to Recap.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Play <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Picks the hosts and sets options such as become.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong hosts pattern runs on too many or too few servers.</dd></div><div class="dg-item"><dt>Gather facts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Collects OS and hardware details from each host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow on large fleets, and fails if Python is missing.</dd></div><div class="dg-item"><dt>Tasks in order <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each task calls a module and reports ok, changed or failed.</dd><dd><span class="dg-k">If it fails or is weak:</span> A failed task stops the host, leaving it half configured.</dd></div><div class="dg-item"><dt>Recap <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Counts of ok, changed, failed and unreachable per host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unread recaps hide hosts that silently failed.</dd></div></dl></figure>
+<h2 id="incident-the-playbook-that-restarted-production-every-run">Incident: the playbook that restarted production every run</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team scheduled a playbook every hour. Because one task always reported changed, a handler restarted the application hourly and caused short outages.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ansible-playbook site.yml | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">web1 : ok=9  changed=1  unreachable=0  failed=0  skipped=0</span><span class="ln out">web2 : ok=9  changed=1  unreachable=0  failed=0  skipped=0</span></code></pre></div>
+<p>A <code>shell</code> task that wrote a timestamp into a config file was reporting a change every time. They replaced it with a <code>template</code> task that renders the same content when nothing changes, and added a pipeline check that fails when a second run is not clean.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using <code>shell</code> where a module exists</li>
+<li>Skipping the second run that proves idempotence</li>
+<li>Leaving tasks unnamed so output is unreadable</li>
+<li>Running a whole play when <code>--limit</code> would test it on one host first</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/playbooks-tasks-and-idempotence">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ansible-basics-inventory-and-ad-hoc/">Previous: Ansible basics, inventory and ad-hoc commands</a> <a href="../variables-facts-and-templates/">Next: Variables, facts and templates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

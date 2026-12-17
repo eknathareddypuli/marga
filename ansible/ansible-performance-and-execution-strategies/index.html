@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ansible performance and execution strategies | Ansible and configuration management | MARGA by EknathaLabs</title>
+<meta name="description" content="Speed up Ansible runs with forks, pipelining, fact caching and smarter strategies, and control rollouts with serial and error limits. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ansible/ansible-performance-and-execution-strategies/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Ansible performance and execution strategies | Ansible and configuration management">
+<meta property="og:description" content="Speed up Ansible runs with forks, pipelining, fact caching and smarter strategies, and control rollouts with serial and error limits. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ansible/ansible-performance-and-execution-strategies/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Ansible performance and execution strategies | Ansible and configuration management","item":"https://marga.eknathalabs.com/skills/ansible/ansible-performance-and-execution-strategies/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ansible performance and execution strategies","description":"Speed up Ansible runs with forks, pipelining, fact caching and smarter strategies, and control rollouts with serial and error limits.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Ansible and configuration management","url":"https://marga.eknathalabs.com/skills/ansible/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ansible and configuration management</a></p><h1>Ansible performance and execution strategies</h1><p class="lede">Speed up Ansible runs with forks, pipelining, fact caching and smarter strategies, and control rollouts with serial and error limits.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Ansible is agentless, so every task costs an SSH round trip. On a few servers that is invisible. On hundreds it is the whole runtime, and the defaults are conservative.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Forks, pipelining and persistent connections</li>
+<li>Facts: gathering, caching and skipping</li>
+<li>Strategies, async and batches</li>
+<li>Failure limits for safe rollouts</li>
+</ul>
+<h2 id="connection-tuning">Connection tuning</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># ansible.cfg
+[defaults]
+forks = 50
+gathering = smart
+fact_caching = jsonfile
+fact_caching_connection = /tmp/ansible-facts
+fact_caching_timeout = 3600
+
+[ssh_connection]
+pipelining = True
+ssh_args = -o ControlMaster=auto -o ControlPersist=60s</code></pre></div>
+<p><strong>Forks</strong> is how many hosts run in parallel. <strong>Pipelining</strong> reduces SSH operations per task, and <strong>ControlPersist</strong> reuses one connection per host. Pipelining needs <code>requiretty</code> disabled on targets.</p>
+<h2 id="facts">Facts</h2>
+<p>Gathering facts takes time on every host. Cache them, or turn it off when a play does not use them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">hosts:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">gather_facts:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Reload</span> <span class="hljs-string">nginx</span>
+      <span class="hljs-attr">ansible.builtin.service:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">nginx</span>
+        <span class="hljs-attr">state:</span> <span class="hljs-string">reloaded</span></code></pre></div>
+<h2 id="strategies-and-async">Strategies and async</h2>
+<p>The default <strong>linear</strong> strategy waits for each task on all hosts. The <strong>free</strong> strategy lets each host proceed independently, which helps when hosts differ in speed. Use <code>async</code> with <code>poll: 0</code> for long tasks such as package upgrades, and check later.</p>
+<h2 id="safe-rollouts">Safe rollouts</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">hosts:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">serial:</span> [<span class="hljs-number">1</span>, <span class="hljs-number">5</span>, <span class="hljs-string">&quot;20%&quot;</span>]
+  <span class="hljs-attr">max_fail_percentage:</span> <span class="hljs-number">10</span>
+  <span class="hljs-attr">any_errors_fatal:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">tasks:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Deploy</span> <span class="hljs-string">release</span>
+      <span class="hljs-attr">ansible.builtin.include_role:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">app_release</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Run</span> <span class="hljs-string">the</span> <span class="hljs-string">database</span> <span class="hljs-string">migration</span> <span class="hljs-string">once</span>
+      <span class="hljs-attr">ansible.builtin.command:</span> <span class="hljs-string">/opt/app/migrate</span>
+      <span class="hljs-attr">run_once:</span> <span class="hljs-literal">true</span></code></pre></div>
+<p><code>serial</code> limits how many hosts change at a time, starting with a canary. <code>max_fail_percentage</code> stops the play if too many fail. <code>run_once</code> runs a task on one host only. Profile slow runs with the <code>profile_tasks</code> callback.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Ansible performance and execution strategies fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Connection tuning</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Facts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Strategies and async</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Safe rollouts</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Connection tuning to Facts; 2, Facts to Strategies and async; 3, Strategies and async to Safe rollouts.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Connection tuning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Forks is how many hosts run in parallel.</dd><dd><span class="dg-k">If it fails or is weak:</span> Gathering facts that are never used.</dd></div><div class="dg-item"><dt>Facts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Gathering facts takes time on every host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing all hosts at once.</dd></div><div class="dg-item"><dt>Strategies and async <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The default linear strategy waits for each task on all hosts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Default forks on a large fleet.</dd></div><div class="dg-item"><dt>Safe rollouts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> serial limits how many hosts change at a time, starting with a canary.</dd><dd><span class="dg-k">If it fails or is weak:</span> No failure limit during rollouts.</dd></div></dl></figure>
+<h2 id="incident-a-forty-minute-run-for-a-reload">Incident: A forty minute run for a reload</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A simple change took forty minutes because of fact gathering and few forks.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">PLAY [web] ***************</span><span class="ln out">Gathering Facts: 31m (forks=5)</span><span class="ln out">Reload nginx: 2m</span><span class="ln out">total time: 40m12s</span></code></pre></div>
+<p>The play gathered full facts it never used and ran only five hosts at a time. Turning off unneeded facts, caching the rest and raising forks reduced the total to eight minutes. A canary batch with serial was added for safety.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Default forks on a large fleet</li>
+<li>Gathering facts that are never used</li>
+<li>Changing all hosts at once</li>
+<li>No failure limit during rollouts</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ansible/ansible-performance-and-execution-strategies">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ansible">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-ansible-runs/">Previous: Debugging Ansible runs, connections and variables</a> <a href="../writing-custom-ansible-modules-and-filters/">Next: Writing custom Ansible modules and filters</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
