@@ -289,3 +289,188 @@ cat /home/user/net/SWITCH
 sed -i 's/^BONDING_OPTS=.*/BONDING_OPTS="mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4"/' /home/user/net/ifcfg-bond0
 cat /home/user/net/ifcfg-bond0
 
+
+## Read the Redfish answer
+id: bm-redfish-state
+module: baremetal
+level: Intermediate
+minutes: 10
+lesson: baremetal/hardware-inventory-and-source-of-truth-with-netbox
+engine: Simulated Linux with saved curl output from a Redfish endpoint
+summary: A saved Redfish response describes a server. Read the power state and health and write them in a ticket.
+@@ story
+You asked the BMC of app-17 for its system resource over Redfish, using curl, and saved the answer. The on-call engineer wants one line: what the power state is and whether the hardware reports a problem.
+@@ goals
+- Read the saved Redfish answer.
+- Write the power state and the health in /home/user/ticket.txt.
+- Name the memory part that reports the problem.
+@@ hints
+- `cat /home/user/redfish/system.json` shows the answer.
+- Look at PowerState and Status.Health, then the Memory section.
+- `echo "app-17 PowerState On Health Warning DIMM_C3" > /home/user/ticket.txt`.
+@@ world
+{"cwd": "/home/user"}
+@@ file /home/user/redfish/system.json
+{
+  "Id": "app-17",
+  "PowerState": "On",
+  "Status": { "Health": "Warning" },
+  "Memory": [
+    { "Id": "DIMM_C2", "Status": { "Health": "OK" } },
+    { "Id": "DIMM_C3", "Status": { "Health": "Warning" } }
+  ]
+}
+
+@@ file /home/user/ticket.txt
+
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket gives the health",
+  "re": "Warning"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket gives the power state",
+  "re": "\\bOn\\b"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket names the failing part",
+  "re": "DIMM_C3"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket does not name the healthy part",
+  "re": "DIMM_C2",
+  "not": true
+ }
+]
+@@ explain
+Redfish returns structured data that a script or a person can read the same way. Reading the child resources, here the memory modules, finds the part behind a top level warning.
+@@ solution
+cat /home/user/redfish/system.json
+echo "app-17 PowerState On Health Warning DIMM_C3" > /home/user/ticket.txt
+cat /home/user/ticket.txt
+
+## Which disk is dying
+id: bm-dmesg-smart
+module: baremetal
+level: Intermediate
+minutes: 10
+lesson: baremetal/operating-a-fleet-failures-lifecycle-and-capacity
+engine: Simulated Linux with saved dmesg and smartctl output
+summary: The kernel log and the SMART report mention two disks. Decide which one to replace and write it in the ticket.
+@@ story
+db-22 logs input and output errors and the array is slow. The saved dmesg and smartctl output covers both data disks. Replace the one that is failing, not the one that only looks noisy.
+@@ goals
+- Read the kernel log and the SMART report.
+- Write the disk to replace in /home/user/ticket.txt.
+- Do not name the healthy disk.
+@@ hints
+- `grep -i error /home/user/disk/dmesg.txt` shows the errors.
+- `grep Reallocated /home/user/disk/smart.txt` compares the two disks.
+- The disk with hundreds of reallocated sectors is the one to replace.
+@@ world
+{"cwd": "/home/user"}
+@@ file /home/user/disk/dmesg.txt
+[ 8812.4] blk_update_request: I/O error, dev sdb, sector 4419072
+[ 8812.9] blk_update_request: I/O error, dev sdb, sector 4419080
+[ 9040.1] sd 0:0:0:0: [sda] tag#7 timeout, recovered
+
+@@ file /home/user/disk/smart.txt
+/dev/sda  Reallocated_Sector_Ct 0     Pending 0
+/dev/sdb  Reallocated_Sector_Ct 412   Pending 38
+
+@@ file /home/user/ticket.txt
+
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket names the failing disk",
+  "re": "sdb"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/ticket.txt",
+  "label": "the ticket does not name the healthy disk",
+  "re": "sda",
+  "not": true
+ }
+]
+@@ explain
+One recovered timeout is noise. Repeated I/O errors with a growing count of reallocated and pending sectors point to a disk that is failing. Confirm with two sources before pulling a drive.
+@@ solution
+grep -i error /home/user/disk/dmesg.txt
+grep Reallocated /home/user/disk/smart.txt
+echo "replace sdb" > /home/user/ticket.txt
+
+## The rack in the source of truth is wrong
+id: bm-inventory-rack
+module: baremetal
+level: Beginner
+minutes: 8
+lesson: baremetal/hardware-inventory-and-source-of-truth-with-netbox
+engine: Simulated Linux with configuration files
+summary: The inventory says a server is in the wrong rack. Correct the record from the racking note and change nothing else.
+@@ story
+Remote hands could not find db-41 in rack R12. The racking note signed by the technician says it went into R9. The inventory must match reality, because provisioning and the power plan read it.
+@@ goals
+- Read the racking note.
+- Correct the rack of db-41 in the inventory.
+- Leave the other servers unchanged.
+@@ hints
+- `cat /home/user/dc/racking-note.txt` gives the rack.
+- `grep db-41 /home/user/dc/inventory.csv` shows the wrong value.
+- `sed -i "s/^db-41,R12/db-41,R9/" /home/user/dc/inventory.csv`.
+@@ world
+{"cwd": "/home/user"}
+@@ file /home/user/dc/racking-note.txt
+db-41 racked in R9 U22, cabled to leaf-9a port 14. Signed T. Rao.
+
+@@ file /home/user/dc/inventory.csv
+host,rack,unit
+db-40,R9,U20
+db-41,R12,U22
+db-42,R9,U24
+
+@@ checks
+[
+ {
+  "t": "contains",
+  "path": "/home/user/dc/inventory.csv",
+  "label": "db-41 is in R9",
+  "re": "^db-41,R9,U22$",
+  "flags": "m"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/dc/inventory.csv",
+  "label": "db-40 is unchanged",
+  "re": "^db-40,R9,U20$",
+  "flags": "m"
+ },
+ {
+  "t": "contains",
+  "path": "/home/user/dc/inventory.csv",
+  "label": "db-42 is unchanged",
+  "re": "^db-42,R9,U24$",
+  "flags": "m"
+ }
+]
+@@ explain
+A source of truth that is wrong sends people to the wrong rack and breaks power and capacity plans. Fix it from a signed record and make the record the only place the location lives.
+@@ solution
+cat /home/user/dc/racking-note.txt
+sed -i "s/^db-41,R12/db-41,R9/" /home/user/dc/inventory.csv
+cat /home/user/dc/inventory.csv
+
