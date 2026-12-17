@@ -2,11 +2,13 @@
   async function open(opts = {}) {
     const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, serviceWorkers: opts.sw ? 'allow' : 'block', colorScheme: opts.dark ? 'dark' : 'light', reducedMotion: opts.motion ? 'no-preference' : 'reduce' });
     const hits = [];
-    await ctx.route(/goatcounter\.com/, (route) => {
+    await ctx.route(/abacus\.jasoncameron\.dev/, (route) => {
       const u = route.request().url();
       if (opts.counterDown) return route.abort();
-      if (/\/counter\//.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: opts.counterBody || '{"count":"1 234"}' });
-      hits.push(u); return route.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') });
+      const isToday = /\/today-/.test(u);
+      if (/\/hit\//.test(u)) hits.push(u);
+      const v = isToday ? (opts.todayValue === undefined ? 37 : opts.todayValue) : (opts.counterValue === undefined ? 1234 : opts.counterValue);
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ value: v }) });
     });
     if (!opts.tour) await ctx.addInitScript(() => { try { localStorage.setItem('ea.tour', '1'); } catch (e) { /* ignore */ } });
     if (!opts.fresh) await ctx.addInitScript(() => { try { if (!localStorage.getItem('ea.me')) localStorage.setItem('ea.me', JSON.stringify({ n: 'Tester', c: 0, a: 'i' })); } catch (e) { /* ignore */ } });

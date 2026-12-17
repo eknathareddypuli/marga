@@ -123,11 +123,11 @@
 
   await test('capstones: 4 per path, listed on the hub and path pages, steps tick and persist, finished state shows', async () => {
     const { ctx, page } = await open(); await go(page, '/');
-    eq(data.capstones.length, 16, 'sixteen capstones');
-    for (const pid of ['devops', 'cloud', 'sre', 'devsecops']) eq(data.capstones.filter((c) => c.path === pid).length, 4, pid + ' has four');
+    eq(data.capstones.length, 17, 'seventeen capstones');
+    for (const pid of ['devops', 'cloud', 'sre', 'devsecops']) ok(data.capstones.filter((c) => c.path === pid).length >= 4, pid + ' has four or more');
     await nav(page, '/practice'); ok(await page.locator('.prac a[href="#/capstones"]').count() === 1, 'hub card');
     await nav(page, '/capstones'); await page.waitForSelector('.cap-card');
-    eq(await page.locator('.cap-card').count(), 16, 'all cards listed');
+    eq(await page.locator('.cap-card').count(), 17, 'all cards listed');
     await nav(page, '/path/sre'); await page.waitForSelector('.cap-card');
     eq(await page.locator('.cap-card').count(), 4, 'four on the path page');
     const c = data.capstones.find((x) => x.path === 'sre');
@@ -152,7 +152,7 @@
     for (const m of Object.values(MODS)) {
       const last = m.lessons[m.lessons.length - 1];
       /* deep-dive modules from later rounds end with a capstone or practice lesson instead of a debugging lesson */
-      const DEEP = ['system-design', 'platform', 'k8s-lifecycle', 'k8s-resources', 'obs-deep', 'k8s-supply-chain', 'iac-beyond', 'ai-infra', 'rust-infra', 'python-ops', 'data-platform', 'multi-cloud', 'platform-tools', 'finops', 'linux-internals', 'reliability-practice', 'agent-platforms', 'cilium-ebpf', 'ai-serving-k8s', 'delivery-tooling','policy-as-code','k8s-autoscaling','k8s-dr','devsecops-pipeline','k8s-databases','cloud-networking','linux-perf','k3s-edge','caching','ai-observability','backup-recovery'];
+      const DEEP = ['golden-images', 'fleet-os-lifecycle', 'system-design', 'platform', 'k8s-lifecycle', 'k8s-resources', 'obs-deep', 'k8s-supply-chain', 'iac-beyond', 'ai-infra', 'rust-infra', 'python-ops', 'data-platform', 'multi-cloud', 'platform-tools', 'finops', 'linux-internals', 'reliability-practice', 'agent-platforms', 'cilium-ebpf', 'ai-serving-k8s', 'delivery-tooling','policy-as-code','k8s-autoscaling','k8s-dr','devsecops-pipeline','k8s-databases','cloud-networking','linux-perf','k3s-edge','caching','ai-observability','backup-recovery'];
       ok(DEEP.includes(m.id) || m.lessons.some((l) => /debug|incident|investigating|troubleshoot|day-two|failure|diagnos/.test(l)), m.id + ' has a debugging lesson (last lesson: ' + last + ')');
     }
     await go(page, '/lesson/kubernetes/debugging-kubernetes-workloads'); await page.waitForSelector('.predict');

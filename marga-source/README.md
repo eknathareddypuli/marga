@@ -570,3 +570,89 @@ db.eknathalabs.com is linked from the Explore menu, the footer, a home doorway (
 - **Practice.** Incident simulator (`#/incident-sim`, 8 timed scenarios, `src/r63/incsim.json`, `src/app/r68.js`). 25 more "Read the logs" drills (now 41). Three more capstone tickets (Redis, K3s, pipeline).
 - **Content.** New modules `ai-observability` and `backup-recovery`, five lessons each, with cheat sheets, interview answers, drills, widgets, a game, explainers, badges, case links and 14 languages.
 - **Engineering.** Validator reads every lesson (placeholders, fences, headings, internal links) and enforces a compressed size budget for `data.js`, `bundle.js` and `app.css`. `tools/e2e-par.sh N` runs the e2e suite in N shards. New e2e: `40-security.part.js`.
+
+### Visit count (Round 69, later)
+
+The visit count no longer uses GoatCounter. It uses Abacus (abacus.jasoncameron.dev), a free counting API with no sign-up, in namespace `marga-eknathalabs`:
+
+- `visits`: total, one add per browser session. This is the same key the old fallback used, so any number it already held carries over.
+- `today-YYYY-MM-DD`: visitors today (UTC date), one add per browser per day, shown in the note under the pill.
+- The pill sits at the top right of the thin bar. On a phone it shows a short form (12.4k). The last good number is kept for offline use, and a dash shows if nothing has ever been read.
+- Nothing is added on localhost, file://, with Do Not Track, or in automated browsers. Reading never adds.
+- To include an old total: `MARGA_COUNTER_BASE=12345 node tools/build.js`. It is added to the live number.
+- Known limits: anyone who reads the page source can add to an Abacus counter, the count is per browser (not per person), and Abacus is a free service run by one person. Counters expire 6 months after the last access.
+- Per-page views are no longer recorded (`MargaCounter.hit` is now a no-op).
+
+## Round 70
+
+Added (all local to the browser, nothing sent anywhere):
+
+- **Notes and highlights** (`src/app/r70.js`): a "My notes" panel under every lesson title, with a note and up to 30 highlights per lesson (select text, press Add selected text). `#/notes` lists them and downloads Markdown. Notes live in `S.r70.notes`, so they go with the export and the transfer code, and imports merge them.
+- **Phone tab bar**: Home, Skills, Practice, Progress and More, fixed at the bottom at 760 px and below, 56 px tall, steps aside while typing, hidden in landscape and print.
+- **Flashcard swipe**: tap or swipe to flip, then swipe right for known and left for still learning.
+- **Voice sleep timer**: 10, 20, 30 or 60 minutes, or off.
+- **Calendar reminder** on the dashboard: downloads a weekly `.ics` file (days, time, length). The calendar app sets the reminder; the site sends no notifications.
+- **Storage check** on the progress page: usage estimate and a button to ask the browser to keep the data.
+- **Update prompt**: when a new version installs while you are reading a lesson, in a lab, a quiz or typing, a banner asks first. On calm pages it reloads as before.
+- Touch screens (`pointer: coarse`) get 44 px buttons.
+
+Already existed, so not rebuilt: the three-question path picker on the home page, Revise and five-minute mode, placement check, study plans, weekly goal, module-complete scene, reading bar, resume chip, transfer by code, install button, "Why the other options are wrong" after quizzes.
+
+Not done: passcode lock (a real lock needs encrypted storage and an async start; a screen-only lock would be false security), QR transfer (a progress code is far too large for one QR), "explain simpler" toggles (there is no written content for 885 lessons), reduced-data mode (all content is already cached once).
+
+## Round 71
+
+Added
+- Calm page changes: a 0.2 s fade and rise on the main area. Off when the phone or the Motion setting asks for less motion.
+- Completion moment: when the last lesson of a skill is passed, a small card (status region, closable) shows a ring that fills, the lesson count, and links to the next skill and the skill tree.
+- Looks (Settings, Look): Paper (light), Terminal and Midnight (dark). Each forces light or dark. All text pairs checked at 4.5:1 or better and the axe contrast check passes on home, skills and a lesson in all three.
+- Incident of the day on `#/today`: one of the timed incident drills, picked by local date. Also findable in search.
+- Swipe left or right on lesson text to move between lessons (touch only, ignored on code, tables, inputs, notes, voice and screen edges). One-time tip.
+- The next skill's content is fetched quietly while idle (skipped on Data Saver and offline).
+- Back and Forward return to the scroll position you left.
+- `docs/real-device-checklist.md`: the hand test list for real phones.
+
+Already existed, not rebuilt: Command of the day (`#/cmd`), daily puzzle, daily challenge, Today page, skill tree with ranks, Next up tag, glow ring and auto-centering, focus mode, app shortcuts.
+
+Skipped on purpose: pull-down "last synced" (fights the phone's own pull to refresh, and a static site has nothing to sync).
+
+Not tested here: swipe, prefetch and back-scroll need a real touch device or are timing based; see the checklist.
+
+## Round 72
+
+Added
+- New skill **Golden OS images** (11 lessons): what an image is, building with Packer, hardening, versioning and promotion, testing, supply chain (SBOM, signing, CVEs), patching by replacing, drift, kickstart/preseed/autoinstall/Ignition, sprawl and cost, and a capstone lesson from commit to signed release.
+- **Bare metal** extended by 8 lessons (now 20): NetBox source of truth, zero touch provisioning, Tinkerbell and Foreman, disk encryption and measured boot, HTTP boot and iPXE failures, Cluster API/Metal3/Talos, rolling firmware and OS upgrades, decommissioning.
+- New skill **Fleet OS and datacentre lifecycle** (6 lessons): immutable operating systems (Flatcar, Talos, Bottlerocket), safe updates, edge fleets, datacentre lifecycle and capacity, private cloud on bare metal, colocation basics.
+- Practice: 6 new timed incident drills (bad image on 40 hosts, one rack failing to build, rogue DHCP lease, unreachable BMC, reboot storm, power capacity), 10 new terminal labs, 12 scenario drills, 23 interview questions, 6 game stories, 38 explainers, 8 widgets, cheat sheets, glossary terms, reading lists and 3 case links.
+- One capstone on the DevOps path: build and roll out a hardened image to 200 servers across 3 racks. The check now requires at least 4 capstones per path.
+- Translations of module titles, summaries and all 25 lesson summaries in 14 languages.
+
+Limits, stated plainly
+- Translations were written by a model and need a native speaker's review before anyone relies on them.
+- Telugu and Hindi lesson summaries are not added (that file is optional; the module titles and summaries are).
+- The new bare metal lessons have no extra explainers or widgets; the module already met the minimum.
+- Terminal labs are simulated: the Redfish, dmesg and SMART labs use saved output, not a live BMC. Terminal labs prove the solution on a simulated file system only.
+- Many older lessons still have wrong quiz options with short reasons (hidden by the app). Everything new has full reasons.
+
+## Round 73
+
+Added
+- Offline copy: install now saves only the core (about 4.2 MB compressed, 16 MB raw). The rest (lessons, terminal engine, other languages, cheat sheets, about 4.7 MB compressed) is saved in the background after the first visit, skipped on Data Saver and 2G, and still saved as you read. The Install page shows "N of M files" and a "Save everything for offline now" button.
+- Saved files are no longer re-checked on every request. Each release has its own cache, so a saved file always matches its release.
+- A page that was not saved shows an offline page instead of silently opening the home page.
+- A static, readable page for every lesson at `/skills/<skill>/<lesson>/` (910 pages), with structured data, previous and next links, and a sitemap entry (1148 URLs now). Error, comparison and skill pages link to them.
+- Design review practice (`#/design-review`): 8 designs, each with real flaws and sound choices to judge, a reason for every point, and a remembered best score.
+- Prove it (`#/prove`): three terminal labs per skill (for the 17+ skills with at least 3 labs), no solution shown and at most one hint, done after the attempt started. Gives a dated summary to copy or print. Self-reported, not a certification.
+- Quiz debt: 522 wrong-option reasons written for Linux, CI/CD and Bare metal (6,487 down to 5,965). Those skills, plus Golden OS images and Fleet OS, are now blocked from regressing by the validator.
+- Terminal labs now remember the day of the last completion (`l`), used by Prove it.
+- Tests: installed-size and 4x-slower-CPU budget, offline fallback, lesson pages, design review, Prove it.
+
+Already existed, so not rebuilt: the install prompt (custom install page with iOS steps and a nudge after the third passed lesson), per-skill PDF packs (85 of them, including the two new skills), skill pages and sitemap, Test out, mock design interviews.
+
+Limits, stated plainly
+- Real phones were not tested here. `docs/real-device-checklist.md` has the new hand tests. The emulated test uses a 4x slower CPU and a 360 px screen on a local server, so it says nothing about real mobile networks.
+- First visit still needs about 4.2 MB compressed; `data.js` alone is 2.4 MB compressed. Splitting it by skill is the next big saving and was not done.
+- The lesson pages are a copy of the lesson text. Whether search engines index them depends on the engine; nothing here can promise rankings.
+- 5,965 wrong quiz options in other skills still have short reasons (hidden by the app).
+- Prove it uses the date on the learner's device and can be gamed. It records practice, not proof of skill.

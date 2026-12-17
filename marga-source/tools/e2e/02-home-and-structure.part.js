@@ -19,29 +19,29 @@
     await ctx.close();
   });
 
-  await test('brand is MARGA and the visitor count sits quietly in the footer', async () => {
+  await test('brand is MARGA and the visits pill sits at the top right of the thin bar', async () => {
     const { ctx, page, issues, hits } = await open();
     await page.goto(BASE + '/');
     await page.waitForSelector('#main h1');
     eq((await page.textContent('.brand')).trim(), 'MARGA', 'header brand is just MARGA');
-    ok(await page.evaluate(() => !!document.querySelector('.foot #visitors') && !document.querySelector('.utilbar #visitors')), 'visitor count is in the footer, not the top bar');
+    ok(await page.evaluate(() => !!document.querySelector('.utilbar #visitors') && !document.querySelector('.foot #visitors') && document.querySelectorAll('#visitors').length === 1), 'one visits pill, in the top bar');
     ok(!/Academy/i.test(await page.evaluate(() => document.title + document.body.innerText)), 'no leftover "Academy" wording');
-    await page.waitForFunction(() => /^\d[\d ]* visitors?$/.test(document.querySelector('#visitors').textContent.trim()));
-    eq((await page.textContent('#visitors')).trim(), '1 234 visitors', 'visitor text');
+    await page.waitForFunction(() => /^[\d,]+ visits?$/.test(document.querySelector('#visitors .vp-n').textContent.trim()));
+    eq((await page.textContent('#visitors .vp-n')).trim(), '1,234 visits', 'visit text');
+    const box = await page.evaluate(() => { const r = document.querySelector('#visitors').getBoundingClientRect(); return { right: r.right, w: innerWidth }; });
+    ok(box.w - box.right < 60, 'pill is at the right edge: ' + JSON.stringify(box));
     await page.reload(); await page.waitForSelector('#visitors:not([hidden])');
-    eq(hits.length, 0, 'no hit is recorded from localhost');
+    eq(hits.length, 0, 'no visit is added from localhost');
     eq(issues.length, 0, issues.join(' | '));
     await ctx.close();
   });
 
-  await test('visitor count stays hidden, with no errors and no "unavailable" text, when the counter is unreachable', async () => {
+  await test('visits pill shows a dash, with no errors, when the counter is unreachable and nothing is saved', async () => {
     const { ctx, page } = await open({ counterDown: true });
     const errs = []; page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(BASE + '/');
     await page.waitForSelector('#main h1');
-    await page.waitForTimeout(500);
-    eq((await page.textContent('#visitors')).trim(), '', 'no text while the counter is unreachable');
-    ok(await page.locator('#visitors').isHidden(), 'nothing is shown');
+    await page.waitForFunction(() => /\u2014/.test(document.querySelector('#visitors .vp-n').textContent), null, { timeout: 40000 });
     ok(!/unavailable|Counting visitors/.test(await page.evaluate(() => document.body.innerText)), 'no unavailable message anywhere');
     eq(errs.length, 0, errs.join(' | '));
     await ctx.close();

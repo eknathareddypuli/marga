@@ -15,8 +15,8 @@
     const { ctx, page, issues } = await open();
     await go(page, '/terminal-labs');
     const data = await A(page);
-    eq(data.termlabs.length, 215, 'labs in data');
-    eq(await page.locator('.tl-item').count(), 215, 'labs listed');
+    eq(data.termlabs.length, 225, 'labs in data');
+    eq(await page.locator('.tl-item').count(), 225, 'labs listed');
     const t = await page.textContent('#main');
     ok(/This is a simulation/.test(t) && /not a real kernel/.test(t), 'simulation warning');
     ok(/What is not here/.test(t) && /real Linux machine/.test(t), 'says what is not included');
@@ -38,7 +38,7 @@
     await go(page, '/');
     const data = await A(page);
     const labs = data.termlabs.filter((l) => l.module !== 'python');
-    eq(labs.length, 197, 'non-python labs');
+    eq(labs.length, 207, 'non-python labs');
     for (const lab of labs) {
       await openLab(page, lab.id);
       await page.click('[data-act=tl-check]'); await page.waitForSelector('#tl-res .drill-res');
@@ -51,7 +51,7 @@
       ok(/What this lab showed/.test(await page.textContent('#tl-res')), lab.id + ': explanation');
     }
     const p = await progress(page);
-    eq(Object.keys(p.tl).length, 197, "all non-python done");
+    eq(Object.keys(p.tl).length, 207, "all non-python done");
     eq(issues.filter((x) => !/goatcounter/.test(x)).length, 0, issues.join(' | '));
     await ctx.close();
   });
@@ -149,7 +149,7 @@
     const p = emptyProgress(); p.tl = { 'lx-cron': { d: '2026-01-05', h: 1, s: 0 } };
     await setProgress(page, p);
     await nav(page, '/terminal-labs');
-    ok(/1 of 215 labs done/.test(await page.textContent('.tl-count')), 'count: ' + await page.textContent('.tl-count'));
+    ok(/1 of 225 labs done/.test(await page.textContent('.tl-count')), 'count: ' + await page.textContent('.tl-count'));
     ok(/Done/.test(await page.textContent('.tl-item a[href="#/terminal-lab/lx-cron"] >> xpath=ancestor::li')), 'lab marked done');
     const exported = await page.evaluate(() => JSON.parse(localStorage.getItem('ea.progress.v1')));
     ok(exported.tl['lx-cron'], 'kept in storage');

@@ -26,57 +26,68 @@
     }
   });
 
-  await test('visitor count: counts each page view, shows unique visitors, keeps the last value, retries', async () => {
-    const { ctx, page, hits } = await open({ counterBody: '{"count":"5 000","count_unique":"1987"}' });
-    await ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
+  await test('visit count: one add per session, one add per day, reads never add, the old total is included, the note shows today', async () => {
+    const { ctx, page, hits } = await open({ counterValue: 5000, todayValue: 41 });
+    await ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; window.ACADEMY_BASE_TEST = 1; });
     await page.goto(BASE + '/#/cases');
-    await page.waitForFunction(() => /^\d[\d ]* visitors?$/.test(document.querySelector('#visitors').textContent.trim()));
-    eq((await page.textContent('#visitors')).trim(), '1987 visitors', 'prefers unique visitors');
-    await nav(page, '/practice'); await nav(page, '/practice'); await nav(page, '/flashcards');
-    await page.waitForTimeout(300);
-    const paths = hits.map((u) => new URL(u).searchParams.get('p'));
-    ok(paths.includes('/cases') && paths.includes('/practice') && paths.includes('/flashcards'), 'page views recorded: ' + paths.join(','));
-    eq(paths.filter((x) => x === '/practice').length, 1, 'same route twice in a row is counted once');
-    ok(hits.every((u) => /[?&]s=\d+,\d+,/.test(u) && /[?&]t=/.test(u)), 'hit carries size and title');
+    await page.waitForFunction(() => /^[\d,]+ visits?$/.test(document.querySelector('#visitors .vp-n').textContent.trim()));
+    const base = await page.evaluate(() => window.ACADEMY.counterBase);
+    eq((await page.textContent('#visitors .vp-n')).trim(), (5000 + base).toLocaleString('en-US') + ' visits', 'total plus the old total');
+    await page.click('#visitors');
+    ok(await page.locator('#vpanel').isVisible(), 'note opens');
+    eq(await page.getAttribute('#visitors', 'aria-expanded'), 'true', 'aria-expanded');
+    await page.waitForFunction(() => /Visitors today: 41/.test(document.querySelector('#vpanel').textContent));
+    ok(/No cookies, no names/.test(await page.textContent('#vpanel')), 'privacy line');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#vpanel').isHidden(), 'Escape closes the note');
+    await nav(page, '/practice'); await nav(page, '/flashcards'); await page.waitForTimeout(300);
+    eq(hits.filter((u) => /\/visits$/.test(u)).length, 1, 'visits added once in the session: ' + hits.join(' '));
+    eq(hits.filter((u) => /\/today-\d{4}-\d{2}-\d{2}$/.test(u)).length, 1, 'today added once');
+    await page.reload(); await page.waitForSelector('#visitors:not([hidden])'); await page.waitForTimeout(1500);
+    eq(hits.filter((u) => /\/visits$/.test(u)).length, 1, 'reload in the same session adds nothing');
+    eq(hits.filter((u) => /\/today-/.test(u)).length, 1, 'same day adds nothing');
     await ctx.close();
     // counter goes down: last good value is still shown, and the page keeps working
     const second = await browser.newContext({ serviceWorkers: 'block' });
-    await second.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; localStorage.setItem('ea.vc', JSON.stringify({ n: '1987', t: Date.now() })); });
+    await second.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; localStorage.setItem('ea.vc', JSON.stringify({ n: 1987, t: Date.now() })); });
     let tries = 0;
-    await second.route(/goatcounter\.com/, (r) => { if (/\/counter\//.test(r.request().url())) { tries++; return r.abort(); } return r.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }); });
+    await second.route(/abacus\.jasoncameron\.dev/, (r) => { tries++; return r.abort(); });
     const p2 = await second.newPage(); const errs = []; p2.on('pageerror', (e) => errs.push(e.message));
     await p2.goto(BASE + '/'); await p2.waitForSelector('#main h1');
-    await p2.waitForFunction(() => /^\d[\d ]* visitors?$/.test(document.querySelector('#visitors').textContent.trim()));
-    eq((await p2.textContent('#visitors')).trim(), '1987 visitors', 'cached value while offline');
-    await p2.waitForTimeout(4500);
-    ok(tries >= 2, 'retried: ' + tries);
+    await p2.waitForFunction(() => /^1,987 visits$/.test(document.querySelector('#visitors .vp-n').textContent.trim()));
+    await p2.waitForTimeout(5000);
+    ok(tries >= 3, 'retried: ' + tries);
+    eq((await p2.textContent('#visitors .vp-n')).trim(), '1,987 visits', 'cached value while offline');
     eq(errs.length, 0, errs.join('|'));
     await second.close();
   });
 
-  await test('visitor count: a small total is not shown, and the limit can be lowered', async () => {
-    const { ctx, page } = await open({ counterBody: '{"count":"300","count_unique":"87"}' });
-    await ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
-    await page.goto(BASE + '/'); await page.waitForSelector('#main h1');
-    await page.waitForTimeout(3000);
-    ok(await page.locator('#visitors').isHidden(), 'hidden below 1000');
-    eq((await page.textContent('#visitors')).trim(), '', 'no text');
-    ok(/free/i.test(await page.textContent('.foot-proof')), 'the footer still says what the site is');
-    await ctx.close();
-    const low = await open({ counterBody: '{"count":"300","count_unique":"87"}' });
-    await low.ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; window.MARGA_COUNTER_MIN = 50; });
-    await low.page.goto(BASE + '/');
-    await low.page.waitForFunction(() => /^87 visitors$/.test(document.querySelector('#visitors').textContent.trim()));
-    await low.ctx.close();
+  await test('visit count: Do Not Track and automated browsers only read, a bad answer is ignored, a phone shows a short form', async () => {
+    const dntc = await open({ counterValue: 20000 });
+    await dntc.ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; Object.defineProperty(navigator, 'doNotTrack', { get: () => '1' }); });
+    await dntc.page.goto(BASE + '/'); await dntc.page.waitForFunction(() => /visits$/.test(document.querySelector('#visitors .vp-n').textContent.trim()));
+    await dntc.page.waitForTimeout(1200);
+    eq(dntc.hits.length, 0, 'Do Not Track adds nothing');
+    await dntc.ctx.close();
+    const bad = await open({ counterValue: -5 });
+    await bad.ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
+    await bad.page.goto(BASE + '/'); await bad.page.waitForSelector('#main h1');
+    await bad.page.waitForFunction(() => /\u2014/.test(document.querySelector('#visitors .vp-n').textContent), null, { timeout: 40000 });
+    await bad.ctx.close();
+    const ph = await open({ viewport: { width: 390, height: 800 }, counterValue: 12480 });
+    await ph.ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
+    await ph.page.goto(BASE + '/'); await ph.page.waitForFunction(() => /visits$/.test(document.querySelector('#visitors .vp-n').textContent.trim()));
+    const sh = await ph.page.evaluate(() => ({ s: document.querySelector('.vp-s').textContent, v: getComputedStyle(document.querySelector('.vp-s')).display, over: document.documentElement.scrollWidth > innerWidth }));
+    ok(/^\d+(\.\d)?k$/.test(sh.s) && sh.v !== 'none' && !sh.over, 'short form on a phone: ' + JSON.stringify(sh));
+    await ph.ctx.close();
   });
 
-  await test('visitor count: standalone cheat sheet pages count a view and show the total', async () => {
-    const { ctx, page, hits } = await open({ counterBody: '{"count":"3000","count_unique":"2007"}' });
+  await test('visit count: standalone cheat sheet pages show the total', async () => {
+    const { ctx, page } = await open({ counterValue: 2007 });
     await ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
     await page.goto(`${BASE}/cheatsheets/aws.html`);
-    await page.waitForFunction(() => /^\d[\d ]* visitors?$/.test(document.querySelector('#visitors').textContent.trim()));
-    eq((await page.textContent('#visitors')).trim(), '2007 visitors', 'sheet total');
-    ok(hits.some((u) => new URL(u).searchParams.get('p') === '/cheatsheets/aws.html'), 'sheet view recorded: ' + hits.join(' '));
+    await page.waitForFunction(() => /^[\d,]+ visits?$/.test(document.querySelector('#visitors').textContent.trim()));
+    ok(/^[\d,]+ visits$/.test((await page.textContent('#visitors')).trim()), 'sheet total');
     await page.goto(`${BASE}/cheatsheets/`);
     await page.waitForSelector('#visitors:not([hidden])');
     await ctx.close();

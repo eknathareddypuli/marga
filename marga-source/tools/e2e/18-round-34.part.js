@@ -4,7 +4,7 @@
     await go(page, '/');
     const info = await page.evaluate(() => ({ mods: window.ACADEMY.modules.map((m) => m.id), labs: window.ACADEMY.termlabs.filter((l) => ['baremetal', 'service-mesh'].includes(l.module)).length, les: Object.keys(window.ACADEMY.lessons || {}).filter((k) => /^(baremetal|service-mesh)\//.test(k)).length }));
     ok(info.mods.includes('baremetal') && info.mods.includes('service-mesh'), 'both skills exist');
-    eq(info.labs, 10, 'ten labs in the two skills');
+    eq(info.labs, 13, 'ten labs in the two skills');
     await setProgress(page, allDone());
     await go(page, '/lesson/baremetal/servers-racks-and-remote-management'); await page.waitForSelector('.wp');
     ok(await page.locator('.wp').count() >= 1, 'the lesson shows a wrong-path example');

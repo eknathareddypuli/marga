@@ -274,3 +274,31 @@
     await ctx.setOffline(false); await page.waitForFunction(() => !document.querySelector('.off-note'), null, { timeout: 4000 }); ok(true, 'note leaves when back online');
     await ctx.close();
   });
+
+  await test('round 73: every lesson has its own readable page with one heading, a canonical link, structured data and a sitemap entry', async () => {
+    const fs = require('fs'), path = require('path');
+    const D = process.env.DIST || path.join(__dirname, '..', '..', 'dist');
+    const sm = fs.readFileSync(path.join(D, 'sitemap.xml'), 'utf8');
+    const bad = [];
+    for (const id of Object.keys(data.lessons)) {
+      const [m, s] = id.split('/'); const f = path.join(D, 'skills', m, s, 'index.html');
+      if (!fs.existsSync(f)) { bad.push(id + ': no page'); continue; }
+      const h = fs.readFileSync(f, 'utf8');
+      if ((h.match(/<h1[ >]/g) || []).length !== 1) bad.push(id + ': h1 count');
+      if (!h.includes(`<link rel="canonical" href="https://marga.eknathalabs.com/skills/${m}/${s}/">`)) bad.push(id + ': canonical');
+      if (!sm.includes(`/skills/${m}/${s}/`)) bad.push(id + ': sitemap');
+      const ld = [...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((x) => { try { return JSON.parse(x[1]); } catch (e) { return null; } });
+      if (!ld.length || ld.some((x) => !x) || !ld.some((x) => x['@type'] === 'LearningResource')) bad.push(id + ': structured data');
+      if (/\bgit(ops|leaks|ea)/i.test(h.replace(/GitHub/g, ''))) bad.push(id + ': forbidden word');
+      if (!h.includes(`href="../../../#/lesson/${id}"`)) bad.push(id + ': app link');
+      if (bad.length > 15) break;
+    }
+    eq(bad.length, 0, bad.slice(0, 8).join(' | '));
+    const { ctx, page, issues } = await open();
+    await page.goto(BASE + '/skills/linux/filesystem-and-navigation/'); await page.waitForSelector('h1');
+    ok(await page.locator('#prose h2').count() >= 4, 'sections show');
+    await page.click('text=Take the quiz and flashcards'); await page.waitForSelector('#main h1');
+    ok(/#\/lesson\/linux\/filesystem-and-navigation/.test(page.url()), 'link opens the lesson in the app: ' + page.url());
+    eq(issues.filter((x) => !/goatcounter|abacus/i.test(x)).length, 0, issues.join(' | '));
+    await ctx.close();
+  });

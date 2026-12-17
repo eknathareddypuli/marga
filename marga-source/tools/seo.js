@@ -39,8 +39,26 @@ module.exports = function seo(ctx) {
     const course = { '@context': 'https://schema.org', '@type': 'Course', name: m.title, description: clip(m.summary, 300), provider: { '@type': 'Organization', name: 'EknathaLabs', url: 'https://eknathalabs.com' }, isAccessibleForFree: true, inLanguage: 'en', educationalLevel: m.level, hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'online', courseWorkload: 'PT' + Math.max(1, Math.round(ls.reduce((n, l) => n + (l.minutes || 10), 0) / 5) * 5) + 'M' } };
     page(`/skills/${m.id}/`, `${m.title}: ${ls.length} free lessons`, `${m.summary} ${ls.length} short lessons with quizzes, flashcards and practice. Free and offline.`,
       `<header class="page-head"><h1>${esc(m.title)}</h1><p class="lede">${esc(m.summary)}</p><p class="small">Level: ${esc(m.level)}. ${ls.length} lessons. ${esc(m.why || '')}</p></header>
-<ol class="sheet-list">${ls.map((l) => `<li><a href="../../#/lesson/${esc(l.id)}"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))} (${l.minutes || 10} min)</span></a></li>`).join('\n')}</ol>
+<ol class="sheet-list">${ls.map((l) => `<li><a href="${esc(l.id.split('/')[1])}/"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))} (${l.minutes || 10} min)</span></a></li>`).join('\n')}</ol>
 ${sheet}<p class="actions"><a class="btn btn-primary" href="../../#/module/${esc(m.id)}">Start this skill</a> <a class="btn btn-quiet" href="../">All skills</a></p>`, course);
+  }
+
+  // one crawlable page per lesson: the lesson text itself, then a link into the app for quiz, flashcards and practice
+  const strip = (h) => String(h || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\sdata-[a-z-]+="[^"]*"/gi, '').replace(/href="#\//g, 'href="../../../#/');
+  for (const m of mods) {
+    const ls = (byMod[m.id] || []);
+    ls.forEach((l, i) => {
+      const slug = l.id.split('/')[1]; if (!slug) return;
+      const prev = ls[i - 1], next = ls[i + 1];
+      const nav = (x, w) => x ? `<a href="../${esc(x.id.split('/')[1])}/">${w}: ${esc(x.title)}</a>` : '';
+      const ldl = { '@context': 'https://schema.org', '@type': 'LearningResource', name: l.title, description: clip(l.summary, 300), learningResourceType: 'lesson', educationalLevel: m.level, isAccessibleForFree: true, inLanguage: 'en', timeRequired: 'PT' + (l.minutes || 10) + 'M', isPartOf: { '@type': 'Course', name: m.title, url: SITE + '/skills/' + m.id + '/' }, provider: { '@type': 'Organization', name: 'EknathaLabs', url: 'https://eknathalabs.com' } };
+      page(`/skills/${m.id}/${slug}/`, `${l.title} | ${m.title}`, `${l.summary} Free lesson with a quiz.`,
+        `<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">${esc(m.title)}</a></p><h1>${esc(l.title)}</h1><p class="lede">${esc(l.summary)}</p><p class="small">${l.minutes || 10} minute lesson. Level: ${esc(m.level)}.</p></header>
+<article class="prose" id="prose">${strip(l.html)}</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/${esc(l.id)}">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/${esc(m.id)}">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small">${nav(prev, 'Previous')} ${nav(next, 'Next')}</p>`, ldl);
+    });
   }
 
   // real Linux labs
@@ -73,7 +91,7 @@ ${Object.keys(lv).filter((k) => lv[k].length).map((k) => `<h2>${esc(k)} (${lv[k]
 <h2>Commands to run</h2><pre><code>${x.cmds.map(esc).join('\n')}</code></pre>
 <h2>How to fix it</h2><ol>${x.fix.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>
 <h2>Questions people ask</h2>${x.faq.map((f) => `<h3>${esc(f[0])}</h3><p>${esc(f[1])}</p>`).join('')}
-<h2>Learn the whole topic</h2><ul class="sheet-list">${ls.map((l) => `<li><a href="../../#/lesson/${esc(l.id)}"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))}</span></a></li>`).join('')}</ul>
+<h2>Learn the whole topic</h2><ul class="sheet-list">${ls.map((l) => `<li><a href="../../skills/${esc(l.id)}/"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))}</span></a></li>`).join('')}</ul>
 <p class="actions"><a class="btn btn-quiet" href="../">All errors</a> <a class="btn btn-primary" href="../../#/search">Search every lesson</a></p>`, faq);
   }
 
@@ -99,7 +117,7 @@ ${Object.keys(lv).filter((k) => lv[k].length).map((k) => `<h2>${esc(k)} (${lv[k]
     page(`/versus/${v.id}/`, `${v.a} or ${v.b}: which to pick`, v.summary, `<header class="page-head"><h1>${esc(v.a)} or ${esc(v.b)}</h1><p class="lede">${esc(v.summary)}</p><p class="small">Last checked December 2026. Confirm details in each project's documentation.</p></header>
 <table><thead><tr><th scope="col">Topic</th><th scope="col">${esc(v.a)}</th><th scope="col">${esc(v.b)}</th></tr></thead><tbody>${v.rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>
 <h2>Pick ${esc(v.a)} if</h2><ul>${v.pickA.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><h2>Pick ${esc(v.b)} if</h2><ul>${v.pickB.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${v.note ? `<p><strong>Note.</strong> ${esc(v.note)}</p>` : ''}
-<h2>Learn it properly</h2><ul class="sheet-list">${ls.map((l) => `<li><a href="../../#/lesson/${esc(l.id)}"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))}</span></a></li>`).join('')}</ul>
+<h2>Learn it properly</h2><ul class="sheet-list">${ls.map((l) => `<li><a href="../../skills/${esc(l.id)}/"><strong>${esc(l.title)}</strong><span>${esc(clip(l.summary, 170))}</span></a></li>`).join('')}</ul>
 <p class="actions"><a class="btn btn-quiet" href="../">All comparisons</a></p>`);
   }
   const gl = R63('bterms'), rl = R63('rlist'), pj = R63('bprojects');

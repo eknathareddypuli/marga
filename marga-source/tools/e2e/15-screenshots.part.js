@@ -270,7 +270,7 @@
 
   await test('badges: nothing about a badge or a name is sent over the network', async () => {
     const { ctx, page } = await open();
-    const reqs = []; page.on('request', (r) => { const u = r.url(); if (!u.startsWith(BASE) && !/goatcounter/.test(u) && !u.startsWith('data:') && !u.startsWith('blob:')) reqs.push(u); });
+    const reqs = []; page.on('request', (r) => { const u = r.url(); if (!u.startsWith(BASE) && !/goatcounter|abacus\.jasoncameron/.test(u) && !u.startsWith('data:') && !u.startsWith('blob:')) reqs.push(u); });
     await earnAnsible(page); await page.fill('#bd-name', 'Private Person'); await page.click('#bd-name-form button[type=submit]');
     await page.waitForSelector('#bd-show svg');
     const posted = []; page.on('request', (r) => { if (r.method() !== 'GET') posted.push(r.url()); });

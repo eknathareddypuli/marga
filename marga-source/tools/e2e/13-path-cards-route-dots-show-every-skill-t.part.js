@@ -345,20 +345,6 @@
     }
   });
 
-  await test('visitor count: falls back to the second counter when GoatCounter totals are unreadable', async () => {
-    const ctx = await browser.newContext({ serviceWorkers: 'block' });
-    await ctx.addInitScript(() => { window.MARGA_FORCE_REMOTE = true; });
-    const calls = [];
-    await ctx.route(/goatcounter\.com/, (r) => /\/counter\//.test(r.request().url()) ? r.abort() : r.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }));
-    await ctx.route(/abacus\.jasoncameron\.dev/, (r) => { calls.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"value":4321}' }); });
-    const page = await ctx.newPage(); await page.goto(BASE + '/');
-    await page.waitForFunction(() => /^4321 visitors$/.test(document.querySelector('#visitors').textContent.trim()), null, { timeout: 40000 });
-    ok(/\/hit\//.test(calls[0]), 'first load counts a hit');
-    await page.reload(); await page.waitForTimeout(100);
-    await page.waitForFunction(() => /visitors$/.test(document.querySelector('#visitors').textContent.trim()), null, { timeout: 40000 });
-    await ctx.close();
-  });
-
   await test('skill trees: tiers, locked and ready states, connectors, role switch, mastered after passing', async () => {
     const { ctx, page } = await open(); await go(page, '/paths');
     await page.waitForSelector('.tree .node');
