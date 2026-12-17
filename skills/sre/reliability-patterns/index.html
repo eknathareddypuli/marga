@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliability patterns | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Apply timeouts, retries with backoff, circuit breakers, load shedding and capacity planning so one failing part does not take down the whole system. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/reliability-patterns/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Reliability patterns | Site reliability engineering">
+<meta property="og:description" content="Apply timeouts, retries with backoff, circuit breakers, load shedding and capacity planning so one failing part does not take down the whole system. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/reliability-patterns/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Reliability patterns | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/reliability-patterns/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Reliability patterns","description":"Apply timeouts, retries with backoff, circuit breakers, load shedding and capacity planning so one failing part does not take down the whole system.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>Reliability patterns</h1><p class="lede">Apply timeouts, retries with backoff, circuit breakers, load shedding and capacity planning so one failing part does not take down the whole system.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Large systems are always partly broken. A disk fails somewhere, a dependency slows down, a deploy goes wrong. Reliable systems are not those where nothing fails, but those designed so that failures stay small. A handful of patterns do most of the work.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Timeouts, retries and the retry storm</li>
+<li>Circuit breakers and bulkheads</li>
+<li>Load shedding and graceful degradation</li>
+<li>Capacity planning and testing failure</li>
+</ul>
+<h2 id="timeouts">Timeouts</h2>
+<p>Every call over a network needs a <strong>timeout</strong>. Without one, a slow dependency holds your threads or connections indefinitely, and your service becomes slow, then dead, because of someone else&#39;s problem.</p>
+<ul>
+<li>Set timeouts shorter than the caller&#39;s own deadline. If the user&#39;s request has 2 seconds, do not make a 10-second call inside it.</li>
+<li>Propagate a <strong>deadline</strong> down the call chain, so downstream work is abandoned when the caller has already given up.</li>
+</ul>
+<h2 id="retries-with-care">Retries, with care</h2>
+<p>Retrying helps with brief, transient failures. Done badly, it multiplies load on a struggling service and turns a hiccup into an outage.</p>
+<p>Rules for safe retries:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Rule</th>
+<th>Reason</th>
+</tr>
+</thead><tbody><tr>
+<td>Retry only <strong>idempotent</strong> operations (or use idempotency keys)</td>
+<td>A retried payment must not charge twice</td>
+</tr>
+<tr>
+<td>Use <strong>exponential backoff</strong></td>
+<td>Waiting 1s, 2s, 4s gives the system room to recover</td>
+</tr>
+<tr>
+<td>Add <strong>jitter</strong> (randomness)</td>
+<td>Prevents all clients retrying at the same instant</td>
+</tr>
+<tr>
+<td>Cap attempts (two or three) and total time</td>
+<td>Avoids runaway work</td>
+</tr>
+<tr>
+<td>Use a <strong>retry budget</strong></td>
+<td>Allow retries as at most about 10% of traffic, so they cannot swamp the service</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> random, time
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">call_with_retries</span>(<span class="hljs-params">fn, attempts=<span class="hljs-number">3</span>, base=<span class="hljs-number">0.2</span>, cap=<span class="hljs-number">2.0</span></span>):
+    <span class="hljs-keyword">for</span> attempt <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(attempts):
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-keyword">return</span> fn()
+        <span class="hljs-keyword">except</span> TransientError:
+            <span class="hljs-keyword">if</span> attempt == attempts - <span class="hljs-number">1</span>:
+                <span class="hljs-keyword">raise</span>
+            sleep = <span class="hljs-built_in">min</span>(cap, base * (<span class="hljs-number">2</span> ** attempt))
+            time.sleep(random.uniform(<span class="hljs-number">0</span>, sleep))</code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>If every layer of a five-layer system retries three times, one failing call at the bottom becomes 3 to the power 5, or 243 calls. Retry at one layer, usually the one closest to the user, and not at every layer.</p>
+</aside>
+<h2 id="circuit-breakers">Circuit breakers</h2>
+<p>A <strong>circuit breaker</strong> watches calls to a dependency. When failures pass a threshold, it <strong>opens</strong> and fails fast instead of calling, giving the dependency time to recover and saving your resources. After a pause it lets a few trial requests through (<strong>half-open</strong>), and closes again if they succeed.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">closed (normal) --failures exceed threshold--&gt; open (fail fast)
+open --after cool-down--&gt; half-open (trial requests)
+half-open --success--&gt; closed      half-open --failure--&gt; open</code></pre></div>
+<p>Pair a breaker with a <strong>fallback</strong>: a cached value, a default, or a reduced feature.</p>
+<h2 id="bulkheads-and-graceful-degradation">Bulkheads and graceful degradation</h2>
+<p>A <strong>bulkhead</strong> isolates resources, as a ship&#39;s compartments keep one leak from sinking it. Give each dependency its own connection pool or thread pool, so a slow recommendations service cannot use all your capacity and starve checkout.</p>
+<p><strong>Graceful degradation</strong> means a failure in a non-critical feature should not break the critical path. If recommendations fail, show the product without them. Decide in advance which features are essential and which are optional.</p>
+<h2 id="load-shedding-and-limits">Load shedding and limits</h2>
+<p>When demand exceeds capacity, doing nothing makes every request slow and then fail. It is better to <strong>shed load</strong>: reject some requests quickly (HTTP 429 or 503 with a <code>Retry-After</code> header) so the rest succeed. Prioritize: keep checkout, shed bulk exports. Add <strong>rate limits</strong> per client so one noisy caller cannot harm others, and <strong>queues with bounded length</strong> so overload becomes visible rather than hidden latency.</p>
+<h2 id="capacity-and-testing-failure">Capacity and testing failure</h2>
+<ul>
+<li>Know your limits with <strong>load tests</strong> that match production traffic shapes.</li>
+<li>Keep headroom: plan for peak plus the loss of one zone or instance group.</li>
+<li>Watch saturation trends, and add capacity before the limit, not at it.</li>
+<li><strong>Practise failure.</strong> Game days and chaos experiments (kill an instance, add latency to a dependency, fail over a database) reveal what breaks while you are watching and ready, not at 3 a.m.</li>
+</ul>
+<p>Start small: pick a hypothesis (&quot;if the cache is unavailable, checkout still works, only slower&quot;), limit the blast radius, run it in a quiet period, and stop immediately if customer impact appears.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Reliability patterns fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Timeouts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Retries, with care</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Circuit breakers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Bulkheads and graceful degradation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Load shedding and limits</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-observe" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Capacity and testing failure</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Timeouts to Retries, with care; 2, Retries, with care to Circuit breakers; 3, Circuit breakers to Bulkheads and graceful degradation; 4, Bulkheads and graceful degradation to Load shedding and limits; 5, Load shedding and limits to Capacity and testing failure.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Timeouts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every call over a network needs a timeout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retries at every layer, without backoff or jitter.</dd></div><div class="dg-item"><dt>Retries, with care <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Retrying helps with brief, transient failures.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retrying non-idempotent operations.</dd></div><div class="dg-item"><dt>Circuit breakers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A circuit breaker watches calls to a dependency.</dd><dd><span class="dg-k">If it fails or is weak:</span> No timeouts on outbound calls.</dd></div><div class="dg-item"><dt>Bulkheads and graceful degradation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A bulkhead isolates resources, as a ship's compartments keep one leak from sinking it.</dd><dd><span class="dg-k">If it fails or is weak:</span> One shared pool for all dependencies.</dd></div><div class="dg-item"><dt>Load shedding and limits <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> When demand exceeds capacity, doing nothing makes every request slow and then fail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Load shedding and limits When demand exceeds capacity, doing nothing makes every request slow and then fail.</dd></div><div class="dg-item"><dt>Capacity and testing failure <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Know your limits with load tests that match production traffic shapes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never testing failure on purpose.</dd></div></dl></figure>
+<h2 id="incident-a-retry-storm-after-a-short-blip">Incident: a retry storm after a short blip</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The inventory database has a 20-second hiccup. Inventory recovers, but the system stays down for 40 minutes with the API at 100% CPU.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pod -n shop</span><span class="ln out">NAME                   CPU(cores)   MEMORY(bytes)</span><span class="ln out">shop-api-6d8f7c9b5-a   1990m        480Mi</span></code></pre></div>
+<p>Charting the request rate that reached inventory shows what happened:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">service</span>=<span class="hljs-string">&quot;inventory&quot;</span>}[<span class="hljs-number">1</span>m]))</code></pre></div>
+<p>The rate was about 900 per second before the blip and 11,000 per second during it. During the blip, every client retried immediately and without limit. Inventory&#39;s request rate rose twelvefold, so when the database came back it was instantly overwhelmed again, and again. The retries <em>were</em> the outage. Break the loop first: shed load at the edge or temporarily reduce traffic so inventory can recover (scaling the API further would only add more retrying clients). Then fix the design: exponential backoff with jitter, a cap of two attempts, a retry budget, a circuit breaker on the inventory client, and a fallback that serves cached stock levels. Rehearse the scenario in a game day by injecting latency into inventory and confirming the system stays stable.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No timeouts on outbound calls</li>
+<li>Retries at every layer, without backoff or jitter</li>
+<li>Retrying non-idempotent operations</li>
+<li>One shared pool for all dependencies</li>
+<li>Never testing failure on purpose</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/reliability-patterns">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../postmortems-and-toil/">Previous: Blameless postmortems and toil</a> <a href="../on-call/">Next: Running a healthy on-call rotation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

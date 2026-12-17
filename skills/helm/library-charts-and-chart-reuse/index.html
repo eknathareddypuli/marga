@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library charts and reuse across services | Helm for beginners | MARGA by EknathaLabs</title>
+<meta name="description" content="Avoid copying templates between charts by using named templates, library charts and umbrella charts, and know the trade-offs. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/helm/library-charts-and-chart-reuse/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Library charts and reuse across services | Helm for beginners">
+<meta property="og:description" content="Avoid copying templates between charts by using named templates, library charts and umbrella charts, and know the trade-offs. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/helm/library-charts-and-chart-reuse/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Library charts and reuse across services | Helm for beginners","item":"https://marga.eknathalabs.com/skills/helm/library-charts-and-chart-reuse/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Library charts and reuse across services","description":"Avoid copying templates between charts by using named templates, library charts and umbrella charts, and know the trade-offs.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Helm for beginners","url":"https://marga.eknathalabs.com/skills/helm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Helm for beginners</a></p><h1>Library charts and reuse across services</h1><p class="lede">Avoid copying templates between charts by using named templates, library charts and umbrella charts, and know the trade-offs.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Most services deploy with the same shape: a Deployment, a Service and some config. Helm gives you ways to share that shape so teams customize only what is different.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Named templates and include</li>
+<li>Library charts and how service charts use them</li>
+<li>Umbrella charts and when they fit</li>
+<li>Versioning shared charts without breaking users</li>
+</ul>
+<h2 id="library-chart">Library chart</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># common/Chart.yaml</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v2</span>
+<span class="hljs-attr">name:</span> <span class="hljs-string">common</span>
+<span class="hljs-attr">type:</span> <span class="hljs-string">library</span>
+<span class="hljs-attr">version:</span> <span class="hljs-number">1.6</span><span class="hljs-number">.0</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># common/templates/_deployment.tpl
+{{- define &quot;common.deployment&quot; -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicaCount | default 2 }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: &quot;{{ .Values.image.repository }}:{{ .Values.image.tag }}&quot;
+{{- end -}}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># service chart: templates/deployment.yaml
+{{ include &quot;common.deployment&quot; . }}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># service chart: Chart.yaml</span>
+<span class="hljs-attr">dependencies:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">common</span>
+    <span class="hljs-attr">version:</span> <span class="hljs-number">1.</span><span class="hljs-string">x.x</span>
+    <span class="hljs-attr">repository:</span> <span class="hljs-string">oci://registry.example.com/charts</span></code></pre></div>
+<p>A library chart cannot be installed by itself. It only exports named templates. The service chart keeps its own values and a short template that calls the shared one.</p>
+<h2 id="umbrella-charts">Umbrella charts</h2>
+<p>An <strong>umbrella chart</strong> lists other charts as dependencies and installs them together, which suits a set of services that always deploy as one unit. It is a poor fit for independent services because one release then covers everything.</p>
+<h2 id="versioning">Versioning</h2>
+<p>Use semantic versions for the library. Add new options with safe defaults, and treat changes in rendered output as breaking. Test the library against sample charts in CI, and let teams upgrade at their own pace.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm dependency update ./orders
+helm template orders ./orders | <span class="hljs-built_in">head</span> -30</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Library charts and reuse across services fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Library chart</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Umbrella charts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Versioning</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Library chart to Umbrella charts; 2, Umbrella charts to Versioning.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Library chart <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A library chart cannot be installed by itself.</dd><dd><span class="dg-k">If it fails or is weak:</span> Huge library templates with many switches.</dd></div><div class="dg-item"><dt>Umbrella charts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An umbrella chart lists other charts as dependencies and installs them together, which suits a set of services that always deploy as one unit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using umbrella charts for independent services.</dd></div><div class="dg-item"><dt>Versioning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use semantic versions for the library. Add new options with safe defaults, and treat changes in rendered output as breaking.</dd><dd><span class="dg-k">If it fails or is weak:</span> New library options without defaults.</dd></div></dl></figure>
+<h2 id="incident-one-library-change-forty-broken-releases">Incident: One library change, forty broken releases</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new required value in the shared chart broke every service.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">Error: template: orders/templates/deployment.yaml:12</span><span class="ln out">nil pointer evaluating interface {}.tolerations</span><span class="ln out">40 pipelines failed</span></code></pre></div>
+<p>The library started reading a value that most services did not define and had no default. Services using a version range picked it up automatically. The team added defaults for every new option, pinned dependency versions and ran sample charts in the library&#39;s CI.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>New library options without defaults</li>
+<li>Unpinned dependency ranges</li>
+<li>Using umbrella charts for independent services</li>
+<li>Huge library templates with many switches</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/helm/library-charts-and-chart-reuse">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/helm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-and-linting-helm-charts/">Previous: Testing and linting Helm charts</a> <a href="../publishing-and-signing-helm-charts/">Next: Publishing and signing Helm charts</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

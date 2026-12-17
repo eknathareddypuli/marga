@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a healthy on-call rotation | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Design on-call schedules, escalation and handoffs, write alerts and runbooks people can act on, measure pager load and keep the rotation sustainable. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/on-call/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Running a healthy on-call rotation | Site reliability engineering">
+<meta property="og:description" content="Design on-call schedules, escalation and handoffs, write alerts and runbooks people can act on, measure pager load and keep the rotation sustainable. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/on-call/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Running a healthy on-call rotation | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/on-call/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Running a healthy on-call rotation","description":"Design on-call schedules, escalation and handoffs, write alerts and runbooks people can act on, measure pager load and keep the rotation sustainable.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>Running a healthy on-call rotation</h1><p class="lede">Design on-call schedules, escalation and handoffs, write alerts and runbooks people can act on, measure pager load and keep the rotation sustainable.</p><p class="small">12 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>On-call is where reliability meets people. A rotation that wakes engineers every night burns them out, drives them to leave and ends up making the service less reliable. A good one pages rarely, gives the person on duty what they need, and treats every page as a defect to remove.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Rotation design: size, handoff, escalation and compensation</li>
+<li>What deserves a page and what does not</li>
+<li>Runbooks and the first fifteen minutes of a page</li>
+<li>Measuring load and reducing it</li>
+</ul>
+<h2 id="designing-the-rotation">Designing the rotation</h2>
+<ul>
+<li><strong>Size</strong>: with fewer than five or six people, shifts come around too often. Aim for one week on duty in six or more, with a secondary for backup</li>
+<li><strong>Follow the sun</strong> where teams are spread across time zones, so nobody works nights routinely</li>
+<li><strong>Primary and secondary</strong>: if the primary does not acknowledge in five minutes, the page goes to the secondary, then to a manager</li>
+<li><strong>Handoff</strong>: a short written summary at each change of shift, covering open incidents, flaky alerts and planned risky changes</li>
+<li><strong>Fairness</strong>: pay or time off for on-call work, and no heroics expected after a hard night</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">Handoff, week of 2 June
+Open: checkout latency ticket OPS-412, mitigated, fix due Wednesday
+Noisy: disk-usage alert on batch-3 fires nightly, ignore until OPS-418 lands
+Risky: database failover test scheduled Thursday 10:00 UTC
+Runbooks changed: payment-gateway-timeouts updated after last incident</code></pre></div>
+<h2 id="what-deserves-a-page">What deserves a page</h2>
+<p>A page interrupts a human, possibly at night. It should meet all of these tests:</p>
+<ol>
+<li><strong>Urgent</strong>: waiting until morning makes it worse</li>
+<li><strong>Actionable</strong>: a person can do something now</li>
+<li><strong>Symptom-based</strong>: users are, or soon will be, affected</li>
+<li><strong>Real</strong>: a false alarm rate low enough that people trust it</li>
+</ol>
+<p>Everything else is a ticket or a dashboard. Page on symptoms such as error rate, latency and burn rate against your SLO, not on causes such as CPU at 85 percent. Alerts for causes belong in lower-severity channels, used to diagnose rather than wake anyone.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># page: the error budget is being consumed 14x too fast, over two windows</span>
+(
+  <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;shop-api&quot;</span>,<span class="hljs-attr">code</span>=~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">5</span>m]))
+  / <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;shop-api&quot;</span>}[<span class="hljs-number">5</span>m]))
+) &gt; (<span class="hljs-number">14.4</span> * <span class="hljs-number">0.001</span>)
+<span class="hljs-keyword">and</span>
+(
+  <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;shop-api&quot;</span>,<span class="hljs-attr">code</span>=~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">1</span>h]))
+  / <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;shop-api&quot;</span>}[<span class="hljs-number">1</span>h]))
+) &gt; (<span class="hljs-number">14.4</span> * <span class="hljs-number">0.001</span>)</code></pre></div>
+<h2 id="runbooks">Runbooks</h2>
+<p>Each paging alert links to a runbook that works for a tired person who did not write the service. A good runbook has:</p>
+<ul>
+<li>What the alert means and what users experience</li>
+<li>The first three things to check, as copy-paste commands</li>
+<li>Mitigations ranked by safety, such as rollback, failover and scale-up</li>
+<li>Who to escalate to and when</li>
+<li>Links to dashboards and the previous incidents</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -l app=shop-api</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout <span class="hljs-built_in">history</span> deployment/shop-api -n shop | <span class="hljs-built_in">tail</span> -3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout undo deployment/shop-api -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -fsS https://status.example.com/api/v2/status.json | jq -r <span class="hljs-string">&#x27;.status.description&#x27;</span></span></code></pre></div>
+<p>Treat runbooks as code: keep them in version control, review them, and update them in the same change as the system they describe. Even better, automate the safe steps so the runbook says &quot;run this command&quot; or the system does it unattended.</p>
+<h2 id="the-first-fifteen-minutes">The first fifteen minutes</h2>
+<ol>
+<li><strong>Acknowledge</strong> so others know someone owns it</li>
+<li><strong>Assess</strong>: how bad, who is affected, getting worse?</li>
+<li><strong>Escalate early</strong> if you are unsure: declare an incident and call the secondary. Asking for help in the first five minutes is not weakness</li>
+<li><strong>Mitigate</strong> before diagnosing, using the runbook</li>
+<li><strong>Communicate</strong> on a fixed rhythm</li>
+</ol>
+<h2 id="measuring-and-reducing-load">Measuring and reducing load</h2>
+<p>Track per rotation: pages per shift, pages outside working hours, time to acknowledge, and the share of pages that needed no action. A common guideline from SRE practice is no more than two incidents per shift, since each needs time to handle and to follow up.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -H <span class="hljs-string">&quot;Authorization: Token token=<span class="hljs-variable">$PD_TOKEN</span>&quot;</span> <span class="hljs-string">&quot;https://api.pagerduty.com/analytics/raw/incidents&quot;</span> | jq <span class="hljs-string">&#x27;.data | length&#x27;</span></span></code></pre></div>
+<p>Hold a weekly review of every page: Was it actionable? Could automation have fixed it? Should the alert change? Delete or downgrade alerts that nobody acted on. Pages that repeat belong in the toil backlog with an owner.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Running a healthy on-call rotation fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Designing the rotation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">What deserves a page</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Runbooks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The first fifteen minutes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Measuring and reducing load</span><span class="dg-kind">Network edge</span></button></div><p class="sr">Flow in order: 1, Designing the rotation to What deserves a page; 2, What deserves a page to Runbooks; 3, Runbooks to The first fifteen minutes; 4, The first fifteen minutes to Measuring and reducing load.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Designing the rotation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Size: with fewer than five or six people, shifts come around too often.</dd><dd><span class="dg-k">If it fails or is weak:</span> Alerts with no runbook or no clear owner.</dd></div><div class="dg-item"><dt>What deserves a page <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A page interrupts a human, possibly at night.</dd><dd><span class="dg-k">If it fails or is weak:</span> Paging on causes such as CPU and memory instead of symptoms.</dd></div><div class="dg-item"><dt>Runbooks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each paging alert links to a runbook that works for a tired person who did not write the service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming the individual for missing a page in a noisy system.</dd></div><div class="dg-item"><dt>The first fifteen minutes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Acknowledge so others know someone owns it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Measuring and reducing load <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Track per rotation: pages per shift, pages outside working hours, time to acknowledge, and the share of pages that needed no action.</dd><dd><span class="dg-k">If it fails or is weak:</span> Nobody reviewing pages, so noise only grows.</dd></div></dl></figure>
+<h2 id="incident-the-alert-that-cried-wolf">Incident: the alert that cried wolf</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Over three months the team&#39;s pager has grown to 40 pages a week, mostly disk alerts at 80 percent that clear themselves. A real database failover alert fires at 02:10 and the on-call engineer, having been woken four times already that week by false alarms, silences it and goes back to sleep. Orders fail until 06:00.</p>
+</aside>
+<p>Alert fatigue made the real signal look like the usual noise. Fix the system rather than the person:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get prometheusrules -A -o json | jq -r <span class="hljs-string">&#x27;.items[].spec.groups[].rules[] | select(.alert) | .alert&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span></span></code></pre></div>
+<p>List every alert, review which ones led to action, and delete or downgrade the rest. Replace cause-based alerts with SLO burn-rate alerts. Add automatic disk clean-up for the repeating one, set quiet hours only for non-urgent notifications, and make a rule that any alert ignored three times must be fixed or removed that week.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Paging on causes such as CPU and memory instead of symptoms</li>
+<li>Alerts with no runbook or no clear owner</li>
+<li>A rotation too small, so people are always on</li>
+<li>Nobody reviewing pages, so noise only grows</li>
+<li>Blaming the individual for missing a page in a noisy system</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/on-call">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../reliability-patterns/">Previous: Reliability patterns</a> <a href="../capacity-planning/">Next: Capacity planning and performance testing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

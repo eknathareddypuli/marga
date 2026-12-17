@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk I/O and iostat | Linux performance debugging | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure storage latency and queueing with iostat, find which process causes I/O, and tell a slow device from an overloaded one or a full file system. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-perf/disk-io-and-iostat/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Disk I/O and iostat | Linux performance debugging">
+<meta property="og:description" content="Measure storage latency and queueing with iostat, find which process causes I/O, and tell a slow device from an overloaded one or a full file system. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-perf/disk-io-and-iostat/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Disk I/O and iostat | Linux performance debugging","item":"https://marga.eknathalabs.com/skills/linux-perf/disk-io-and-iostat/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Disk I/O and iostat","description":"Measure storage latency and queueing with iostat, find which process causes I/O, and tell a slow device from an overloaded one or a full file system.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Linux performance debugging","url":"https://marga.eknathalabs.com/skills/linux-perf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux performance debugging</a></p><h1>Disk I/O and iostat</h1><p class="lede">Measure storage latency and queueing with iostat, find which process causes I/O, and tell a slow device from an overloaded one or a full file system.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Storage is slower than memory by orders of magnitude, so a small queue can turn into big latency for every request that touches disk. Good diagnosis separates device speed, queueing, file system effects and the application&#39;s access pattern.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The numbers that matter in iostat</li>
+<li>Why utilization is misleading on modern devices</li>
+<li>Finding the process behind the I/O</li>
+<li>Space, inodes and file system problems</li>
+<li>Common fixes</li>
+</ul>
+<h2 id="reading-iostat">Reading iostat</h2>
+<p>Run <code>iostat -xz 1</code> and look at the per device lines. The key columns are the reads and writes per second, the throughput, the <strong>await</strong> time in milliseconds that a request waits including the queue, the <strong>average queue size</strong>, and the utilization.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -xz 1 2</span><span class="ln out">Device   r/s    w/s   rkB/s   wkB/s  r_await  w_await  aqu-sz  %util</span><span class="ln out">nvme0n1  120.0  900.0 4800.0  36000.0   0.40     9.80    8.70   97.0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A write latency near 10 ms on an NVMe device is high, and a queue size of 8 to 9 means requests are waiting behind each other. That is saturation. Compare the latency with what the device should deliver, which you can measure with <code>fio</code> when the system is quiet.</p>
+<h2 id="utilization-is-not-capacity">Utilization is not capacity</h2>
+<p>The <code>%util</code> column says how much of the time the device had at least one request in flight. A device that handles many requests in parallel, such as an NVMe drive or a cloud volume, can show 100 percent while having room to spare. Use latency and queue size as the saturation signal, and use throughput and IOPS against the volume&#39;s limits.</p>
+<h2 id="cloud-volume-limits">Cloud volume limits</h2>
+<p>Cloud block volumes have limits on IOPS and throughput that depend on type and size, and some have burst credits that run out. A volume that was fast for weeks may suddenly slow when credits are gone. Check the provider&#39;s volume metrics, compare with the documented limits, and resize or change type rather than tuning the file system.</p>
+<h2 id="who-is-doing-the-i-o">Who is doing the I/O</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> iotop -oPa
+pidstat -d 1 5
+<span class="hljs-built_in">sudo</span> biolatency-bpfcc 1 5</code></pre></div>
+<p><code>pidstat -d</code> shows read and write rates per process. The bcc tool <code>biolatency</code> prints a histogram of block I/O latency, which shows whether there is a slow tail. For per file detail, use <code>fatrace</code> or <code>opensnoop</code>.</p>
+<h2 id="space-and-inodes">Space and inodes</h2>
+<p>A file system can be full by bytes or by inodes. A service that writes many tiny files can run out of inodes while <code>df -h</code> shows free space. Deleted files that a process still holds open keep using space until it closes them.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var; <span class="hljs-built_in">df</span> -i /var</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/nvme0n1p2   50G   50G     0 100% /var</span><span class="ln out">Filesystem       Inodes   IUsed    IFree IUse% Mounted on</span><span class="ln out">/dev/nvme0n1p2  3276800  210044  3066756    7% /var</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> lsof +L1 | <span class="hljs-built_in">head</span></code></pre></div>
+<p>The <code>lsof +L1</code> command lists open files with a link count of zero, which is deleted but still held.</p>
+<h2 id="the-application-s-pattern">The application&#39;s pattern</h2>
+<p>Random small synchronous writes are far slower than large sequential ones. Frequent <code>fsync</code> calls force each write to stable storage. Databases and queues are tuned around these facts. Batching, using a write ahead log, using the page cache for reads, and placing logs on a separate volume often help more than any kernel setting.</p>
+<h2 id="fixes-by-cause">Fixes by cause</h2>
+<p>If the device is at its limit, use faster or larger volumes, or spread load across several. If a single process is noisy, throttle it with cgroup I/O limits or the scheduler, or move it. If latency spikes come from the file system, check for a nearly full disk, a journal under pressure or fragmentation. If the load is reads, add memory so more is cached.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Disk I/O and iostat</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/><line x1="83.3" y1="50.0" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Application</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-queue" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Block queue</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Device or volume</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Metrics</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Application to Block queue; 2, Block queue to Device or volume; 3, Device or volume to Metrics.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Access pattern and fsync use.</dd><dd><span class="dg-k">If it fails or is weak:</span> Many tiny sync writes.</dd></div><div class="dg-item"><dt>Block queue <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Requests waiting.</dd><dd><span class="dg-k">If it fails or is weak:</span> Long queue.</dd></div><div class="dg-item"><dt>Device or volume <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> IOPS and throughput limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Burst credits gone.</dd></div><div class="dg-item"><dt>Metrics <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> await, queue size, volume metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only %util watched.</dd></div></dl></figure>
+<h2 id="incident-the-volume-that-ran-out-of-burst-credits">Incident: The volume that ran out of burst credits</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A database became slow every afternoon, and the cloud volume&#39;s burst balance was empty.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -xz 1 1 | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">nvme1n1   10.0  300.0   400.0  4800.0   0.9  42.00  12.1  64.0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Write latency was 42 ms with a long queue and low throughput, which pointed to a throttled volume rather than a busy disk. The volume type had burst credits that ran out under the afternoon load. The team changed to a type with provisioned IOPS and alerted on the volume&#39;s own queue length.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using %util as the saturation signal on NVMe</li>
+<li>Ignoring cloud volume limits</li>
+<li>Fixing a full disk by looking only at df -h</li>
+<li>Tuning the kernel before changing the access pattern</li>
+<li>Sharing one volume between logs and database</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-perf/disk-io-and-iostat">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-perf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../memory-swap-and-the-oom-killer/">Previous: Memory, swap and the OOM killer</a> <a href="../network-and-tracing-with-ss-strace-and-bpftrace/">Next: Network and tracing with ss, strace and bpftrace</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

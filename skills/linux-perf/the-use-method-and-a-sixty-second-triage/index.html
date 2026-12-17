@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The USE method and a sixty second triage | Linux performance debugging | MARGA by EknathaLabs</title>
+<meta name="description" content="Start every slow server investigation with the USE method and a fixed set of commands that finds the busy, saturated or failing resource in a minute. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-perf/the-use-method-and-a-sixty-second-triage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The USE method and a sixty second triage | Linux performance debugging">
+<meta property="og:description" content="Start every slow server investigation with the USE method and a fixed set of commands that finds the busy, saturated or failing resource in a minute. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-perf/the-use-method-and-a-sixty-second-triage/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The USE method and a sixty second triage | Linux performance debugging","item":"https://marga.eknathalabs.com/skills/linux-perf/the-use-method-and-a-sixty-second-triage/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The USE method and a sixty second triage","description":"Start every slow server investigation with the USE method and a fixed set of commands that finds the busy, saturated or failing resource in a minute.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Linux performance debugging","url":"https://marga.eknathalabs.com/skills/linux-perf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux performance debugging</a></p><h1>The USE method and a sixty second triage</h1><p class="lede">Start every slow server investigation with the USE method and a fixed set of commands that finds the busy, saturated or failing resource in a minute.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When a server is slow, the worst move is to guess. A short, repeatable checklist turns a vague complaint into a named resource, and from there every later step is narrower. This lesson gives you the method and the first minute.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The USE method: utilization, saturation, errors</li>
+<li>A sixty second command checklist</li>
+<li>Reading load average correctly</li>
+<li>Pressure stall information</li>
+<li>When to stop checking and start tracing</li>
+</ul>
+<h2 id="the-use-method">The USE method</h2>
+<p>For every resource, ask three questions. <strong>Utilization</strong> is how busy it is, as a percentage of time or capacity. <strong>Saturation</strong> is how much extra work is waiting because the resource is full, such as a run queue or an I/O queue. <strong>Errors</strong> is the count of failures, such as retransmits, disk errors or dropped packets. The resources are CPUs, memory, storage devices, network interfaces and the limits that sit above them, such as file descriptors, threads and cgroup quotas. A resource at high utilization, with saturation or errors, is your suspect.</p>
+<h2 id="the-sixty-second-checklist">The sixty second checklist</h2>
+<p>Run these ten commands in order on the slow host. Each takes a few seconds, and together they cover all four main resources.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">uptime</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg | <span class="hljs-built_in">tail</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vmstat 1 5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mpstat -P ALL 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pidstat 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -xz 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>free -m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>sar -n DEV 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>sar -n TCP,ETCP 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>top -b -n 1 | <span class="hljs-built_in">head</span> -20</span></code></pre></div>
+<p>Read them with a question in mind. In <code>uptime</code>, are the three load averages rising or falling? In <code>dmesg</code>, are there out of memory kills, disk errors or network resets? In <code>vmstat</code>, is the <code>r</code> column larger than the CPU count, is <code>si</code> and <code>so</code> non zero for swapping, and what share of time is <code>us</code>, <code>sy</code>, <code>wa</code> and <code>st</code>? In <code>mpstat</code>, is one CPU at 100 percent while the others idle, which points to a single threaded bottleneck? In <code>iostat</code>, are <code>await</code> and <code>aqu-sz</code> high? In <code>free</code>, is <code>available</code> low? In the <code>sar</code> outputs, are throughput or retransmits unusual?</p>
+<h2 id="load-average">Load average</h2>
+<p>On Linux the load average counts tasks that are runnable and tasks in uninterruptible sleep, which are mostly waiting on disk or a network file system. A load of 20 on 8 CPUs may mean CPU saturation, or may mean 20 processes stuck waiting for storage. The <code>vmstat</code> columns <code>r</code> and <code>b</code> and the iowait figure tell you which. Compare the load with the CPU count and with its trend over one, five and fifteen minutes.</p>
+<h2 id="pressure-stall-information">Pressure stall information</h2>
+<p>Modern kernels expose <strong>PSI</strong>, which measures the share of time that tasks were stalled waiting for CPU, memory or I/O. It is a direct saturation signal, and it works per cgroup, so it works inside containers.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io</span><span class="ln out">some avg10=0.00 avg60=0.12 avg300=0.08 total=18430201</span><span class="ln out">some avg10=4.31 avg60=3.90 avg300=1.77 total=90210333</span><span class="ln out">full avg10=2.80 avg60=2.41 avg300=0.95 total=60118274</span><span class="ln out">some avg10=0.55 avg60=0.40 avg300=0.21 total=7201334</span><span class="ln out">full avg10=0.20 avg60=0.15 avg300=0.09 total=3110022</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A <code>some</code> value of 4 percent means tasks were stalled for memory about 4 percent of the last ten seconds, and <code>full</code> means all non idle tasks were stalled at once. Anything persistent above a few percent is worth attention.</p>
+<h2 id="then-narrow-down">Then narrow down</h2>
+<p>Once the checklist names a resource, choose a tool for that resource: profiling for CPU, memory accounting for RAM, block layer tools for disk, socket and packet tools for the network. Record what you saw with timestamps, since the problem may be gone by the time someone asks.</p>
+<h2 id="containers-and-cgroups">Containers and cgroups</h2>
+<p>Inside a container the host&#39;s numbers may mislead. A container can hit its own CPU quota and be throttled while the host is idle, or hit its memory limit and be killed while the host has plenty free. Check <code>cpu.stat</code> for <code>nr_throttled</code>, <code>memory.events</code> for <code>oom_kill</code>, and the container&#39;s PSI files under its cgroup directory.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">The USE method and a sixty second triage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="50.0" y2="50.0"/><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Utilization</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Saturation</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Errors</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Resources</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Next tool</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Utilization to Resources; 2, Saturation to Resources; 3, Errors to Resources; 4, Resources to Next tool.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Utilization <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> How busy a resource is.</dd><dd><span class="dg-k">If it fails or is weak:</span> Averages hide spikes.</dd></div><div class="dg-item"><dt>Saturation <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Work waiting in queues.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not measured.</dd></div><div class="dg-item"><dt>Errors <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Failures and retransmits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not in dashboards.</dd></div><div class="dg-item"><dt>Resources <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> CPU, memory, disk, network, limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only CPU checked.</dd></div><div class="dg-item"><dt>Next tool <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Profile, trace or inspect.</dd><dd><span class="dg-k">If it fails or is weak:</span> Guessing instead.</dd></div></dl></figure>
+<h2 id="incident-load-of-forty-with-idle-cpus">Incident: Load of forty with idle CPUs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A server showed a load average of 40, but top showed the CPUs mostly idle, and the service was slow.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vmstat 1 3</span><span class="ln out">procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----</span><span class="ln out"> r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st</span><span class="ln out"> 1 38      0 812040  90210 5120330    0    0 18210     0 2100 3300  2  1 12 85  0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Thirty eight tasks were blocked in uninterruptible sleep and 85 percent of the time was iowait, so the load was storage, not CPU. The network file system behind the mount was slow. The team moved the hot path to local disk, and added alerts on iowait and on blocked tasks.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating load average as CPU use</li>
+<li>Looking only at CPU</li>
+<li>Reading host numbers for a throttled container</li>
+<li>Changing settings before measuring</li>
+<li>Not saving the evidence</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-perf/the-use-method-and-a-sixty-second-triage">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-perf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../cpu-profiling-with-perf-and-flame-graphs/">Next: CPU profiling with perf and flame graphs</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

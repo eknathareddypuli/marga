@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging tool use and MCP | Tool use and MCP | MARGA by EknathaLabs</title>
+<meta name="description" content="Investigate failures at each layer: the server, the connection, the tool definitions, the model's choices and the loop. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/mcp/debugging-tool-use-and-mcp/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging tool use and MCP | Tool use and MCP">
+<meta property="og:description" content="Investigate failures at each layer: the server, the connection, the tool definitions, the model's choices and the loop. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/mcp/debugging-tool-use-and-mcp/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging tool use and MCP | Tool use and MCP","item":"https://marga.eknathalabs.com/skills/mcp/debugging-tool-use-and-mcp/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging tool use and MCP","description":"Investigate failures at each layer: the server, the connection, the tool definitions, the model's choices and the loop.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Tool use and MCP","url":"https://marga.eknathalabs.com/skills/mcp/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Tool use and MCP</a></p><h1>Debugging tool use and MCP</h1><p class="lede">Investigate failures at each layer: the server, the connection, the tool definitions, the model's choices and the loop.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A tool-using system has many moving parts, so failures can hide anywhere. A layered approach isolates the problem: does the server work alone, does the connection work, are the tools described well, does the model choose and call them correctly, and does the loop behave. Testing from the bottom up keeps you from blaming the model for a typo in a config file.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Test the server alone</li>
+<li>Check the connection and host logs</li>
+<li>Review tool definitions and traces</li>
+<li>Fix, add tests and monitor</li>
+</ul>
+<h2 id="bottom-up-checklist">Bottom-up checklist</h2>
+<ol>
+<li><strong>Server alone</strong>: run it, use the inspector, call each tool by hand with good and bad inputs.</li>
+<li><strong>Transport</strong>: does the host start it (command, path, environment)? Is standard output clean? For HTTP: DNS, TLS, authentication, timeouts.</li>
+<li><strong>Protocol</strong>: does the connection start (the <code>initialize</code> handshake in older revisions, or the first request in the stateless 2026-07-28 revision), and is <code>tools/list</code> returning what you expect?</li>
+<li><strong>Definitions</strong>: are names and descriptions clear, and the schema correct?</li>
+<li><strong>Model behaviour</strong>: with the traces, does it choose the right tool and valid arguments?</li>
+<li><strong>Loop</strong>: results returned with the right IDs, limits working, errors handled?</li>
+</ol>
+<h2 id="tools-for-the-job">Tools for the job</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">npx @modelcontextprotocol/inspector python server.py     <span class="hljs-comment"># call tools by hand</span>
+python server.py &lt; /dev/null | <span class="hljs-built_in">head</span> -c 300               <span class="hljs-comment"># is stdout clean JSON only?</span>
+<span class="hljs-built_in">tail</span> -n 50 ~/.host/logs/mcp-tickets.log                  <span class="hljs-comment"># host-side logs (path depends on the host)</span>
+curl -i https://mcp.example.com/health                   <span class="hljs-comment"># remote server reachable?</span>
+jq <span class="hljs-string">&#x27;.steps[] | {n, tool, input, is_error}&#x27;</span> trace.json    <span class="hljs-comment"># what the model actually did</span></code></pre></div>
+<h2 id="common-causes">Common causes</h2>
+<ul>
+<li>Server does not start: wrong Python, missing packages, relative paths, missing environment variables.</li>
+<li>Parse errors: logs on standard output.</li>
+<li>Tools missing: the host cached the old list; restart or reconnect; a capability not negotiated.</li>
+<li>Wrong tool chosen: unclear or overlapping descriptions; too many tools.</li>
+<li>Bad arguments: loose schema, missing enums, no examples in the description.</li>
+<li>Timeouts: slow backends; add limits, pagination, caching and progress.</li>
+<li>401/403: expired token or wrong scope on a remote server.</li>
+<li>Loops: empty or unhelpful results; no step cap.</li>
+</ul>
+<h2 id="prove-and-prevent">Prove and prevent</h2>
+<p>Reproduce the failure from a stored trace. Fix one layer at a time. Add a test for the server (a unit test), for the definitions (a conversation set that checks the right tool is chosen) and for the loop (step caps, error results). Monitor tool error rates, latency, call counts per conversation, and approvals declined. Review traces regularly, since they show how users and models really use your tools.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The model never uses your new tool, but the inspector shows it works. What do you check next?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Whether the host lists the tool (cache, reconnect), and the tool's name and description clarity; then check traces to see if the model considers it.</p><p>Server fine, so look at discovery and definitions.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging tool use and MCP fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Bottom-up checklist</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tools for the job</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Common causes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Prove and prevent</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Bottom-up checklist to Tools for the job; 2, Tools for the job to Common causes; 3, Common causes to Prove and prevent.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Bottom-up checklist <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Server alone: run it, use the inspector, call each tool by hand with good and bad inputs.</dd><dd><span class="dg-k">If it fails or is weak:</span> No tests for the tool list.</dd></div><div class="dg-item"><dt>Tools for the job <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring host-side logs.</dd></div><div class="dg-item"><dt>Common causes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Server does not start: wrong Python, missing packages, relative paths, missing environment variables.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Prove and prevent <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Reproduce the failure from a stored trace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming the model first.</dd></div></dl></figure>
+<h2 id="incident-the-tool-that-vanished-after-an-update">Incident: The tool that vanished after an update</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a server update, users reported the assistant no longer created tickets.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>npx @modelcontextprotocol/inspector --cli python server.py --method tools/list | jq -r <span class="hljs-string">&quot;.tools[].name&quot;</span></span><span class="ln out">get_ticket</span><span class="ln out">search_tickets</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>git diff HEAD~1 -- server.py | grep <span class="hljs-string">&quot;^-.*create_ticket&quot;</span></span><span class="ln out">-@mcp.tool()</span><span class="ln out">-def create_ticket(title: str, body: str) -&gt; dict:</span></code></pre></div>
+<p>A refactor had removed create_ticket, and the unit tests did not cover the tool list. The tool was restored, a test now asserts the exact set of tool names, and the release process includes a conversation test where the assistant must create a ticket.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Blaming the model first</li>
+<li>Testing only through the assistant</li>
+<li>No tests for the tool list</li>
+<li>Ignoring host-side logs</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/mcp/debugging-tool-use-and-mcp">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/mcp">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../permissions-auth-and-prompt-injection-defence/">Previous: Permissions, authentication and prompt injection</a> <a href="../designing-good-tools-for-agents/">Next: Designing good tools for agents</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investigating security alerts and failed controls | DevSecOps and security | MARGA by EknathaLabs</title>
+<meta name="description" content="Triage an alert, preserve evidence, trace a suspicious action through audit logs and contain it, and debug security controls that block legitimate work. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/security/debugging-and-investigating-security-issues/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Investigating security alerts and failed controls | DevSecOps and security">
+<meta property="og:description" content="Triage an alert, preserve evidence, trace a suspicious action through audit logs and contain it, and debug security controls that block legitimate work. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/security/debugging-and-investigating-security-issues/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Investigating security alerts and failed controls | DevSecOps and security","item":"https://marga.eknathalabs.com/skills/security/debugging-and-investigating-security-issues/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Investigating security alerts and failed controls","description":"Triage an alert, preserve evidence, trace a suspicious action through audit logs and contain it, and debug security controls that block legitimate work.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"DevSecOps and security","url":"https://marga.eknathalabs.com/skills/security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">DevSecOps and security</a></p><h1>Investigating security alerts and failed controls</h1><p class="lede">Triage an alert, preserve evidence, trace a suspicious action through audit logs and contain it, and debug security controls that block legitimate work.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Security debugging has two sides. One is investigating something suspicious: was that login or API call really an attack? The other is debugging a control that works too well: a policy that blocks a valid deploy. In both, you follow evidence in logs, keep your own actions from destroying it, and change as little as possible.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Triaging an alert: true positive, false positive or unknown</li>
+<li>Preserving evidence before containment</li>
+<li>Tracing an action through audit and access logs</li>
+<li>Debugging failed admission, policy, TLS and permission checks</li>
+<li>Containment steps that are reversible</li>
+</ul>
+<h2 id="triage-questions">Triage questions</h2>
+<ol>
+<li>What exactly fired, and what data did the rule use?</li>
+<li>Who, from where, to what, and when? (identity, source address, resource, time)</li>
+<li>Is this normal for that identity? Compare with the last 30 days.</li>
+<li>What is the worst case if this is real, and how fast can it spread?</li>
+</ol>
+<h2 id="trace-the-action">Trace the action</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># Who used this access key, and what did it do?</span>
+aws cloudtrail lookup-events --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=AKIAEXAMPLE --max-results 20
+<span class="hljs-comment"># Failed logins from one address</span>
+grep <span class="hljs-string">&quot;Failed password&quot;</span> /var/log/auth.log | awk <span class="hljs-string">&#x27;{print $(NF-3)}&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span>
+<span class="hljs-comment"># Kubernetes audit: who deleted this?</span>
+jq <span class="hljs-string">&#x27;select(.verb==&quot;delete&quot; and .objectRef.name==&quot;payments&quot;)&#x27;</span> audit.log</code></pre></div>
+<p>Build a timeline: first sign, what the actor touched, and the last sign. Check for persistence such as new users, keys, scheduled jobs and changed policies.</p>
+<h2 id="preserve-then-contain">Preserve, then contain</h2>
+<p>Containment should be reversible and should not destroy evidence. Prefer isolating a host with a restrictive security group to powering it off, disable a key rather than delete it, snapshot disks before cleaning, and copy logs to a separate store. Rotate any credential that might have been exposed.</p>
+<h2 id="debugging-a-control-that-blocks-good-work">Debugging a control that blocks good work</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Symptom</th>
+<th>Where to look</th>
+</tr>
+</thead><tbody><tr>
+<td>Deploy rejected by admission policy</td>
+<td>The denial message names the rule; test with a dry run</td>
+</tr>
+<tr>
+<td>Image blocked by signature check</td>
+<td>Was it signed by the expected identity? Is the policy up to date?</td>
+</tr>
+<tr>
+<td>Scanner fails the build</td>
+<td>Read the finding, check the fixed version, add a documented exception with an expiry</td>
+</tr>
+<tr>
+<td>mTLS or certificate errors</td>
+<td>Expiry, name, trust chain, clock skew</td>
+</tr>
+<tr>
+<td>Permission denied after hardening</td>
+<td>Audit log shows the denied call; add the narrowest allow</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl apply -f deploy.yaml --dry-run=server</span><span class="ln out">Error from server: admission webhook &quot;policy.example.com&quot; denied the request: containers must not run as root</span></code></pre></div>
+<p>The message states the rule and the fix: set <code>runAsNonRoot: true</code>. Do not remove the policy to get past it.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You find an exposed access key in a public repository. In which order do you act?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Disable the key, review its activity in the audit log, rotate and replace it, then remove it from the code and history.</p><p>Disabling stops further use immediately. The audit trail tells you what was done. Deleting history alone does not help because the key was already copied.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Security investigation flow</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Alert or report</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Triage</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Preserve evidence</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Contain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Eradicate and recover</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Alert or report to Triage; 2, Triage to Preserve evidence; 3, Triage to Contain; 4, Preserve evidence to Contain; 5, Contain to Eradicate and recover.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Alert or report <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A detection rule or a person raises a suspicion.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring low alerts that repeat lets real attacks blend in.</dd></div><div class="dg-item"><dt>Triage <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Decide true, false or unknown using identity, source and history.</dd><dd><span class="dg-k">If it fails or is weak:</span> Calling it false without checking baselines.</dd></div><div class="dg-item"><dt>Preserve evidence <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Snapshot disks, copy logs, record the timeline.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wiping a host first destroys what you need.</dd></div><div class="dg-item"><dt>Contain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Disable keys, isolate hosts, block addresses, reversibly.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting resources removes both evidence and the ability to undo.</dd></div><div class="dg-item"><dt>Eradicate and recover <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Remove persistence, rotate secrets, restore from known-good.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restoring while the attacker's access remains.</dd></div></dl></figure>
+<h2 id="incident-the-build-that-was-blocked-and-the-one-that-was-not">Incident: the build that was blocked, and the one that was not</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new policy blocks all deployments from one team, and the same week a leaked token is used from an unknown address.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudtrail lookup-events --lookup-attributes AttributeKey=Username,AttributeValue=ci-deploy --max-results 3</span><span class="ln out">ConsoleLogin? no   SourceIPAddress: 198.51.100.77   EventName: ListSecrets   09:41</span></code></pre></div>
+<p>The block was a signature rule that expected the old build identity, a configuration fix. The leaked token was real: it came from a build log that printed environment variables. The team disabled and rotated the token, reviewed its activity, masked secrets in logs, and moved to short-lived credentials from workload identity.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Powering off or reimaging a host before taking evidence</li>
+<li>Deleting a credential instead of disabling it first</li>
+<li>Removing a control to unblock a team</li>
+<li>Closing an alert without checking a baseline</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/security/debugging-and-investigating-security-issues">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cloud-incident-playbooks/">Previous: Cloud security incident playbooks</a> <a href="../web-and-api-attacks-for-operators/">Next: Web and API attacks every operator should know</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

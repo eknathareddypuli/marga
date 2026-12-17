@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage, WAL archiving and backups | Database reliability on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose storage for database latency, ship the write ahead log to object storage, and recover to a point in time with base backups. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-databases/storage-wal-archiving-and-backups/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Storage, WAL archiving and backups | Database reliability on Kubernetes">
+<meta property="og:description" content="Choose storage for database latency, ship the write ahead log to object storage, and recover to a point in time with base backups. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-databases/storage-wal-archiving-and-backups/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Storage, WAL archiving and backups | Database reliability on Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-databases/storage-wal-archiving-and-backups/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Storage, WAL archiving and backups","description":"Choose storage for database latency, ship the write ahead log to object storage, and recover to a point in time with base backups.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Database reliability on Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Database reliability on Kubernetes</a></p><h1>Storage, WAL archiving and backups</h1><p class="lede">Choose storage for database latency, ship the write ahead log to object storage, and recover to a point in time with base backups.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A database is only as safe as its last good backup and as fast as its storage. This lesson uses PostgreSQL to show how storage choice, continuous archiving and base backups combine to give point in time recovery.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Storage classes, volume types and what to test</li>
+<li>How the write ahead log protects data</li>
+<li>Base backups plus WAL archiving</li>
+<li>Point in time recovery</li>
+<li>Verifying backups with restores</li>
+</ul>
+<h2 id="storage">Storage</h2>
+<p>Databases care about latency and about fsync that really reaches stable media. Network volumes are durable and move between nodes, but add latency, and have throughput and IOPS limits that depend on size and type. Local NVMe is fast but the data is tied to the node, so you need replicas for durability. Test with the database&#39;s own tool, for example <code>pgbench</code> for PostgreSQL, and with <code>fio</code> for the raw volume, before you choose. Use a storage class with volume expansion enabled, and a reclaim policy that does not delete data when a claim is removed by mistake.</p>
+<h2 id="the-write-ahead-log">The write ahead log</h2>
+<p>PostgreSQL writes every change to the <strong>write ahead log</strong>, or WAL, before it changes data files. After a crash it replays the log. Replicas stream the same log from the primary. Because the log is a complete ordered record of changes, shipping it to object storage lets you rebuild the state at any moment after a base backup.</p>
+<h2 id="base-backup-plus-wal">Base backup plus WAL</h2>
+<p>A <strong>base backup</strong> is a full copy of the data directory taken while the database runs. <strong>WAL archiving</strong> copies each finished log segment to storage in another location. Together they give two things: a restore to the end of the archive, and a restore to any chosen time in between. The RPO is the time since the last archived segment, so frequent archiving and a short segment timeout keep it small.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SHOW</span> archive_mode;
+<span class="hljs-keyword">SHOW</span> archive_timeout;
+<span class="hljs-keyword">SELECT</span> last_archived_wal, last_archived_time, failed_count <span class="hljs-keyword">FROM</span> pg_stat_archiver;</code></pre></div>
+<p>An increasing <code>failed_count</code> means archiving is broken and the disk will fill with unarchived WAL. Alert on it.</p>
+<h2 id="operators-and-backups">Operators and backups</h2>
+<p>An operator handles base backups and archiving for you and keeps the schedule in a manifest. With CloudNativePG a scheduled backup uses a cron expression that has six fields, because it includes seconds. The way backups reach object storage has changed between operator versions, with a plugin based approach replacing the older built in settings, so follow the documentation for the version you run.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">postgresql.cnpg.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ScheduledBackup</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db-nightly</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">data</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 0 2 * * *&quot;</span>
+  <span class="hljs-attr">backupOwnerReference:</span> <span class="hljs-string">self</span>
+  <span class="hljs-attr">cluster:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span></code></pre></div>
+<h2 id="point-in-time-recovery">Point in time recovery</h2>
+<p>To recover, you create a new cluster that bootstraps from the backup and replays WAL up to a target. The target can be a timestamp, a transaction ID or a named restore point. The usual use is &quot;restore to one minute before the bad delete&quot;. Always recover into a <strong>new</strong> cluster so you can inspect the data, copy out what you need and avoid overwriting good data.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">postgresql.cnpg.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Cluster</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db-recovered</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">data</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">instances:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">storage:</span>
+    <span class="hljs-attr">size:</span> <span class="hljs-string">50Gi</span>
+  <span class="hljs-attr">bootstrap:</span>
+    <span class="hljs-attr">recovery:</span>
+      <span class="hljs-attr">source:</span> <span class="hljs-string">shop-db</span>
+      <span class="hljs-attr">recoveryTarget:</span>
+        <span class="hljs-attr">targetTime:</span> <span class="hljs-string">&quot;2026-12-01 09:41:00+00&quot;</span>
+  <span class="hljs-attr">externalClusters:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span></code></pre></div>
+<p>The manifest above shows the shape only. The external cluster needs the connection to the backup object store, which depends on how you configured backups.</p>
+<h2 id="verify">Verify</h2>
+<p>A backup is only proven by a restore. Schedule a job that restores the latest backup into a scratch cluster, runs a few queries such as a row count and the newest timestamp, records the time taken, and deletes the scratch cluster. Alert if it fails, and compare the restore time with the RTO.</p>
+<h2 id="encryption-and-access">Encryption and access</h2>
+<p>Encrypt backups at rest, restrict who can read the bucket, and keep the bucket in a separate account with object lock. Remember that backups contain every row, so treat them as production data in access reviews.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Storage, WAL archiving and backups</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Primary</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">WAL archive</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Base backup</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Recovery cluster</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Primary to WAL archive; 2, Primary to Base backup; 3, WAL archive to Recovery cluster; 4, Base backup to Recovery cluster.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Primary <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Writes WAL, then data files.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow volume.</dd></div><div class="dg-item"><dt>WAL archive <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Segments copied to object storage.</dd><dd><span class="dg-k">If it fails or is weak:</span> Archiving failing.</dd></div><div class="dg-item"><dt>Base backup <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Full copy on a schedule.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never restored.</dd></div><div class="dg-item"><dt>Recovery cluster <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Base plus WAL to a target time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong target.</dd></div></dl></figure>
+<h2 id="incident-the-disk-that-filled-with-wal">Incident: The disk that filled with WAL</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>WAL archiving failed for two days, and the primary&#39;s disk filled up and stopped accepting writes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;SELECT failed_count, last_failed_time FROM pg_stat_archiver;&quot;</span></span><span class="ln out"> failed_count |      last_failed_time</span><span class="ln out">--------------+----------------------------</span><span class="ln out">         4120 | 2026-12-02 10:14:33+00</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The object storage credentials had expired. PostgreSQL keeps unarchived WAL, so the volume grew until it was full. The team renewed the credentials with workload identity, alerted on archive failures and disk growth, and set the storage class to allow expansion for emergencies.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Backups taken but never restored</li>
+<li>Ignoring archive failure counts</li>
+<li>Restoring over the live cluster</li>
+<li>Backups in the same account and bucket as the cluster</li>
+<li>Storage chosen without a benchmark</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-databases/storage-wal-archiving-and-backups">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../operators-and-cloudnativepg-clusters/">Previous: Operators and CloudNativePG clusters</a> <a href="../failover-replication-lag-and-connection-pooling/">Next: Failover, replication lag and connection pooling</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Failover, replication lag and connection pooling | Database reliability on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how a PostgreSQL primary fails over, measure replication lag, avoid split brain, and use a connection pooler so applications do not exhaust the database. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-databases/failover-replication-lag-and-connection-pooling/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Failover, replication lag and connection pooling | Database reliability on Kubernetes">
+<meta property="og:description" content="Understand how a PostgreSQL primary fails over, measure replication lag, avoid split brain, and use a connection pooler so applications do not exhaust the database. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-databases/failover-replication-lag-and-connection-pooling/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Failover, replication lag and connection pooling | Database reliability on Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-databases/failover-replication-lag-and-connection-pooling/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Failover, replication lag and connection pooling","description":"Understand how a PostgreSQL primary fails over, measure replication lag, avoid split brain, and use a connection pooler so applications do not exhaust the database.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Database reliability on Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Database reliability on Kubernetes</a></p><h1>Failover, replication lag and connection pooling</h1><p class="lede">Understand how a PostgreSQL primary fails over, measure replication lag, avoid split brain, and use a connection pooler so applications do not exhaust the database.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>High availability for a database means that when the primary fails, a replica takes over quickly and without losing committed data. It also means the applications reconnect and do not overload the new primary. Each part has a number you should know.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How failover works and what fencing prevents</li>
+<li>Synchronous and asynchronous replication</li>
+<li>Measuring replication lag</li>
+<li>Connection pooling with PgBouncer</li>
+<li>Testing failover on purpose</li>
+</ul>
+<h2 id="failover">Failover</h2>
+<p>A cluster manager notices that the primary is unhealthy, chooses the most up to date replica, promotes it, and repoints the read write service. A good operator also <strong>fences</strong> the old primary, which means it makes sure the old primary cannot accept writes if it comes back, since two primaries accepting writes is called <strong>split brain</strong> and corrupts data. Time to failover is usually tens of seconds, and clients see errors until they reconnect.</p>
+<h2 id="synchronous-or-asynchronous">Synchronous or asynchronous</h2>
+<p>With <strong>asynchronous</strong> replication the primary commits without waiting for replicas, so a failure can lose the last few transactions. With <strong>synchronous</strong> replication the primary waits for at least one replica to confirm, so no committed transaction is lost, at the price of extra write latency and a dependence on that replica. Choose by the RPO. For financial data use synchronous, with at least two replicas so one failure does not stall writes. For less critical data, asynchronous with an alert on lag is common.</p>
+<h2 id="replication-lag">Replication lag</h2>
+<p>Lag is how far a replica is behind. A replica that is far behind returns stale reads, and is a poor choice for promotion. Measure it on the primary in bytes, and on the replica in time.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> application_name, state, sync_state,
+       pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) <span class="hljs-keyword">AS</span> lag_bytes
+<span class="hljs-keyword">FROM</span> pg_stat_replication;</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> now() <span class="hljs-operator">-</span> pg_last_xact_replay_timestamp() <span class="hljs-keyword">AS</span> replay_delay;</code></pre></div>
+<p>Causes of growing lag are long running queries on the replica that conflict with replay, a slow replica volume, a network limit, and bulk writes on the primary. Alert when lag passes your freshness requirement, and send read queries that need fresh data to the primary.</p>
+<h2 id="connection-pooling">Connection pooling</h2>
+<p>Each PostgreSQL connection is a process that uses memory, so thousands of connections from many pods waste resources and can exhaust <code>max_connections</code>. A pooler such as <strong>PgBouncer</strong> sits between applications and the database and shares a small number of server connections among many clients. In <strong>transaction</strong> mode a server connection is held only for the length of a transaction, which gives the best sharing, but features that rely on session state, such as session level prepared statements and advisory locks, need care. The operator can run the pooler for you as a separate resource.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[databases]
+shop = host=shop-db-rw port=5432 dbname=shop
+
+[pgbouncer]
+pool_mode = transaction
+max_client_conn = 2000
+default_pool_size = 20</code></pre></div>
+<p>Size the pool from the database&#39;s capacity, not from the number of pods. A rule of thumb is a small multiple of the CPU cores of the primary.</p>
+<h2 id="application-behavior">Application behavior</h2>
+<p>Applications must handle failover. Use connection retry with backoff, short timeouts, and idempotent writes or transactions that can be retried safely. Keep connection strings pointing at the stable service names. Test that the application recovers by itself, without a restart, when the primary changes.</p>
+<h2 id="test-it">Test it</h2>
+<p>Practice failover in a test cluster and then in production at a quiet time. Delete the primary pod, measure how long writes fail, check that no data was lost, and that the old primary rejoins as a replica. Record the numbers and compare them with the RTO. Do the same for a zone failure.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Failover, replication lag and connection pooling</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="83.3" y1="16.7" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-client" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Applications</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">PgBouncer</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Primary</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Replica</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Applications to PgBouncer; 2, PgBouncer to Primary; 3, Primary to Replica.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Applications <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Retry with backoff.</dd><dd><span class="dg-k">If it fails or is weak:</span> Many idle connections.</dd></div><div class="dg-item"><dt>PgBouncer <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Shares server connections.</dd><dd><span class="dg-k">If it fails or is weak:</span> Session features break.</dd></div><div class="dg-item"><dt>Primary <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Accepts writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Failed, unfenced.</dd></div><div class="dg-item"><dt>Replica <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Promoted on failure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Far behind.</dd></div></dl></figure>
+<h2 id="incident-the-replica-that-was-promoted-far-behind">Incident: The replica that was promoted far behind</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a failover the new primary was missing eleven minutes of orders.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h shop-db-r -c <span class="hljs-string">&quot;SELECT now() - pg_last_xact_replay_timestamp() AS replay_delay;&quot;</span></span><span class="ln out">  replay_delay</span><span class="ln out">----------------</span><span class="ln out"> 00:11:07.3321</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The replica had lagged for hours because of a long analytics query on it, and replication was asynchronous. The team moved reporting to a dedicated replica, switched the orders database to synchronous replication with two standbys, and alerted when any replica is more than 30 seconds behind.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No fencing of the old primary</li>
+<li>Asynchronous replication for data that cannot be lost</li>
+<li>Reports on the replica used for failover</li>
+<li>Pool sizes based on pod count</li>
+<li>Applications that need a restart after failover</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-databases/failover-replication-lag-and-connection-pooling">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../storage-wal-archiving-and-backups/">Previous: Storage, WAL archiving and backups</a> <a href="../upgrades-and-day-two-operations/">Next: Upgrades and day two operations</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

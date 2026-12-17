@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helm security and supply chain | Helm for beginners | MARGA by EknathaLabs</title>
+<meta name="description" content="Review third-party charts, scan rendered manifests, avoid risky hooks and values and enforce policy so Helm cannot deploy unsafe workloads. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/helm/helm-security-and-supply-chain/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Helm security and supply chain | Helm for beginners">
+<meta property="og:description" content="Review third-party charts, scan rendered manifests, avoid risky hooks and values and enforce policy so Helm cannot deploy unsafe workloads. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/helm/helm-security-and-supply-chain/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Helm security and supply chain | Helm for beginners","item":"https://marga.eknathalabs.com/skills/helm/helm-security-and-supply-chain/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Helm security and supply chain","description":"Review third-party charts, scan rendered manifests, avoid risky hooks and values and enforce policy so Helm cannot deploy unsafe workloads.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Helm for beginners","url":"https://marga.eknathalabs.com/skills/helm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Helm for beginners</a></p><h1>Helm security and supply chain</h1><p class="lede">Review third-party charts, scan rendered manifests, avoid risky hooks and values and enforce policy so Helm cannot deploy unsafe workloads.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Helm makes it easy to install complex software with one command. That convenience hides how much power a chart has, from RBAC to hooks to default privileges. A few habits keep that power under control.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reviewing third-party charts before use</li>
+<li>Scanning rendered manifests and images</li>
+<li>Controlling what Helm may create</li>
+<li>Secrets and values hygiene</li>
+</ul>
+<h2 id="review-before-you-install">Review before you install</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm pull oci://registry.example.com/vendor/redis --version 19.2.1 --untar
+helm template cache ./redis -f my-values.yaml &gt; rendered.yaml
+grep -nE <span class="hljs-string">&quot;privileged|hostNetwork|hostPath|ClusterRole|ClusterRoleBinding&quot;</span> rendered.yaml</code></pre></div>
+<p>Read the rendered output, not only the values. Look for privileged containers, host access, cluster-wide RBAC, hooks that run jobs and images from unknown registries. Pin both the chart version and image tags or digests.</p>
+<h2 id="scan">Scan</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">trivy config rendered.yaml
+trivy image --severity HIGH,CRITICAL registry.example.com/vendor/redis:7.2.4
+kubeconform -strict rendered.yaml</code></pre></div>
+<p>Scan manifests for misconfiguration and images for vulnerabilities in CI, and fail on agreed severities.</p>
+<h2 id="limit-the-blast-radius">Limit the blast radius</h2>
+<p>Run Helm with credentials limited to the target namespace. Disallow cluster-scoped objects for most teams, and let a platform team install those. Enforce <strong>Pod Security Standards</strong> and policies such as Kyverno or OPA Gatekeeper at admission, so a chart cannot create a privileged pod even if you forget to check.</p>
+<h2 id="secrets">Secrets</h2>
+<p>Do not put secrets in values files committed to Git. Use an external secret operator or encrypted values. Remember that Helm stores release data, including values, in cluster Secrets, so restrict who can read them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get secrets -n shop -l owner=helm
+helm get values shop -n shop</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Helm security and supply chain fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Review before you install</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Scan</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Limit the blast radius</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Secrets</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Review before you install to Scan; 2, Scan to Limit the blast radius; 3, Limit the blast radius to Secrets.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Review before you install <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read the rendered output, not only the values.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unpinned chart and image versions.</dd></div><div class="dg-item"><dt>Scan <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Scan manifests for misconfiguration and images for vulnerabilities in CI, and fail on agreed severities.</dd><dd><span class="dg-k">If it fails or is weak:</span> Scan Scan manifests for misconfiguration and images for vulnerabilities in CI, and fail on agreed severities.</dd></div><div class="dg-item"><dt>Limit the blast radius <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run Helm with credentials limited to the target namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using cluster-admin for Helm installs.</dd></div><div class="dg-item"><dt>Secrets <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Do not put secrets in values files committed to Git.</dd><dd><span class="dg-k">If it fails or is weak:</span> Secrets in committed values files.</dd></div></dl></figure>
+<h2 id="incident-the-chart-that-wanted-root">Incident: The chart that wanted root</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An untrusted chart defaulted to privileged containers.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">securityContext: privileged: true</span><span class="ln out">hostPath: /var/run/docker.sock</span><span class="ln out">ClusterRoleBinding to cluster-admin</span></code></pre></div>
+<p>The team had installed the chart with defaults to try it quickly. A scan of the rendered output showed three dangerous settings. They overrode them in values, restricted the install credentials and added admission policies that block privileged pods.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Installing charts with default values unseen</li>
+<li>Unpinned chart and image versions</li>
+<li>Secrets in committed values files</li>
+<li>Using cluster-admin for Helm installs</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/helm/helm-security-and-supply-chain">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/helm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../publishing-and-signing-helm-charts/">Previous: Publishing and signing Helm charts</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

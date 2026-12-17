@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blameless postmortems and toil | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn from incidents without blame, write postmortems that produce real fixes, and identify and eliminate toil. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/postmortems-and-toil/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Blameless postmortems and toil | Site reliability engineering">
+<meta property="og:description" content="Learn from incidents without blame, write postmortems that produce real fixes, and identify and eliminate toil. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/postmortems-and-toil/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Blameless postmortems and toil | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/postmortems-and-toil/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Blameless postmortems and toil","description":"Learn from incidents without blame, write postmortems that produce real fixes, and identify and eliminate toil.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>Blameless postmortems and toil</h1><p class="lede">Learn from incidents without blame, write postmortems that produce real fixes, and identify and eliminate toil.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An incident that teaches nothing will repeat. The postmortem turns a bad night into lasting improvement, but only if people feel safe describing what actually happened. And between incidents, the daily drudgery called toil quietly consumes the time you would need to prevent the next one.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What blameless means and why it matters</li>
+<li>The structure of a useful postmortem</li>
+<li>Writing action items that get done</li>
+<li>Defining and reducing toil</li>
+</ul>
+<h2 id="blameless-does-not-mean-accountability-free">Blameless does not mean accountability-free</h2>
+<p>Complex systems fail because of many contributing factors, not a single careless person. If people are punished for mistakes, they hide them, and the organization loses the knowledge it needs. <strong>Blameless</strong> means we ask &quot;how did our systems, processes and tooling make this mistake easy and its impact large?&quot; rather than &quot;who did it?&quot;</p>
+<aside class="callout callout-why-it-matters"><div class="callout-title">Why it matters</div><p>If an engineer ran a command that took down production, the useful question is why a single command could do that without a confirmation, a dry run, a limited blast radius or a review. Fix the system and the next person is protected, whoever they are.</p>
+</aside>
+<p>Accountability remains. It shows up as owned, tracked action items, not as individual blame.</p>
+<h2 id="structure-of-a-postmortem">Structure of a postmortem</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Section</th>
+<th>Content</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Summary</strong></td>
+<td>Two or three sentences: what broke, for how long, who was affected</td>
+</tr>
+<tr>
+<td><strong>Impact</strong></td>
+<td>Users, requests, revenue, SLO budget consumed</td>
+</tr>
+<tr>
+<td><strong>Timeline</strong></td>
+<td>Timestamped events: detection, escalations, actions, recovery</td>
+</tr>
+<tr>
+<td><strong>Root causes and contributing factors</strong></td>
+<td>The chain of conditions that allowed the incident</td>
+</tr>
+<tr>
+<td><strong>What went well / badly / where we got lucky</strong></td>
+<td>Honest reflection, including luck</td>
+</tr>
+<tr>
+<td><strong>Action items</strong></td>
+<td>Concrete, owned, dated changes</td>
+</tr>
+<tr>
+<td><strong>Lessons learned</strong></td>
+<td>What others can learn</td>
+</tr>
+</tbody></table></div>
+<p>Write it within a few days while memories are fresh. For SEV1 and SEV2 incidents, hold a short review meeting, and publish the document widely so other teams learn from it.</p>
+<h2 id="finding-causes-without-stopping-early">Finding causes without stopping early</h2>
+<p>Use a &quot;five whys&quot; style chain, but treat it as a way to explore branches, not to find one &quot;root cause&quot;.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">Why did checkout fail?            The inventory service returned errors.
+Why did it return errors?         Its database connection pool was exhausted.
+Why was the pool exhausted?       A new query held connections for 6 seconds.
+Why did the query take 6 seconds? A missing index on a new column.
+Why did it reach production?      Load tests used a small dataset; no query-plan check in CI.
+Why was there no alert earlier?   No saturation alert on connection pools.</code></pre></div>
+<p>Each answer reveals a gap you can close: a missing index, a test that did not reflect production data, and missing monitoring. Stopping at &quot;a developer forgot an index&quot; would have fixed nothing systemic.</p>
+<h2 id="action-items-that-get-done">Action items that get done</h2>
+<p>Weak: &quot;Improve monitoring.&quot; Strong:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Action</th>
+<th>Type</th>
+<th>Owner</th>
+<th>Due</th>
+</tr>
+</thead><tbody><tr>
+<td>Add an alert for connection pool saturation above 80% for 5 minutes</td>
+<td>Detect</td>
+<td>Dana</td>
+<td>2026-11-07</td>
+</tr>
+<tr>
+<td>Add a CI step that fails on queries with full table scans in test</td>
+<td>Prevent</td>
+<td>Arun</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>Document the rollback steps in the runbook and rehearse once</td>
+<td>Mitigate</td>
+<td>Mei</td>
+<td>2026-11-14</td>
+</tr>
+</tbody></table></div>
+<p>Prefer actions that prevent, detect or reduce impact over &quot;be more careful&quot;, which is not a control. Track them in the same system as your regular work, and review completion. A postmortem whose actions are never done is theatre.</p>
+<h2 id="toil">Toil</h2>
+<p><strong>Toil</strong> is work that is manual, repetitive, automatable, tactical (reactive), without lasting value, and that grows as the service grows. Restarting a stuck job by hand every week, manually creating accounts, copying certificates: all toil.</p>
+<p>Not toil: engineering projects, design, and the overhead of meetings and planning. Toil is specifically the repetitive operational work that a machine could do.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Reducing toil</th>
+<th>Example</th>
+</tr>
+</thead><tbody><tr>
+<td>Automate the task</td>
+<td>A script or controller replaces the manual procedure</td>
+</tr>
+<tr>
+<td>Remove the cause</td>
+<td>Fix the bug that makes the job stick, rather than restarting it</td>
+</tr>
+<tr>
+<td>Self-service</td>
+<td>Give developers a tool to do the task without a ticket</td>
+</tr>
+<tr>
+<td>Stop doing it</td>
+<td>Some tasks provide no value</td>
+</tr>
+</tbody></table></div>
+<p>A common guideline is to keep toil <strong>below about half</strong> of an operations engineer&#39;s time, and to put the rest into engineering that reduces future toil. Measure it: ask the team to tag time spent, and rank sources of toil by hours per month. Automate the biggest first, and where automation costs more than the toil will ever, do not.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Blameless postmortems and toil fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Blameless does not mean</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Structure of a postmortem</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Finding causes without stopping</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Action items that get done</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Toil</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Blameless does not mean to Structure of a postmortem; 2, Structure of a postmortem to Finding causes without stopping; 3, Finding causes without stopping to Action items that get done; 4, Action items that get done to Toil.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Blameless does not mean <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Complex systems fail because of many contributing factors, not a single careless person.</dd><dd><span class="dg-k">If it fails or is weak:</span> Naming a person as the cause.</dd></div><div class="dg-item"><dt>Structure of a postmortem <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Write it within a few days while memories are fresh.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stopping at one &quot;root cause&quot;.</dd></div><div class="dg-item"><dt>Finding causes without stopping <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use a &quot;five whys&quot; style chain, but treat it as a way to explore branches, not to find one &quot;root cause&quot;.</dd><dd><span class="dg-k">If it fails or is weak:</span> Finding causes without stopping early Use a &quot;five whys&quot; style chain, but treat it as a way to explore branches, not to find one &quot;root...</dd></div><div class="dg-item"><dt>Action items that get done <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Weak: &quot;Improve monitoring.&quot; Strong.</dd><dd><span class="dg-k">If it fails or is weak:</span> Vague actions with no owner or date.</dd></div><div class="dg-item"><dt>Toil <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Toil is work that is manual, repetitive, automatable, tactical (reactive), without lasting value, and that grows as the service grows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting toil crowd out all engineering time.</dd></div></dl></figure>
+<h2 id="incident-the-same-outage-three-times">Incident: the same outage three times</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An expired TLS certificate takes down the customer portal. It is the third certificate expiry in 18 months. The previous two postmortems each recorded the action &quot;be more careful with renewals&quot;.</p>
+</aside>
+<p>The action items never changed the system, so the system produced the same result. Review the earlier documents and look for what a real fix would have been:</p>
+<ul>
+<li><strong>Detect</strong>: alert when any certificate expires in under 21 days, from an external check of the live endpoints</li>
+<li><strong>Prevent</strong>: automate issuance and renewal so no human is in the loop</li>
+<li><strong>Reduce impact</strong>: inventory every certificate and its owner</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect portal.example.com:443 -servername portal.example.com 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Nov 11 09:00:00 2026 GMT</span></code></pre></div>
+<p>A scheduled check like this one, run against every public hostname, gives early warning. Replace the vague action with the three concrete ones, give them owners and dates, and add the certificate renewal to the toil list with a target of zero manual steps. The fourth occurrence never happens.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Naming a person as the cause</li>
+<li>Stopping at one &quot;root cause&quot;</li>
+<li>Vague actions with no owner or date</li>
+<li>Writing the postmortem and never reading it again</li>
+<li>Letting toil crowd out all engineering time</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/postmortems-and-toil">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../incident-response/">Previous: Incident response</a> <a href="../reliability-patterns/">Next: Reliability patterns</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encryption and key management in practice | DevSecOps and security | MARGA by EknathaLabs</title>
+<meta name="description" content="Use encryption at rest, in transit and in use correctly, manage keys with a key management service, rotate and separate duties, and avoid the common mistakes that make encryption useless. Free.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/security/encryption-and-key-management/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Encryption and key management in practice | DevSecOps and security">
+<meta property="og:description" content="Use encryption at rest, in transit and in use correctly, manage keys with a key management service, rotate and separate duties, and avoid the common mistakes that make encryption useless. Free.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/security/encryption-and-key-management/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Encryption and key management in practice | DevSecOps and security","item":"https://marga.eknathalabs.com/skills/security/encryption-and-key-management/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Encryption and key management in practice","description":"Use encryption at rest, in transit and in use correctly, manage keys with a key management service, rotate and separate duties, and avoid the common mistakes that make encryption useless.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"DevSecOps and security","url":"https://marga.eknathalabs.com/skills/security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">DevSecOps and security</a></p><h1>Encryption and key management in practice</h1><p class="lede">Use encryption at rest, in transit and in use correctly, manage keys with a key management service, rotate and separate duties, and avoid the common mistakes that make encryption useless.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Encryption is often treated as a checkbox: &quot;encrypted at rest: yes&quot;. But encryption only protects against specific threats, and its strength rests entirely on how keys are managed. A strongly encrypted database whose key sits next to it in a configuration file is protected against almost nothing. This lesson shows how to use encryption so that it really reduces risk.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What encryption at rest, in transit and in use protect against</li>
+<li>Symmetric and asymmetric keys, hashing and signing in plain terms</li>
+<li>Key management services and envelope encryption</li>
+<li>Rotation, access control and separation of duties</li>
+<li>Common mistakes</li>
+</ul>
+<h2 id="what-it-protects-against">What it protects against</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Kind</th>
+<th>Protects against</th>
+<th>Does not protect against</th>
+</tr>
+</thead><tbody><tr>
+<td>At rest (disks, databases, object storage, backups)</td>
+<td>Lost or stolen disks, access to raw storage, some cloud-side mistakes</td>
+<td>An attacker using valid application credentials, who sees decrypted data</td>
+</tr>
+<tr>
+<td>In transit (TLS between client and server, and between services)</td>
+<td>Eavesdropping and tampering on the network</td>
+<td>A compromised endpoint</td>
+</tr>
+<tr>
+<td>In use (confidential computing)</td>
+<td>A compromised host or hypervisor reading memory</td>
+<td>Application bugs</td>
+</tr>
+<tr>
+<td>Application-level (field encryption)</td>
+<td>Database administrators and anyone with database access</td>
+<td>Compromise of the application&#39;s key</td>
+</tr>
+</tbody></table></div>
+<p>Choose by threat. Encrypt everything at rest by default because it is cheap, but know that it is mainly a compliance and basic-hygiene control.</p>
+<h2 id="building-blocks">Building blocks</h2>
+<ul>
+<li><strong>Symmetric encryption</strong> (such as AES-256-GCM) uses one key to encrypt and decrypt; fast, used for data.</li>
+<li><strong>Asymmetric encryption</strong> uses a public key to encrypt or verify, and a private key to decrypt or sign; used to exchange keys and to prove identity (certificates, signatures).</li>
+<li><strong>Hashing</strong> produces a fixed fingerprint that cannot be reversed; use slow, salted password hashing (Argon2, bcrypt) for passwords, never plain SHA-256.</li>
+<li><strong>Signing</strong> proves who produced data and that it was not changed (used for images, packages and tokens).</li>
+<li><strong>Never invent your own algorithms or modes</strong>; use well-reviewed libraries with safe defaults.</li>
+</ul>
+<h2 id="key-management-and-envelope-encryption">Key management and envelope encryption</h2>
+<p>Use a key management service (a cloud KMS, or a hardware-backed vault) so that keys are created, stored and used inside a protected service. With <strong>envelope encryption</strong>, a data key encrypts the data, and a master key in the KMS encrypts the data key. Applications ask the KMS to decrypt the data key, so the master key never leaves the service and every use is logged and controlled by policy.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws kms generate-data-key --key-id <span class="hljs-built_in">alias</span>/orders --key-spec AES_256</span><span class="ln out"># returns a plaintext key (use, then discard from memory) and an encrypted copy (store next to the data)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws kms decrypt --ciphertext-blob fileb://datakey.enc</span></code></pre></div>
+<h2 id="access-and-separation-of-duties">Access and separation of duties</h2>
+<ul>
+<li>Key policy decides who can use a key and who can administer it; keep these roles separate. The person who manages keys should not be able to read the data, and the application that reads data should not be able to delete keys.</li>
+<li>Grant <code>Decrypt</code> only to the specific roles that need it; deny key deletion except through a reviewed process, and use a waiting period before deletion.</li>
+<li>Use different keys for different data classes and environments, so one leak does not expose everything.</li>
+<li>Log every key use and alert on unusual patterns.</li>
+</ul>
+<h2 id="rotation-and-recovery">Rotation and recovery</h2>
+<p>Rotate keys on a schedule and after suspected exposure. Managed services rotate the master key material automatically while old versions keep decrypting old data. Plan for loss: deleting a key makes data permanently unreadable, which is sometimes the goal (crypto-shredding) and sometimes a disaster. Back up what you must, test recovery, and protect the backup keys.</p>
+<h2 id="tls-everywhere">TLS everywhere</h2>
+<p>Use TLS 1.2 or newer for all connections, including inside the network. Automate certificate issue and renewal and alert on expiry. Verify certificates properly in clients; never turn verification off to &quot;make it work&quot;.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Database disks are encrypted, and an attacker steals the application's database password. Does disk encryption help?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. The database decrypts data for any authenticated user, so the attacker reads the data normally. Disk encryption does not stop use of valid credentials.</p><p>Protect credentials, limit what the application account can read, and consider field-level encryption for the most sensitive data.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Encryption and key management in practice fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">What it protects against</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Building blocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Key management and envelope</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Access and separation of duties</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Rotation and recovery</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">TLS everywhere</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, What it protects against to Building blocks; 2, Building blocks to Key management and envelope; 3, Key management and envelope to Access and separation of duties; 4, Access and separation of duties to Rotation and recovery; 5, Rotation and recovery to TLS everywhere.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What it protects against <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Choose by threat. Encrypt everything at rest by default because it is cheap, but know that it is mainly a compliance and basic-hygiene control.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keys stored with the data they protect.</dd></div><div class="dg-item"><dt>Building blocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Symmetric encryption (such as AES-256-GCM) uses one key to encrypt and decrypt; fast, used for data.</dd><dd><span class="dg-k">If it fails or is weak:</span> - Hashing produces a fixed fingerprint that cannot be reversed; use slow, salted password hashing (Argon2, bcrypt) for passwords, never...</dd></div><div class="dg-item"><dt>Key management and envelope <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use a key management service (a cloud KMS, or a hardware-backed vault) so that keys are created, stored and used inside a protected service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating &quot;encrypted at rest&quot; as protection against all attackers.</dd></div><div class="dg-item"><dt>Access and separation of duties <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Key policy decides who can use a key and who can administer it; keep these roles separate.</dd><dd><span class="dg-k">If it fails or is weak:</span> One key for everything.</dd></div><div class="dg-item"><dt>Rotation and recovery <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rotate keys on a schedule and after suspected exposure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>TLS everywhere <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Use TLS 1.2 or newer for all connections, including inside the network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Disabling certificate verification.</dd></div></dl></figure>
+<h2 id="incident-the-key-in-the-repository">Incident: the key in the repository</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A security scan finds an encryption key in a configuration file in the same repository as the encrypted exports.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -R <span class="hljs-string">&quot;AES_KEY&quot;</span> config/</span><span class="ln out">config/prod.env: AES_KEY=9f2c...e1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3 <span class="hljs-built_in">ls</span> s3://exports-prod/ | <span class="hljs-built_in">head</span> -1</span><span class="ln out">2026-09-30 exports-2026-09.enc</span></code></pre></div>
+<p>Anyone with access to the repository could decrypt every export. The team moved to envelope encryption using a KMS key with a narrow policy, rotated the exposed key, re-encrypted past exports, removed the key from history, and added a secret scanner to the pipeline.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Keys stored with the data they protect</li>
+<li>One key for everything</li>
+<li>Disabling certificate verification</li>
+<li>Treating &quot;encrypted at rest&quot; as protection against all attackers</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/security/encryption-and-key-management">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../detection-and-security-logging/">Previous: Threat detection and security logging</a> <a href="../supply-chain-sboms-and-provenance/">Next: Supply chain security: SBOMs, signing and provenance</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

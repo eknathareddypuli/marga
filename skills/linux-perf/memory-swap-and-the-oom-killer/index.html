@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory, swap and the OOM killer | Linux performance debugging | MARGA by EknathaLabs</title>
+<meta name="description" content="Read memory numbers correctly, tell page cache from real pressure, understand swap and cgroup limits, and diagnose out of memory kills. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-perf/memory-swap-and-the-oom-killer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Memory, swap and the OOM killer | Linux performance debugging">
+<meta property="og:description" content="Read memory numbers correctly, tell page cache from real pressure, understand swap and cgroup limits, and diagnose out of memory kills. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-perf/memory-swap-and-the-oom-killer/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Memory, swap and the OOM killer | Linux performance debugging","item":"https://marga.eknathalabs.com/skills/linux-perf/memory-swap-and-the-oom-killer/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Memory, swap and the OOM killer","description":"Read memory numbers correctly, tell page cache from real pressure, understand swap and cgroup limits, and diagnose out of memory kills.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Linux performance debugging","url":"https://marga.eknathalabs.com/skills/linux-perf/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux performance debugging</a></p><h1>Memory, swap and the OOM killer</h1><p class="lede">Read memory numbers correctly, tell page cache from real pressure, understand swap and cgroup limits, and diagnose out of memory kills.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Memory is the resource most often misread. A server with almost no free memory may be perfectly healthy, and a server with plenty free may still kill a process. Knowing the difference saves you from both false alarms and real outages.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Free, available, cache and buffers</li>
+<li>Swap and what swapping really signals</li>
+<li>Finding which process uses memory</li>
+<li>How the OOM killer and cgroup limits decide</li>
+<li>A diagnosis routine</li>
+</ul>
+<h2 id="free-versus-available">Free versus available</h2>
+<p>Linux uses spare memory for the <strong>page cache</strong>, which holds recently read file data to avoid disk reads. That memory is reclaimed instantly when a program needs it. So the <code>free</code> column is nearly always small on a busy server, and the useful figure is <strong>available</strong>, which is an estimate of how much can be given to programs without swapping.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>free -m</span><span class="ln out">               total        used        free      shared  buff/cache   available</span><span class="ln out">Mem:           15990        6120         310         240        9560        9420</span><span class="ln out">Swap:           2047           0        2047</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Here only 310 MiB is free, but 9420 MiB is available, so the host is fine.</p>
+<h2 id="swap">Swap</h2>
+<p>Swap moves rarely used pages to disk. A little swap in use with no activity is harmless. The warning sign is <strong>swapping in progress</strong>: the <code>si</code> and <code>so</code> columns in <code>vmstat</code> above zero over time, together with high <code>wa</code>, means the system is moving pages back and forth and the application stalls. Many container platforms disable swap, so a node that runs out of memory kills things instead.</p>
+<h2 id="who-is-using-it">Who is using it</h2>
+<p>Resident set size, or RSS, is the memory a process holds in RAM. Proportional set size, or PSS, divides shared pages among their users and sums to a truer total. Use <code>ps</code>, <code>smem</code> or <code>/proc/PID/smaps_rollup</code>, and for the kernel itself look at slab use.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ps -eo pid,<span class="hljs-built_in">comm</span>,rss --<span class="hljs-built_in">sort</span>=-rss | <span class="hljs-built_in">head</span> -10
+grep -E <span class="hljs-string">&#x27;Pss|Rss|Swap&#x27;</span> /proc/4321/smaps_rollup
+grep -E <span class="hljs-string">&#x27;MemAvailable|Slab|Dirty|Mapped&#x27;</span> /proc/meminfo</code></pre></div>
+<p>A process whose RSS grows without bound is a leak, or an unbounded cache. A steadily growing page cache is normal. Growing slab memory points to a kernel object leak or very many open files and connections.</p>
+<h2 id="the-oom-killer">The OOM killer</h2>
+<p>When the kernel cannot find memory, it picks a process to kill, based on a score that grows with memory use and can be adjusted with <code>oom_score_adj</code>. The kill is logged.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | grep -i -E <span class="hljs-string">&#x27;out of memory|killed process&#x27;</span> | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">[Tue Dec  1 09:41:12 2026] Out of memory: Killed process 4121 (java) total-vm:9120344kB, anon-rss:6120110kB, file-rss:0kB</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>In containers the limit is the cgroup&#39;s <code>memory.max</code>. The container is killed when its own usage reaches the limit even if the host has plenty of memory. Check <code>memory.events</code> for the <code>oom_kill</code> count and <code>memory.current</code> for use. Remember that file cache inside the cgroup counts toward the limit but is reclaimed first, so a high <code>memory.current</code> alone does not mean trouble. The <strong>working set</strong> is a better figure.</p>
+<h2 id="setting-limits-sensibly">Setting limits sensibly</h2>
+<p>Set a memory limit above the true peak plus headroom, set the request near the typical use, and make runtimes aware of the limit. Java should use a percentage of container memory for the heap, and Go and Node have settings for their own limits. Leave room for the runtime&#39;s non heap memory, thread stacks and native libraries, or the container will be killed even when the heap looks fine.</p>
+<h2 id="pressure-and-tuning">Pressure and tuning</h2>
+<p>Memory PSI shows stalls from reclaim before the killer acts, and is a good alert. Tune with care: lowering <code>vm.swappiness</code> makes the kernel prefer dropping cache over swapping, and a userspace OOM daemon can act earlier than the kernel. Change one setting at a time and measure. Most memory problems are fixed in the application, not in sysctl.</p>
+<h2 id="a-routine">A routine</h2>
+<p>When memory looks wrong, check available memory and swap activity, then the top RSS processes, then the kernel log for kills, then the cgroup events if a container is involved, and finally the trend over days to separate a leak from a spike.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Memory, swap and the OOM killer</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="83.3" y2="50.0"/><line x1="16.7" y1="83.3" x2="83.3" y2="50.0"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Page cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Applications</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Swap</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Reclaim and OOM killer</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Page cache to Reclaim and OOM killer; 2, Applications to Reclaim and OOM killer; 3, Applications to Swap; 4, Swap to Reclaim and OOM killer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Page cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Reclaimed when needed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mistaken for use.</dd></div><div class="dg-item"><dt>Applications <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Anonymous memory, heap and stacks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leak.</dd></div><div class="dg-item"><dt>Swap <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Cold pages on disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Thrashing.</dd></div><div class="dg-item"><dt>Reclaim and OOM killer <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Frees memory or kills.</dd><dd><span class="dg-k">If it fails or is weak:</span> Limit too low.</dd></div></dl></figure>
+<h2 id="incident-killed-with-memory-to-spare">Incident: Killed with memory to spare</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A Java service was OOM killed repeatedly although the node had gigabytes free.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /sys/fs/cgroup/memory.events</span><span class="ln out">low 0</span><span class="ln out">high 0</span><span class="ln out">max 3102</span><span class="ln out">oom 14</span><span class="ln out">oom_kill 14</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The container limit was 2 GiB and the heap was set to 1.9 GiB, leaving no room for thread stacks, metaspace and native memory. The heap was lowered to 70 percent of the limit, and the dashboard now shows working set against the limit.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading free as the available memory</li>
+<li>Alerting on cache growth</li>
+<li>A heap size equal to the container limit</li>
+<li>Ignoring non heap memory</li>
+<li>Raising limits instead of finding the leak</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-perf/memory-swap-and-the-oom-killer">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-perf">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cpu-profiling-with-perf-and-flame-graphs/">Previous: CPU profiling with perf and flame graphs</a> <a href="../disk-io-and-iostat/">Next: Disk I/O and iostat</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operators and CloudNativePG clusters | Database reliability on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Run PostgreSQL on Kubernetes with an operator, using CloudNativePG as the worked example for clusters, services, users and monitoring. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-databases/operators-and-cloudnativepg-clusters/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Operators and CloudNativePG clusters | Database reliability on Kubernetes">
+<meta property="og:description" content="Run PostgreSQL on Kubernetes with an operator, using CloudNativePG as the worked example for clusters, services, users and monitoring. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-databases/operators-and-cloudnativepg-clusters/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Operators and CloudNativePG clusters | Database reliability on Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-databases/operators-and-cloudnativepg-clusters/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Operators and CloudNativePG clusters","description":"Run PostgreSQL on Kubernetes with an operator, using CloudNativePG as the worked example for clusters, services, users and monitoring.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Database reliability on Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-databases/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Database reliability on Kubernetes</a></p><h1>Operators and CloudNativePG clusters</h1><p class="lede">Run PostgreSQL on Kubernetes with an operator, using CloudNativePG as the worked example for clusters, services, users and monitoring.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An operator turns a short description of a database into running pods, volumes, services and configuration, and keeps them in that state. CloudNativePG is an open source operator for PostgreSQL that does not use a StatefulSet, and manages pods and volumes directly.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The custom resources an operator adds</li>
+<li>A three instance PostgreSQL cluster</li>
+<li>Services for read write and read only traffic</li>
+<li>Users, secrets and configuration</li>
+<li>Watching a cluster&#39;s health</li>
+</ul>
+<h2 id="what-an-operator-adds">What an operator adds</h2>
+<p>An operator installs custom resource definitions and a controller. You create an object of a new kind, here a <strong>Cluster</strong>, and the controller reconciles the world to match: creates the primary, creates replicas from it, creates services and secrets, and replaces a failed member. You manage the database the same way as any other Kubernetes resource, with manifests in Git and review.</p>
+<h2 id="a-cluster">A cluster</h2>
+<p>This manifest asks for three PostgreSQL instances, one primary and two replicas, each with its own volume, on a dedicated storage class.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">postgresql.cnpg.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Cluster</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">data</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">instances:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">storage:</span>
+    <span class="hljs-attr">size:</span> <span class="hljs-string">50Gi</span>
+    <span class="hljs-attr">storageClass:</span> <span class="hljs-string">fast-ssd</span>
+  <span class="hljs-attr">postgresql:</span>
+    <span class="hljs-attr">parameters:</span>
+      <span class="hljs-attr">max_connections:</span> <span class="hljs-string">&quot;200&quot;</span>
+      <span class="hljs-attr">shared_buffers:</span> <span class="hljs-string">1GB</span>
+  <span class="hljs-attr">resources:</span>
+    <span class="hljs-attr">requests:</span>
+      <span class="hljs-attr">cpu:</span> <span class="hljs-string">&quot;2&quot;</span>
+      <span class="hljs-attr">memory:</span> <span class="hljs-string">4Gi</span>
+    <span class="hljs-attr">limits:</span>
+      <span class="hljs-attr">cpu:</span> <span class="hljs-string">&quot;2&quot;</span>
+      <span class="hljs-attr">memory:</span> <span class="hljs-string">4Gi</span>
+  <span class="hljs-attr">affinity:</span>
+    <span class="hljs-attr">enablePodAntiAffinity:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">topologyKey:</span> <span class="hljs-string">topology.kubernetes.io/zone</span>
+  <span class="hljs-attr">bootstrap:</span>
+    <span class="hljs-attr">initdb:</span>
+      <span class="hljs-attr">database:</span> <span class="hljs-string">shop</span>
+      <span class="hljs-attr">owner:</span> <span class="hljs-string">shop</span></code></pre></div>
+<p>The operator picks a default PostgreSQL image. In production pin the image or the major version yourself, so an operator upgrade does not change your database version silently.</p>
+<h2 id="services-and-access">Services and access</h2>
+<p>The operator creates services with predictable names. One service always points at the <strong>primary</strong> for reads and writes, another points at the replicas for read only traffic, and another can target any instance. Applications should use the read write service for writes, and use the read only service for reports and heavy reads, with the understanding that replicas lag a little.</p>
+<p>The operator creates a secret holding the application user&#39;s credentials. Mount it into the application or sync it from your secret manager. Do not copy the password into a manifest.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get svc -n data</span><span class="ln out">NAME         TYPE        CLUSTER-IP     PORT(S)    AGE</span><span class="ln out">shop-db-rw   ClusterIP   10.96.12.40    5432/TCP   3d</span><span class="ln out">shop-db-ro   ClusterIP   10.96.31.7     5432/TCP   3d</span><span class="ln out">shop-db-r    ClusterIP   10.96.88.19    5432/TCP   3d</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<h2 id="configuration-and-users">Configuration and users</h2>
+<p>Server settings live in the cluster manifest so they are reviewed and applied consistently. Roles can be declared in the manifest, and the operator creates and updates them. Network access is controlled by Kubernetes network policy and by the host based rules the operator generates, and TLS between clients and the server is enabled by default with certificates the operator manages.</p>
+<h2 id="monitoring">Monitoring</h2>
+<p>The operator exposes Prometheus metrics for each instance, including replication state, connections and backup status. Alert on a missing primary, replication lag, disk usage above 80 percent, a failing backup, and the age of the last successful archive. Look at the operator&#39;s own events when something is wrong, since it explains what it tried.</p>
+<h2 id="operator-care">Operator care</h2>
+<p>The operator itself is software you must upgrade. Read the release notes before each upgrade, upgrade on a test cluster first, and keep the operator version within the support window of your Kubernetes version. Back up the custom resources as well as the data.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Operators and CloudNativePG clusters</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/><line x1="83.3" y1="16.7" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cluster resource</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Operator</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Primary</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Replicas</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Cluster resource to Operator; 2, Operator to Primary; 3, Operator to Replicas; 4, Primary to Replicas.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Cluster resource <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Desired state in Git.</dd><dd><span class="dg-k">If it fails or is weak:</span> Edited by hand.</dd></div><div class="dg-item"><dt>Operator <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Reconciles pods and volumes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Outdated version.</dd></div><div class="dg-item"><dt>Primary <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Accepts writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Single zone.</dd></div><div class="dg-item"><dt>Replicas <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Stream changes from the primary.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lag.</dd></div></dl></figure>
+<h2 id="incident-the-unpinned-database-image">Incident: The unpinned database image</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An operator upgrade moved a cluster to a new PostgreSQL minor image and a query plan regressed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get cluster shop-db -n data -o jsonpath=<span class="hljs-string">&#x27;{.status.image}&#x27;</span></span><span class="ln out">ghcr.io/cloudnative-pg/postgresql:17.4</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The manifest did not set an image, so the default changed with the operator. The team pinned the image by tag and digest, tested minor updates on a replica cluster first, and added the version to the dashboard.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving the image to the operator default</li>
+<li>Using the read write service for heavy reporting</li>
+<li>Copying credentials into manifests</li>
+<li>Replicas in the same zone as the primary</li>
+<li>No alert on the operator or on backups</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-databases/operators-and-cloudnativepg-clusters">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-databases">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../should-your-database-run-on-kubernetes/">Previous: Should your database run on Kubernetes</a> <a href="../storage-wal-archiving-and-backups/">Next: Storage, WAL archiving and backups</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

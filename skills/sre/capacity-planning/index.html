@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capacity planning and performance testing | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Forecast demand, find a service's limits with load tests, plan headroom and N+1 redundancy, and connect capacity to cost and to autoscaling. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/capacity-planning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Capacity planning and performance testing | Site reliability engineering">
+<meta property="og:description" content="Forecast demand, find a service's limits with load tests, plan headroom and N+1 redundancy, and connect capacity to cost and to autoscaling. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/capacity-planning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Capacity planning and performance testing | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/capacity-planning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Capacity planning and performance testing","description":"Forecast demand, find a service's limits with load tests, plan headroom and N+1 redundancy, and connect capacity to cost and to autoscaling.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>Capacity planning and performance testing</h1><p class="lede">Forecast demand, find a service's limits with load tests, plan headroom and N+1 redundancy, and connect capacity to cost and to autoscaling.</p><p class="small">12 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Running out of capacity is an avoidable outage. Having too much wastes money. Capacity planning is the discipline of knowing how much load your system can carry, how fast demand is growing and how long it takes to add more.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Demand forecasting from real traffic data</li>
+<li>Load, stress and soak testing</li>
+<li>Headroom, N+1 and failure-domain planning</li>
+<li>Lead times, autoscaling and cost</li>
+</ul>
+<h2 id="know-your-demand">Know your demand</h2>
+<p>Start with measurements: requests per second (peak, not average), growth over months, and seasonal events such as sales or month-end processing. Use Prometheus to see the trend:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">max_over_time</span>(<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;shop-api&quot;</span>}[<span class="hljs-number">5</span>m]))[<span class="hljs-number">7</span>d:<span class="hljs-number">5</span>m])</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">predict_linear</span>(node_filesystem_avail_bytes{<span class="hljs-attr">mountpoint</span>=<span class="hljs-string">&quot;/data&quot;</span>}[<span class="hljs-number">7</span>d], <span class="hljs-number">14</span> * <span class="hljs-number">24</span> * <span class="hljs-number">3600</span>) &lt; <span class="hljs-number">0</span></code></pre></div>
+<p>The second query forecasts when a disk will fill, based on the last week of growth. Combine technical trends with business input: product launches, marketing campaigns and customer onboarding all change demand in ways history cannot show.</p>
+<h2 id="find-the-limits">Find the limits</h2>
+<p>You cannot plan capacity without knowing what one unit can handle. Test it.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Test</th>
+<th>Question it answers</th>
+</tr>
+</thead><tbody><tr>
+<td>Load</td>
+<td>Does the system meet its SLO at the expected peak?</td>
+</tr>
+<tr>
+<td>Stress</td>
+<td>At what load does it break, and how does it fail?</td>
+</tr>
+<tr>
+<td>Soak</td>
+<td>Does it stay healthy for hours? (finds leaks)</td>
+</tr>
+<tr>
+<td>Spike</td>
+<td>Can it handle a sudden jump?</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">import http from &#x27;k6/http&#x27;;
+import { check } from &#x27;k6&#x27;;
+
+export const options = {
+  stages: [
+    { duration: &#x27;2m&#x27;, target: 100 },
+    { duration: &#x27;5m&#x27;, target: 100 },
+    { duration: &#x27;2m&#x27;, target: 300 },
+    { duration: &#x27;5m&#x27;, target: 300 },
+    { duration: &#x27;2m&#x27;, target: 0 },
+  ],
+  thresholds: {
+    http_req_failed: [&#x27;rate&lt;0.01&#x27;],
+    http_req_duration: [&#x27;p(95)&lt;400&#x27;],
+  },
+};
+
+export default function () {
+  const r = http.get(&#x27;https://staging.example.com/api/products&#x27;);
+  check(r, { ok: (res) =&gt; res.status === 200 });
+}</code></pre></div>
+<p>Run load tests against an environment that resembles production, never against production data without protection. Watch the saturation signals during the test: CPU, memory, connection pools, queue depth and database load. The first resource to saturate is the bottleneck, and the number to remember is the throughput at which latency starts to exceed the SLO, not the point of total failure.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>k6 run loadtest.js</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -n shop --sort-by=cpu | <span class="hljs-built_in">head</span> -5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get hpa -n shop -w</span></code></pre></div>
+<h2 id="headroom-and-redundancy">Headroom and redundancy</h2>
+<p>If one instance handles 200 requests per second at the SLO, and peak demand is 900, you need five instances for the load. Add:</p>
+<ul>
+<li><strong>Headroom</strong> for growth and bursts, commonly 20 to 30 percent</li>
+<li><strong>N+1 or N+2</strong> so that losing one node or one zone does not take you over capacity</li>
+<li><strong>Failure-domain thinking</strong>: with three zones, losing one leaves 67 percent of capacity, so each zone must be sized to carry half the peak alone</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">peak load            900 rps
+per-instance limit   200 rps at SLO
+needed for load      5 instances
+with 25% headroom    6 instances
+survive loss of 1 of 3 zones (2 zones carry all): 3 per zone = 9 instances</code></pre></div>
+<p>The last line shows why &quot;survive a zone failure&quot; is the most expensive requirement and deserves an explicit decision rather than an accident.</p>
+<h2 id="lead-time-and-autoscaling">Lead time and autoscaling</h2>
+<p>Capacity must arrive before demand. Ask how long it takes to add some: autoscaling takes minutes, ordering hardware or a large cloud commitment takes weeks, and database sharding takes months. Plan based on the <strong>longest lead time</strong> among the resources a service depends on.</p>
+<p>Autoscaling covers short-term variation, but it does not remove the need for planning: quotas, subnet addresses, database connections and downstream services all have limits that autoscaling will hit.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query <span class="hljs-string">&#x27;Quota.Value&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe quota -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-subnets --subnet-ids subnet-0abc --query <span class="hljs-string">&#x27;Subnets[0].AvailableIpAddressCount&#x27;</span></span></code></pre></div>
+<h2 id="capacity-and-cost">Capacity and cost</h2>
+<p>Review utilisation regularly. Persistently low usage means over-provisioning, and persistently high usage means risk. Use commitments such as reserved capacity or savings plans for the steady base, on-demand or spot for the variable part, and tag resources so cost is attributed to the teams who control it.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Capacity planning and performance testing fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Know your demand</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Find the limits</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Headroom and redundancy</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Lead time and autoscaling</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Capacity and cost</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Know your demand to Find the limits; 2, Find the limits to Headroom and redundancy; 3, Headroom and redundancy to Lead time and autoscaling; 4, Lead time and autoscaling to Capacity and cost.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Know your demand <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Start with measurements: requests per second (peak, not average), growth over months, and seasonal events such as sales or month-end processing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forecasting only from history, with no input from the business.</dd></div><div class="dg-item"><dt>Find the limits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You cannot plan capacity without knowing what one unit can handle.</dd><dd><span class="dg-k">If it fails or is weak:</span> Planning for average load instead of peak.</dd></div><div class="dg-item"><dt>Headroom and redundancy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If one instance handles 200 requests per second at the SLO, and peak demand is 900, you need five instances for the load.</dd><dd><span class="dg-k">If it fails or is weak:</span> No headroom or N+1, so one failure causes an overload.</dd></div><div class="dg-item"><dt>Lead time and autoscaling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Capacity must arrive before demand. Ask how long it takes to add some: autoscaling takes minutes, ordering hardware or a large cloud commitment takes weeks, and database...</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring quotas and address space limits.</dd></div><div class="dg-item"><dt>Capacity and cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Review utilisation regularly. Persistently low usage means over-provisioning, and persistently high usage means risk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-launch-day-that-overwhelmed-the-database">Incident: the launch day that overwhelmed the database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Marketing launches a campaign without telling engineering. Web servers autoscale from 10 to 60 instances within minutes, but the database hits its connection limit of 500, queries queue up, and every instance starts failing health checks. The site is down for the launch.</p>
+</aside>
+<p>Autoscaling the stateless tier moved the bottleneck to the shared database.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h db.internal -c <span class="hljs-string">&quot;select count(*) from pg_stat_activity;&quot;</span></span><span class="ln out"> count</span><span class="ln out">-------</span><span class="ln out">   498</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h db.internal -c <span class="hljs-string">&quot;show max_connections;&quot;</span></span></code></pre></div>
+<p>Immediate mitigation: cap the Deployment&#39;s maximum replicas, shed load with a queue or cached pages, and scale the database or add a connection pooler such as PgBouncer. Long term: load-test the whole path including dependencies, set autoscaling maximums from the weakest dependency, and add a launch checklist that gives engineering notice of expected traffic.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Planning for average load instead of peak</li>
+<li>Testing only the stateless tier</li>
+<li>No headroom or N+1, so one failure causes an overload</li>
+<li>Ignoring quotas and address space limits</li>
+<li>Forecasting only from history, with no input from the business</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/capacity-planning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../on-call/">Previous: Running a healthy on-call rotation</a> <a href="../chaos-engineering-and-game-days/">Next: Chaos engineering, game days and disaster recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

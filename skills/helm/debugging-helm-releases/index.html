@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Helm releases, hooks and tests | Helm for beginners | MARGA by EknathaLabs</title>
+<meta name="description" content="Diagnose failed installs and upgrades: render errors, stuck releases, hook problems and drift, and verify releases with helm test. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/helm/debugging-helm-releases/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Helm releases, hooks and tests | Helm for beginners">
+<meta property="og:description" content="Diagnose failed installs and upgrades: render errors, stuck releases, hook problems and drift, and verify releases with helm test. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/helm/debugging-helm-releases/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Helm releases, hooks and tests | Helm for beginners","item":"https://marga.eknathalabs.com/skills/helm/debugging-helm-releases/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Helm releases, hooks and tests","description":"Diagnose failed installs and upgrades: render errors, stuck releases, hook problems and drift, and verify releases with helm test.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Helm for beginners","url":"https://marga.eknathalabs.com/skills/helm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Helm for beginners</a></p><h1>Debugging Helm releases, hooks and tests</h1><p class="lede">Diagnose failed installs and upgrades: render errors, stuck releases, hook problems and drift, and verify releases with helm test.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Helm failures come in a few families: the template does not render, the manifests render but Kubernetes rejects them, the manifests apply but the pods never become ready, or the release itself is stuck in a bad state. Each has a distinct signature and a distinct tool. A short checklist saves a lot of time and avoids the worst reflex, which is deleting things until it works.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Separate render errors from API errors and rollout errors</li>
+<li>Fix a release stuck in pending-upgrade</li>
+<li>Understand hooks and use helm test</li>
+<li>Detect drift and compare with helm diff</li>
+</ul>
+<h2 id="where-did-it-fail">Where did it fail?</h2>
+<p>Work from the left of this pipeline: render, validate, apply, roll out.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm lint ./chart -f values.yaml
+helm template rel ./chart -f values.yaml --debug | less     <span class="hljs-comment"># render problems</span>
+helm template rel ./chart -f values.yaml | kubectl apply --dry-run=server -f -   <span class="hljs-comment"># API problems</span>
+helm upgrade rel ./chart -f values.yaml --<span class="hljs-built_in">wait</span> --<span class="hljs-built_in">timeout</span> 5m --debug
+kubectl get events -n NS --sort-by=.lastTimestamp | <span class="hljs-built_in">tail</span>
+kubectl rollout status deploy/NAME -n NS
+kubectl describe pod POD -n NS</code></pre></div>
+<p>A message like <code>YAML parse error</code> or <code>nil pointer evaluating interface</code> is a <strong>render</strong> problem (look at the template and values). <code>unknown field</code> or <code>invalid value</code> is an <strong>API</strong> problem (the manifest is wrong for the cluster version). <code>timed out waiting for the condition</code> is a <strong>rollout</strong> problem: the objects were accepted but pods are not ready, so debug them with kubectl as in the Kubernetes debugging lesson.</p>
+<h2 id="stuck-releases">Stuck releases</h2>
+<p>If an upgrade was interrupted (a CI job was killed), the release can stay in <code>pending-upgrade</code> or <code>pending-install</code>, and the next command says <code>another operation (install/upgrade/rollback) is in progress</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm <span class="hljs-built_in">history</span> rel -n NS            <span class="hljs-comment"># find the stuck revision and the last deployed one</span>
+helm rollback rel 7 -n NS         <span class="hljs-comment"># roll back to the last good revision (often fixes it)</span>
+<span class="hljs-comment"># last resort: remove the stuck revision record, never the workload</span>
+kubectl delete secret sh.helm.release.v1.rel.v9 -n NS</code></pre></div>
+<p>Deleting the release Secret of the stuck revision removes only Helm&#39;s record of it. Do this only after checking the history, and prefer a rollback. Also look for <strong>ownership errors</strong>, such as <code>invalid ownership metadata</code>, which mean an object already exists and was created outside this release: adopt it with the Helm labels and annotations or remove the duplicate.</p>
+<h2 id="hooks-and-tests">Hooks and tests</h2>
+<p>Hooks run Jobs or Pods at points in the lifecycle, marked by annotations:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">annotations:</span>
+    <span class="hljs-attr">&quot;helm.sh/hook&quot;:</span> <span class="hljs-string">pre-upgrade</span>
+    <span class="hljs-attr">&quot;helm.sh/hook-weight&quot;:</span> <span class="hljs-string">&quot;0&quot;</span>
+    <span class="hljs-attr">&quot;helm.sh/hook-delete-policy&quot;:</span> <span class="hljs-string">before-hook-creation,hook-succeeded</span></code></pre></div>
+<p>Common uses are database migrations (<code>pre-upgrade</code>) and cleanup. Hooks are not part of the release&#39;s tracked objects, so they are not removed on uninstall unless the delete policy says so. A hook that fails fails the whole upgrade: check its Job logs. Chart tests are Pods with <code>helm.sh/hook: test</code>; run them with <code>helm test rel -n NS</code> as a smoke test after each deploy.</p>
+<h2 id="drift-and-diff">Drift and diff</h2>
+<p>Someone edited a Deployment with kubectl, and the next upgrade surprises everyone. Compare before you apply:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm plugin install PLUGIN_URL   <span class="hljs-comment"># install once; see the plugin project page</span>
+helm diff upgrade rel ./chart -f values.yaml -n NS
+helm get manifest rel -n NS | kubectl diff -f -</code></pre></div>
+<p>The diff plugin shows what an upgrade would change in the cluster compared with the stored release. Add it to the pipeline, and consider an operator or controller that continuously applies the chart from version control so the cluster state is always reconciled to what was reviewed. Keep <code>kubectl edit</code> for investigations, not for production changes.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A release is stuck in pending-upgrade after a CI job was killed. What do you try first, and what is the last resort?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> First check helm history and roll back to the last deployed revision. As a last resort delete the stuck revision's release Secret, which removes Helm's record only.</p><p>Prefer rollback; do not delete the workload.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging Helm releases, hooks and tests fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Where did it fail?</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stuck releases</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hooks and tests</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Drift and diff</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Where did it fail? to Stuck releases; 2, Stuck releases to Hooks and tests; 3, Hooks and tests to Drift and diff.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Where did it fail? <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Work from the left of this pipeline: render, validate, apply, roll out.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing pipeline jobs during a helm operation.</dd></div><div class="dg-item"><dt>Stuck releases <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If an upgrade was interrupted (a CI job was killed), the release can stay in pending-upgrade or pending-install, and the next command says another operation...</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting resources by hand to make an upgrade pass.</dd></div><div class="dg-item"><dt>Hooks and tests <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Hooks run Jobs or Pods at points in the lifecycle, marked by annotations.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring failed hooks.</dd></div><div class="dg-item"><dt>Drift and diff <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Someone edited a Deployment with kubectl, and the next upgrade surprises everyone.</dd><dd><span class="dg-k">If it fails or is weak:</span> Making manual edits in the cluster.</dd></div></dl></figure>
+<h2 id="incident-another-operation-is-in-progress">Incident: Another operation is in progress</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pipeline failed on every run after a runner was terminated in the middle of a deploy.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>helm upgrade --install shop-web acme/web -n shop -f values-prod.yaml</span><span class="ln out">Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>helm <span class="hljs-built_in">history</span> shop-web -n shop | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">8   Mon Jan 5 10:10:01 2026  deployed         web-2.4.1  1.8.2  Upgrade complete</span><span class="ln out">9   Mon Jan 5 10:21:33 2026  pending-upgrade  web-2.4.2  1.8.3  Preparing upgrade</span></code></pre></div>
+<p>Revision 9 had been left pending when the runner died. A rollback to revision 8 reset the state, and the next upgrade succeeded. The team then set a pipeline timeout that is longer than helm&#39;s own timeout, so the job is not killed mid-flight, added --atomic, and wrote this procedure in the runbook so on-call does not delete anything it does not understand.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Deleting resources by hand to make an upgrade pass</li>
+<li>Killing pipeline jobs during a helm operation</li>
+<li>Ignoring failed hooks</li>
+<li>Making manual edits in the cluster</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/helm/debugging-helm-releases">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/helm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dependencies-subcharts-and-registries/">Previous: Dependencies, subcharts and registries</a> <a href="../testing-and-linting-helm-charts/">Next: Testing and linting Helm charts</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

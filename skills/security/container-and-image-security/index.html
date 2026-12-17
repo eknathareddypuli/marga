@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container and image security | DevSecOps and security | MARGA by EknathaLabs</title>
+<meta name="description" content="Build minimal images, run as a non-root user with dropped capabilities, scan and sign, and use runtime controls to limit what a compromised container can do. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/security/container-and-image-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Container and image security | DevSecOps and security">
+<meta property="og:description" content="Build minimal images, run as a non-root user with dropped capabilities, scan and sign, and use runtime controls to limit what a compromised container can do. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/security/container-and-image-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Container and image security | DevSecOps and security","item":"https://marga.eknathalabs.com/skills/security/container-and-image-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Container and image security","description":"Build minimal images, run as a non-root user with dropped capabilities, scan and sign, and use runtime controls to limit what a compromised container can do.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"DevSecOps and security","url":"https://marga.eknathalabs.com/skills/security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">DevSecOps and security</a></p><h1>Container and image security</h1><p class="lede">Build minimal images, run as a non-root user with dropped capabilities, scan and sign, and use runtime controls to limit what a compromised container can do.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A container is a process with a fence around it, and the fence is only as strong as its settings. A default container often runs as root, has more Linux capabilities than it needs, can write anywhere in its filesystem, and ships with a shell and package manager an attacker can use. Hardening removes those conveniences one by one so that a bug in the application has less to work with.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choosing and maintaining a minimal base image</li>
+<li>Running with a non-root user and fewer privileges</li>
+<li>Runtime restrictions: read-only filesystems, capabilities, seccomp</li>
+<li>Image scanning and registry policy</li>
+<li>What not to do: privileged mode and the Docker socket</li>
+</ul>
+<h2 id="start-with-less">Start with less</h2>
+<p>Every package in an image is something to patch and something an attacker can use. Prefer a slim or distroless base with no shell, build with a multi-stage Dockerfile so compilers stay behind, and rebuild regularly to pick up fixes. Pin the version, and use a <code>.dockerignore</code> file so that credentials and local files never enter the build context.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">FROM</span> golang:<span class="hljs-number">1.27</span> AS build
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /src</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> . .</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> CGO_ENABLED=0 go build -o /out/server .</span>
+
+<span class="hljs-keyword">FROM</span> gcr.io/distroless/static:nonroot
+<span class="hljs-keyword">COPY</span><span class="language-bash"> --from=build /out/server /server</span>
+<span class="hljs-keyword">USER</span> <span class="hljs-number">65532</span>:<span class="hljs-number">65532</span>
+<span class="hljs-keyword">ENTRYPOINT</span><span class="language-bash"> [<span class="hljs-string">&quot;/server&quot;</span>]</span></code></pre></div>
+<h2 id="do-not-run-as-root">Do not run as root</h2>
+<p>If the process runs as root inside the container and an escape bug exists, the attacker may be root on the host. Set <code>USER</code> to an unprivileged ID and make sure files the app must write are owned by that user. In Kubernetes enforce it with <code>runAsNonRoot: true</code>.</p>
+<h2 id="runtime-restrictions">Runtime restrictions</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run --<span class="hljs-built_in">rm</span> \
+  --read-only --tmpfs /tmp \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --pids-limit 200 --memory 256m \
+  registry.example.com/shop-api:1.8.2</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead><tbody><tr>
+<td>Read-only root filesystem</td>
+<td>An attacker cannot drop tools or change binaries</td>
+</tr>
+<tr>
+<td>Drop all capabilities</td>
+<td>Removes special powers such as raw network access</td>
+</tr>
+<tr>
+<td>no-new-privileges</td>
+<td>Blocks setuid programs from gaining rights</td>
+</tr>
+<tr>
+<td>Seccomp profile</td>
+<td>Limits which system calls the process may make</td>
+</tr>
+<tr>
+<td>Memory and process limits</td>
+<td>Stop one container from starving the host</td>
+</tr>
+</tbody></table></div>
+<h2 id="scanning-and-registry-policy">Scanning and registry policy</h2>
+<p>Scan in the build and again in the registry, since new advisories appear daily. Keep a private registry, allow only approved base images, sign images, and have the cluster verify signatures at admission. Remove old tags that nobody should deploy.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> What does this command do, and why is it dangerous?</p><pre class="predict-code" tabindex="0"><code>docker run -v /var/run/docker.sock:/var/run/docker.sock tools/build-agent</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It gives the container full control of the Docker daemon on the host, which is equivalent to root access on the host.</p><p>From inside, the process can start a privileged container with the host filesystem mounted. Use rootless builders, a remote build service, or a daemonless tool instead.</p></div></div>
+<aside class="callout callout-danger"><div class="callout-title">Danger</div><p>Never use <code>--privileged</code> or mount the Docker socket into an application container. Both give the container control of the host.</p>
+</aside>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Container and image security fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Start with less</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Do not run as root</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Runtime restrictions</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Scanning and registry policy</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Start with less to Do not run as root; 2, Do not run as root to Runtime restrictions; 3, Runtime restrictions to Scanning and registry policy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Start with less <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every package in an image is something to patch and something an attacker can use.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding a shell and debugging tools to the production image.</dd></div><div class="dg-item"><dt>Do not run as root <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If the process runs as root inside the container and an escape bug exists, the attacker may be root on the host.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running as root because it was the default.</dd></div><div class="dg-item"><dt>Runtime restrictions <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Scanning only at build time and never again.</dd></div><div class="dg-item"><dt>Scanning and registry policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Scan in the build and again in the registry, since new advisories appear daily.</dd><dd><span class="dg-k">If it fails or is weak:</span> Passing secrets with build arguments or ENV.</dd></div></dl></figure>
+<h2 id="incident-the-shell-in-the-web-container">Incident: the shell in the web container</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A runtime alert reports an interactive shell started inside a production web container, followed by a download of an unknown binary.</p>
+</aside>
+<p>The container ran as root with a writable filesystem and a package manager, which made the attacker&#39;s work easy. Check what the container was allowed to do, then replace it with a hardened one.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect web --format <span class="hljs-string">&#x27;user={{.Config.User}} readonly={{.HostConfig.ReadonlyRootfs}} caps={{.HostConfig.CapDrop}}&#x27;</span></span><span class="ln out">user= readonly=false caps=[]</span></code></pre></div>
+<p>The empty user means root, and nothing was dropped. The fix is a distroless image, a non-root user, a read-only filesystem and dropped capabilities, so that the same bug leads nowhere.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running as root because it was the default</li>
+<li>Adding a shell and debugging tools to the production image</li>
+<li>Passing secrets with build arguments or <code>ENV</code></li>
+<li>Scanning only at build time and never again</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/security/container-and-image-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../securing-the-pipeline/">Previous: Securing the delivery pipeline and supply chain</a> <a href="../kubernetes-security/">Next: Kubernetes security</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

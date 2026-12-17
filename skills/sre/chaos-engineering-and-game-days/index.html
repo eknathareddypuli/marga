@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaos engineering, game days and disaster recovery | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Practise failure on purpose with controlled experiments and game days, test backups and failover, and set recovery objectives you have actually proved. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/chaos-engineering-and-game-days/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Chaos engineering, game days and disaster recovery | Site reliability engineering">
+<meta property="og:description" content="Practise failure on purpose with controlled experiments and game days, test backups and failover, and set recovery objectives you have actually proved. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/chaos-engineering-and-game-days/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Chaos engineering, game days and disaster recovery | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/chaos-engineering-and-game-days/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Chaos engineering, game days and disaster recovery","description":"Practise failure on purpose with controlled experiments and game days, test backups and failover, and set recovery objectives you have actually proved.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>Chaos engineering, game days and disaster recovery</h1><p class="lede">Practise failure on purpose with controlled experiments and game days, test backups and failover, and set recovery objectives you have actually proved.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Systems fail in ways nobody predicted, usually at the worst time. You can discover the weaknesses during a calm Tuesday afternoon with the whole team watching, or at 03:00 with customers watching. <strong>Chaos engineering</strong> and <strong>game days</strong> choose the first option.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The chaos experiment loop and how to keep it safe</li>
+<li>Running a game day</li>
+<li>Tools for injecting failure in Kubernetes and cloud</li>
+<li>Disaster recovery: RTO, RPO and proving your backups</li>
+</ul>
+<h2 id="the-experiment-loop">The experiment loop</h2>
+<p>Chaos engineering is not breaking things at random. It is the scientific method applied to production readiness.</p>
+<ol>
+<li><strong>Define steady state</strong>: measurable behaviour that means &quot;healthy&quot;, such as the checkout success rate and p95 latency</li>
+<li><strong>Form a hypothesis</strong>: &quot;If one API Pod is killed, checkout success stays above 99.9 percent&quot;</li>
+<li><strong>Limit the blast radius</strong>: start small, in staging or on a slice of traffic, with a clear way to stop</li>
+<li><strong>Inject the failure</strong></li>
+<li><strong>Observe</strong> against the steady state, and compare with the hypothesis</li>
+<li><strong>Learn and fix</strong>, then repeat with a larger failure</li>
+</ol>
+<p>An experiment that confirms the hypothesis is a success: you have evidence of resilience. An experiment that fails is a bigger success, since you found the weakness cheaply.</p>
+<h2 id="safety-rules">Safety rules</h2>
+<ul>
+<li>Have a <strong>hypothesis, an owner and an abort condition</strong> before starting (for example &quot;stop if the error rate exceeds 2 percent&quot;)</li>
+<li>Announce the experiment, and avoid running during incidents, releases or peak traffic</li>
+<li>Make sure monitoring and the stop button work first</li>
+<li>Begin in non-production, then production with a small scope</li>
+<li>Never test what you could not recover from</li>
+</ul>
+<h2 id="injecting-failure">Injecting failure</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl delete pod -l app=shop-api -n shop --field-selector=status.phase=Running --<span class="hljs-built_in">wait</span>=<span class="hljs-literal">false</span> | <span class="hljs-built_in">head</span> -1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -w</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl drain worker-3 --ignore-daemonsets --delete-emptydir-data</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl uncordon worker-3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> tc qdisc add dev eth0 root netem delay 200ms loss 2%</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> tc qdisc del dev eth0 root</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>stress-ng --cpu 4 --<span class="hljs-built_in">timeout</span> 120s</span></code></pre></div>
+<p>Dedicated tools make experiments repeatable and safer. <strong>Chaos Mesh</strong> and <strong>LitmusChaos</strong> run experiments as Kubernetes resources, and cloud providers offer <strong>AWS Fault Injection Service</strong> and <strong>Azure Chaos Studio</strong>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">chaos-mesh.org/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PodChaos</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">kill-one-api-pod</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">chaos-testing</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">action:</span> <span class="hljs-string">pod-kill</span>
+  <span class="hljs-attr">mode:</span> <span class="hljs-string">one</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">namespaces:</span> [<span class="hljs-string">&quot;shop&quot;</span>]
+    <span class="hljs-attr">labelSelectors:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">duration:</span> <span class="hljs-string">&quot;60s&quot;</span></code></pre></div>
+<p>Useful failures to rehearse: a Pod or node dying, a zone becoming unavailable, a dependency returning errors or becoming slow, DNS failing, a disk filling, a certificate expiring and an expired credential.</p>
+<h2 id="game-days">Game days</h2>
+<p>A <strong>game day</strong> is a scheduled exercise where the team responds to a simulated failure, practising the human side: detection, communication, escalation and runbooks.</p>
+<ol>
+<li>Pick a scenario drawn from past incidents or from a risk review, for example &quot;primary database fails over&quot;</li>
+<li>Assign roles: a facilitator who injects events, the responders, an observer taking notes</li>
+<li>Run it: the facilitator reveals symptoms step by step, and responders use normal tools and runbooks</li>
+<li>Debrief within a day: what worked, what was slow, what runbook was wrong?</li>
+<li>Track fixes like any other work</li>
+</ol>
+<p>The result is rarely a technical finding alone. You will learn that the runbook refers to a dashboard that no longer exists, or that only one person knows the failover procedure.</p>
+<h2 id="disaster-recovery">Disaster recovery</h2>
+<p>Two numbers define what you must achieve:</p>
+<ul>
+<li><strong>RTO</strong> (recovery time objective): how long the service may be down</li>
+<li><strong>RPO</strong> (recovery point objective): how much data you may lose, measured in time</li>
+</ul>
+<p>A backup strategy is only as good as its <strong>last successful restore test</strong>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Strategy</th>
+<th>Typical RTO</th>
+<th>Cost</th>
+</tr>
+</thead><tbody><tr>
+<td>Backup and restore</td>
+<td>Hours</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>Pilot light (core running, rest scaled down)</td>
+<td>Tens of minutes</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>Warm standby</td>
+<td>Minutes</td>
+<td>Higher</td>
+</tr>
+<tr>
+<td>Active-active multi-region</td>
+<td>Near zero</td>
+<td>Highest</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds describe-db-snapshots --db-instance-identifier shop-prod --query <span class="hljs-string">&#x27;DBSnapshots[-1].[SnapshotCreateTime,Status]&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds restore-db-instance-from-db-snapshot --db-instance-identifier shop-restore-test --db-snapshot-identifier shop-prod-2025-06-02</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h shop-restore-test.abc.eu-west-1.rds.amazonaws.com -U app -c <span class="hljs-string">&quot;select count(*) from orders;&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds delete-db-instance --db-instance-identifier shop-restore-test --skip-final-snapshot</span></code></pre></div>
+<p>Automate this restore test on a schedule and alert if it fails. Measure the actual time and compare it with the RTO.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Chaos engineering, game days and disaster recovery fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The experiment loop</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Safety rules</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Injecting failure</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Game days</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Disaster recovery</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The experiment loop to Safety rules; 2, Safety rules to Injecting failure; 3, Injecting failure to Game days; 4, Game days to Disaster recovery.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The experiment loop <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Chaos engineering is not breaking things at random.</dd><dd><span class="dg-k">If it fails or is weak:</span> Game days that nobody follows up with fixes.</dd></div><div class="dg-item"><dt>Safety rules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Have a hypothesis, an owner and an abort condition before starting (for example &quot;stop if the error rate exceeds 2 percent&quot;).</dd><dd><span class="dg-k">If it fails or is weak:</span> Running experiments without a hypothesis or abort condition.</dd></div><div class="dg-item"><dt>Injecting failure <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Dedicated tools make experiments repeatable and safer.</dd><dd><span class="dg-k">If it fails or is weak:</span> Chaos testing before basic monitoring works.</dd></div><div class="dg-item"><dt>Game days <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A game day is a scheduled exercise where the team responds to a simulated failure, practising the human side: detection, communication, escalation and runbooks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stating RTO and RPO that have never been measured.</dd></div><div class="dg-item"><dt>Disaster recovery <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Two numbers define what you must achieve.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a successful backup job as proof of restorability.</dd></div></dl></figure>
+<h2 id="incident-the-backup-that-did-not-restore">Incident: the backup that did not restore</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The primary database is corrupted by a faulty migration. The team starts the restore, and discovers the nightly backups have been empty files for five weeks because a credential expired and the job reported success anyway. The newest usable copy is from a month ago.</p>
+</aside>
+<p>The problem is untested backups and a job that ignored its own errors. Recovery uses whatever remains:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3 <span class="hljs-built_in">ls</span> s3://acme-backups/shop/ --human-readable | <span class="hljs-built_in">tail</span> -5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds describe-db-snapshots --snapshot-type automated --query <span class="hljs-string">&#x27;DBSnapshots[].[DBSnapshotIdentifier,SnapshotCreateTime]&#x27;</span> --output text | <span class="hljs-built_in">tail</span> -3</span></code></pre></div>
+<p>Fall back to the cloud provider&#39;s automated snapshots and point-in-time recovery, accept the data loss that remains and tell stakeholders plainly. Then fix the process: backup jobs must fail loudly, a scheduled restore test must verify row counts, alerts must fire on backup size anomalies, and a quarterly game day must exercise the full restore.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running experiments without a hypothesis or abort condition</li>
+<li>Chaos testing before basic monitoring works</li>
+<li>Treating a successful backup job as proof of restorability</li>
+<li>Game days that nobody follows up with fixes</li>
+<li>Stating RTO and RPO that have never been measured</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/chaos-engineering-and-game-days">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../capacity-planning/">Previous: Capacity planning and performance testing</a> <a href="../change-management-and-releases/">Next: Change management, release engineering and progressive delivery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

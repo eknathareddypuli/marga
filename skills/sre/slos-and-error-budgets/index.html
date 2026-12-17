@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLIs, SLOs and error budgets | Site reliability engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Define reliability in numbers users care about, set targets that balance speed and stability, and use error budgets to make release decisions. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/sre/slos-and-error-budgets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SLIs, SLOs and error budgets | Site reliability engineering">
+<meta property="og:description" content="Define reliability in numbers users care about, set targets that balance speed and stability, and use error budgets to make release decisions. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/sre/slos-and-error-budgets/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SLIs, SLOs and error budgets | Site reliability engineering","item":"https://marga.eknathalabs.com/skills/sre/slos-and-error-budgets/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SLIs, SLOs and error budgets","description":"Define reliability in numbers users care about, set targets that balance speed and stability, and use error budgets to make release decisions.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Site reliability engineering","url":"https://marga.eknathalabs.com/skills/sre/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Site reliability engineering</a></p><h1>SLIs, SLOs and error budgets</h1><p class="lede">Define reliability in numbers users care about, set targets that balance speed and stability, and use error budgets to make release decisions.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>&quot;The site should be reliable&quot; is not a target. Nobody can tell whether it was met, whether it is worth more investment, or when to stop shipping features and fix things. Site reliability engineering gives reliability a number, an agreed target, and a rule for what to do when the target is at risk.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>SLIs, SLOs and SLAs, and how they differ</li>
+<li>Choosing good indicators</li>
+<li>Calculating an error budget</li>
+<li>Using the budget to guide decisions</li>
+</ul>
+<h2 id="three-terms">Three terms</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Term</th>
+<th>Meaning</th>
+<th>Example</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>SLI</strong> (indicator)</td>
+<td>A measurement of service behaviour</td>
+<td>Share of requests that succeed and finish within 300 ms</td>
+</tr>
+<tr>
+<td><strong>SLO</strong> (objective)</td>
+<td>An internal target for an SLI over a window</td>
+<td>99.9% of requests are good over 30 days</td>
+</tr>
+<tr>
+<td><strong>SLA</strong> (agreement)</td>
+<td>A contract with consequences, usually financial</td>
+<td>Credits if monthly availability drops below 99.5%</td>
+</tr>
+</tbody></table></div>
+<p>The SLO is stricter than the SLA, so you notice trouble before you owe a customer anything.</p>
+<h2 id="choosing-slis">Choosing SLIs</h2>
+<p>Measure what users experience, from as close to the user as practical (load balancer or client, not an internal health check). A good SLI is a <strong>ratio of good events to valid events</strong>:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">SLI = good requests / valid requests</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Service type</th>
+<th>Useful SLIs</th>
+</tr>
+</thead><tbody><tr>
+<td>Request-driven API</td>
+<td>Availability (non-5xx ratio), latency (share faster than a threshold)</td>
+</tr>
+<tr>
+<td>Data pipeline</td>
+<td>Freshness (data newer than N minutes), correctness, completeness</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Durability, availability</td>
+</tr>
+<tr>
+<td>Batch job</td>
+<td>Completed on schedule</td>
+</tr>
+</tbody></table></div>
+<p>Pick a few per service. Three to five is plenty, and focus on the <strong>critical user journeys</strong>, such as sign in, search and checkout, rather than every endpoint.</p>
+<h2 id="setting-the-target">Setting the target</h2>
+<p>Higher is not always better. Each extra nine costs far more and slows delivery. Users&#39; own devices and networks fail too, so past a point they cannot tell the difference.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Availability target</th>
+<th>Downtime allowed per 30 days</th>
+</tr>
+</thead><tbody><tr>
+<td>99%</td>
+<td>about 7 hours 12 minutes</td>
+</tr>
+<tr>
+<td>99.9%</td>
+<td>about 43 minutes</td>
+</tr>
+<tr>
+<td>99.95%</td>
+<td>about 21 minutes</td>
+</tr>
+<tr>
+<td>99.99%</td>
+<td>about 4 minutes</td>
+</tr>
+</tbody></table></div>
+<p>Calculate it yourself: a 30-day window has 43,200 minutes, and 0.1% of that is 43.2 minutes. Start from what users actually need, look at what you currently achieve, and set a target you can meet with reasonable effort, then tighten it deliberately.</p>
+<h2 id="the-error-budget">The error budget</h2>
+<p>The <strong>error budget</strong> is the amount of unreliability the SLO allows:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">error budget = 1 - SLO</code></pre></div>
+<p>For a 99.9% SLO over 30 days, you may fail 0.1% of requests. If you serve 10 million requests, that is 10,000 failures. The budget turns reliability into something you can spend:</p>
+<ul>
+<li><strong>Budget remaining</strong>: ship features, run experiments, make risky changes.</li>
+<li><strong>Budget low or exhausted</strong>: slow down. Prioritize reliability work, freeze risky releases, and fix what is burning the budget.</li>
+</ul>
+<p>This is the heart of the idea: product and engineering share one number, so the argument &quot;features versus stability&quot; becomes a decision rule agreed in advance. Reliability is a feature that competes for the same effort.</p>
+<h2 id="measuring-it">Measuring it</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># Availability SLI over 30 days</span>
+<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">service</span>=<span class="hljs-string">&quot;shop-api&quot;</span>, <span class="hljs-attr">status</span>!~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">30</span>d]))
+  /
+<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">service</span>=<span class="hljs-string">&quot;shop-api&quot;</span>}[<span class="hljs-number">30</span>d]))
+
+<span class="hljs-comment"># Fraction of the error budget remaining (99.9% SLO)</span>
+<span class="hljs-number">1</span> - (
+  (<span class="hljs-number">1</span> - (<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">service</span>=<span class="hljs-string">&quot;shop-api&quot;</span>, <span class="hljs-attr">status</span>!~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">30</span>d]))
+        / <span class="hljs-built_in">sum</span>(<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">service</span>=<span class="hljs-string">&quot;shop-api&quot;</span>}[<span class="hljs-number">30</span>d]))))
+  / <span class="hljs-number">0.001</span>
+)</code></pre></div>
+<p>Long-range queries like these are costly, so teams precompute them with recording rules. Display the remaining budget on the service dashboard where everyone can see it.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SLIs, SLOs and error budgets fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Three terms</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Choosing SLIs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Setting the target</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The error budget</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Measuring it</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Three terms to Choosing SLIs; 2, Choosing SLIs to Setting the target; 3, Setting the target to The error budget; 4, The error budget to Measuring it.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Three terms <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The SLO is stricter than the SLA, so you notice trouble before you owe a customer anything.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting SLOs at 100% or at whatever the service happens to do today.</dd></div><div class="dg-item"><dt>Choosing SLIs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Measure what users experience, from as close to the user as practical (load balancer or client, not an internal health check).</dd><dd><span class="dg-k">If it fails or is weak:</span> Measuring server health instead of user experience.</dd></div><div class="dg-item"><dt>Setting the target <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Higher is not always better. Each extra nine costs far more and slows delivery.</dd><dd><span class="dg-k">If it fails or is weak:</span> SLOs with no policy for what happens when the budget is spent.</dd></div><div class="dg-item"><dt>The error budget <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The error budget is the amount of unreliability the SLO allows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too many SLOs, none of them used to make decisions.</dd></div><div class="dg-item"><dt>Measuring it <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Long-range queries like these are costly, so teams precompute them with recording rules.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-budget-is-gone-on-day-twelve">Incident: the budget is gone on day twelve</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The checkout SLO is 99.9% over 30 days. On day 12 the dashboard shows the budget at -20%: more failures have occurred than the whole month allows.</p>
+</aside>
+<p>The numbers say what must happen next, and the policy should already have said so. Look at what consumed it:</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">Budget spent (12 days):</span><span class="ln out">  Release 3.2.0 rollback (day 4):      55%</span><span class="ln out">  Payment provider timeouts (day 8):   40%</span><span class="ln out">  Everything else:                     25%</span></code></pre></div>
+<p>Two events made up 95% of the loss. The agreed response is to pause non-urgent feature releases for the service, spend the sprint on the causes (a safer rollout with automatic canary abort, and timeout and fallback behaviour for the payment provider), and review again when the budget recovers as the window moves on. Importantly, the conversation was about data and a policy everyone had signed up to, not about whose fault it was. If the budget is <em>never</em> used, that is also a signal: the target may be too strict, and you could be shipping faster.</p>
+<h2 id="predict-the-budget">Predict the budget</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> An SLO is 99.9 percent over 30 days. About how many minutes of downtime does the error budget allow?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> About 43 minutes.</p><p>30 days is 43,200 minutes. One tenth of one percent of that is 43.2 minutes.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A service has used 80 percent of its budget in the first week. What is a sensible response?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Slow risky releases and fix reliability work first.</p><p>The budget is a tool for deciding. High burn early means the rest of the period is at risk.</p></div></div>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting SLOs at 100% or at whatever the service happens to do today</li>
+<li>Measuring server health instead of user experience</li>
+<li>Too many SLOs, none of them used to make decisions</li>
+<li>SLOs with no policy for what happens when the budget is spent</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/sre/slos-and-error-budgets">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/sre">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../incident-response/">Next: Incident response</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

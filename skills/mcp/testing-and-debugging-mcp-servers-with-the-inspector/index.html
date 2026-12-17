@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing and debugging MCP servers | Tool use and MCP | MARGA by EknathaLabs</title>
+<meta name="description" content="Test an MCP server with the Inspector, unit tests and recorded sessions, and find protocol, schema and transport problems quickly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/mcp/testing-and-debugging-mcp-servers-with-the-inspector/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Testing and debugging MCP servers | Tool use and MCP">
+<meta property="og:description" content="Test an MCP server with the Inspector, unit tests and recorded sessions, and find protocol, schema and transport problems quickly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/mcp/testing-and-debugging-mcp-servers-with-the-inspector/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Testing and debugging MCP servers | Tool use and MCP","item":"https://marga.eknathalabs.com/skills/mcp/testing-and-debugging-mcp-servers-with-the-inspector/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Testing and debugging MCP servers","description":"Test an MCP server with the Inspector, unit tests and recorded sessions, and find protocol, schema and transport problems quickly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Tool use and MCP","url":"https://marga.eknathalabs.com/skills/mcp/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Tool use and MCP</a></p><h1>Testing and debugging MCP servers</h1><p class="lede">Test an MCP server with the Inspector, unit tests and recorded sessions, and find protocol, schema and transport problems quickly.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>When a model fails to use a tool correctly, the fault could be the prompt, the tool description or the server. Testing the server without a model removes one variable and speeds up debugging.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Using the MCP Inspector</li>
+<li>Unit and integration tests for tools</li>
+<li>Stdio rules: protocol on stdout, logs on stderr</li>
+<li>Common failures and how to read them</li>
+</ul>
+<h2 id="the-inspector">The Inspector</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">npx @modelcontextprotocol/inspector python server.py</code></pre></div>
+<p>The Inspector starts a web interface connected to your server. You can list tools, resources and prompts, view schemas, call a tool with arguments and see the raw request and response. Use it to check that descriptions read well and that errors are clear.</p>
+<h2 id="unit-and-integration-tests">Unit and integration tests</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> pytest
+<span class="hljs-keyword">from</span> server <span class="hljs-keyword">import</span> search_incidents
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_search_returns_ids</span>():
+    res = search_incidents(service=<span class="hljs-string">&quot;checkout&quot;</span>, query=<span class="hljs-string">&quot;timeout&quot;</span>, since_days=<span class="hljs-number">30</span>)
+    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">all</span>(<span class="hljs-string">&quot;id&quot;</span> <span class="hljs-keyword">in</span> r <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> res)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_bad_service_is_actionable</span>():
+    <span class="hljs-keyword">with</span> pytest.raises(ValueError) <span class="hljs-keyword">as</span> e:
+        search_incidents(service=<span class="hljs-string">&quot;nope&quot;</span>, query=<span class="hljs-string">&quot;x&quot;</span>)
+    <span class="hljs-keyword">assert</span> <span class="hljs-string">&quot;Did you mean&quot;</span> <span class="hljs-keyword">in</span> <span class="hljs-built_in">str</span>(e.value)</code></pre></div>
+<p>Test the tool functions as ordinary code. Then add an integration test that starts the server over stdio and performs a connection start (an initialize in older revisions) and a tool call, to catch protocol mistakes. Run it against each protocol revision your server claims to support.</p>
+<h2 id="stdio-rules">Stdio rules</h2>
+<p>With the <strong>stdio</strong> transport, the client reads protocol messages from the server&#39;s standard output. Anything else printed there breaks the stream. Send logs to <strong>standard error</strong>, and never use <code>print</code> for debugging in a stdio server.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> logging, sys
+logging.basicConfig(stream=sys.stderr, level=logging.INFO)</code></pre></div>
+<h2 id="failure-patterns">Failure patterns</h2>
+<ul>
+<li><strong>Server not listed:</strong> the command path or environment is wrong.</li>
+<li><strong>Tool missing:</strong> the registration failed or the server crashed on import.</li>
+<li><strong>Schema rejected:</strong> invalid JSON Schema, such as a missing type.</li>
+<li><strong>Timeouts:</strong> slow external calls with no timeout.</li>
+<li><strong>Works in Inspector only:</strong> different working directory or environment variables in the client.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Testing and debugging MCP servers fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The Inspector</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Unit and integration tests</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stdio rules</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Failure patterns</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The Inspector to Unit and integration tests; 2, Unit and integration tests to Stdio rules; 3, Stdio rules to Failure patterns.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The Inspector <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The Inspector starts a web interface connected to your server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Printing to stdout in a stdio server.</dd></div><div class="dg-item"><dt>Unit and integration tests <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Test the tool functions as ordinary code.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Stdio rules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With the stdio transport, the client reads protocol messages from the server's standard output.</dd><dd><span class="dg-k">If it fails or is weak:</span> Anything else printed there breaks the stream.</dd></div><div class="dg-item"><dt>Failure patterns <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Server not listed: the command path or environment is wrong.</dd><dd><span class="dg-k">If it fails or is weak:</span> No timeouts on external calls.</dd></div></dl></figure>
+<h2 id="incident-a-print-statement-broke-the-server">Incident: A print statement broke the server</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Debug output on stdout corrupted the protocol.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">client: Unexpected token 'D' in JSON at position 0</span><span class="ln out">server stdout: Debug: loading config</span><span class="ln out">connection closed</span></code></pre></div>
+<p>A developer added a print statement while debugging. The client expected JSON messages and failed to parse the text. The team moved logging to standard error and added an integration test that fails if the server writes anything else to standard output.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Printing to stdout in a stdio server</li>
+<li>Testing only through a model</li>
+<li>No timeouts on external calls</li>
+<li>Skipping schema validation</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/mcp/testing-and-debugging-mcp-servers-with-the-inspector">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/mcp">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../designing-good-tools-for-agents/">Previous: Designing good tools for agents</a> <a href="../deploying-and-scaling-mcp-servers/">Next: Deploying and scaling MCP servers</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade, rollback and release history | Helm for beginners | MARGA by EknathaLabs</title>
+<meta name="description" content="Upgrade releases safely with wait and atomic, read history, roll back to a known good revision, and uninstall cleanly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/helm/upgrade-rollback-and-release-history/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Upgrade, rollback and release history | Helm for beginners">
+<meta property="og:description" content="Upgrade releases safely with wait and atomic, read history, roll back to a known good revision, and uninstall cleanly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/helm/upgrade-rollback-and-release-history/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Upgrade, rollback and release history | Helm for beginners","item":"https://marga.eknathalabs.com/skills/helm/upgrade-rollback-and-release-history/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Upgrade, rollback and release history","description":"Upgrade releases safely with wait and atomic, read history, roll back to a known good revision, and uninstall cleanly.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Helm for beginners","url":"https://marga.eknathalabs.com/skills/helm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Helm for beginners</a></p><h1>Upgrade, rollback and release history</h1><p class="lede">Upgrade releases safely with wait and atomic, read history, roll back to a known good revision, and uninstall cleanly.</p><p class="small">13 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Installing is the easy part. The real value of Helm shows when the application changes: each upgrade becomes a numbered revision, and if it goes wrong you can return to a previous one with a single command. Using the right flags turns a failed upgrade into an automatic rollback instead of a half-broken release at 02:00.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Upgrade with upgrade --install and the safety flags</li>
+<li>Read helm history and understand revisions</li>
+<li>Roll back and know what a rollback does and does not restore</li>
+<li>Uninstall and keep or remove persistent data</li>
+</ul>
+<h2 id="upgrade">Upgrade</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm upgrade --install shop-web acme/web \
+  --version 2.4.2 \
+  --namespace shop --create-namespace \
+  -f values-prod.yaml --<span class="hljs-built_in">set</span> image.tag=1.8.3 \
+  --atomic --<span class="hljs-built_in">wait</span> --<span class="hljs-built_in">timeout</span> 5m</code></pre></div>
+<p><code>upgrade --install</code> installs if the release does not exist and upgrades if it does, so one command works for first and later deployments. <code>--wait</code> makes Helm wait until Deployments are ready and Jobs have completed, up to the timeout. <code>--atomic</code> implies wait and <strong>rolls back automatically</strong> if the upgrade fails or times out. Without them, <code>helm upgrade</code> returns as soon as the objects are accepted, and a broken rollout is reported as success. Pair them with readiness probes that mean something.</p>
+<h2 id="history">History</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm <span class="hljs-built_in">history</span> shop-web -n shop
+REVISION  UPDATED                   STATUS      CHART      APP VERSION  DESCRIPTION
+1         Mon Jan  5 09:10:11 2026  superseded  web-2.4.0  1.8.0        Install complete
+2         Mon Jan  5 14:22:40 2026  superseded  web-2.4.1  1.8.2        Upgrade complete
+3         Tue Jan  6 10:05:02 2026  failed      web-2.4.2  1.8.3        Upgrade <span class="hljs-string">&quot;shop-web&quot;</span> failed
+4         Tue Jan  6 10:07:30 2026  deployed    web-2.4.1  1.8.2        Rollback to 2</code></pre></div>
+<p>Every change creates a revision, stored as a Secret. Helm keeps ten by default; set <code>--history-max</code> to control it. <code>helm get values --revision 2</code> and <code>helm get manifest --revision 2</code> show exactly what was applied then, which is invaluable for finding what changed.</p>
+<h2 id="rollback">Rollback</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm rollback shop-web 2 -n shop --<span class="hljs-built_in">wait</span></code></pre></div>
+<p>A rollback creates a <strong>new</strong> revision (4 in the example) that re-applies the manifest of revision 2. It restores the Kubernetes objects Helm manages. It does <strong>not</strong> restore data: a database migration that already ran, a persistent volume that was changed, or a secret edited by hand. Plan upgrades so that the previous version can run against the current data (backward-compatible migrations), and use hooks or a separate step for migrations. Also remember that a rollback can fail if a release is stuck in <code>pending-upgrade</code>; the debugging lesson covers that.</p>
+<h2 id="uninstall">Uninstall</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm uninstall shop-web -n shop --keep-history</code></pre></div>
+<p>Uninstall deletes the objects of the release. PersistentVolumeClaims created by StatefulSets are usually <strong>kept</strong> by Kubernetes, and CRDs installed from a chart&#39;s <code>crds/</code> directory are not removed by Helm, on purpose. Check what remains with <code>kubectl get pvc,crd</code>. Use <code>--keep-history</code> if you may want to roll back or inspect the past. In production pipelines, protect critical releases from accidental removal with access controls on who can run uninstall.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> An upgrade changed the database schema and then failed. You run helm rollback. Is the schema restored?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. Rollback restores Kubernetes objects, not data or schema. Migrations must be backward compatible or reverted separately.</p><p>Helm manages manifests, not your data.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Upgrade, rollback and release history fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Upgrade</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">History</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rollback</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Uninstall</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Upgrade to History; 2, History to Rollback; 3, Rollback to Uninstall.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Upgrade <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> upgrade --install installs if the release does not exist and upgrades if it does, so one command works for first and later deployments.</dd><dd><span class="dg-k">If it fails or is weak:</span> Upgrading without --wait or --atomic.</dd></div><div class="dg-item"><dt>History <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every change creates a revision, stored as a Secret.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming rollback restores data.</dd></div><div class="dg-item"><dt>Rollback <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A rollback creates a new revision (4 in the example) that re-applies the manifest of revision 2.</dd><dd><span class="dg-k">If it fails or is weak:</span> Also remember that a rollback can fail if a release is stuck in pending-upgrade; the debugging lesson covers that.</dd></div><div class="dg-item"><dt>Uninstall <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Uninstall deletes the objects of the release.</dd><dd><span class="dg-k">If it fails or is weak:</span> Uninstalling production releases without protection.</dd></div></dl></figure>
+<h2 id="incident-the-upgrade-that-said-happy-helming">Incident: The upgrade that said Happy Helming</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A release reported success while all pods were crash-looping.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>helm upgrade shop-web acme/web -n shop -f values-prod.yaml</span><span class="ln out">Release &quot;shop-web&quot; has been upgraded. Happy Helming!</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop</span><span class="ln out">shop-web-6c9d7b8f4-hq2lm   0/1   CrashLoopBackOff   5   4m</span></code></pre></div>
+<p>Without --wait, Helm returned as soon as the manifests were accepted. The pipeline marked the deployment green, and nobody checked the pods. The team added --atomic --wait --timeout 5m to every upgrade, a post-deploy smoke test, and an alert on pods not ready, so a bad release now rolls back by itself within minutes.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> An upgrade failed; uninstall and install again.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>helm uninstall shop -n prod &amp;&amp; helm install shop ./chart -n prod</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>release &quot;shop&quot; uninstalled
+# volumes and secrets created by the chart are gone; users lost sessions</code></pre><p class="wp-why"><strong>Why it fails.</strong> Uninstalling removes the release and its resources, possibly including persistent data, and causes downtime. Helm keeps a history so you can go back to the last good revision.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>helm history shop -n prod
+helm rollback shop 4 -n prod
+helm status shop -n prod</code></pre><p>Roll back to the last good revision, find the cause with helm diff or the failed hook, and then upgrade again.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Upgrading without --wait or --atomic</li>
+<li>Assuming rollback restores data</li>
+<li>Letting history grow or vanish unexpectedly</li>
+<li>Uninstalling production releases without protection</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/helm/upgrade-rollback-and-release-history">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/helm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../templates-and-the-go-template-language/">Previous: Templates: the Go template language in Helm</a> <a href="../values-per-environment-and-secrets/">Next: Values per environment and keeping secrets out</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

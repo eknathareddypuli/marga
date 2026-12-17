@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependencies, subcharts and registries | Helm for beginners | MARGA by EknathaLabs</title>
+<meta name="description" content="Compose charts from dependencies, package and publish charts to an OCI registry, and version them correctly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/helm/dependencies-subcharts-and-registries/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Dependencies, subcharts and registries | Helm for beginners">
+<meta property="og:description" content="Compose charts from dependencies, package and publish charts to an OCI registry, and version them correctly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/helm/dependencies-subcharts-and-registries/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Dependencies, subcharts and registries | Helm for beginners","item":"https://marga.eknathalabs.com/skills/helm/dependencies-subcharts-and-registries/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Dependencies, subcharts and registries","description":"Compose charts from dependencies, package and publish charts to an OCI registry, and version them correctly.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Helm for beginners","url":"https://marga.eknathalabs.com/skills/helm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Helm for beginners</a></p><h1>Dependencies, subcharts and registries</h1><p class="lede">Compose charts from dependencies, package and publish charts to an OCI registry, and version them correctly.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Your application needs a database or a cache, and someone has already published a chart for it. Helm lets a chart declare dependencies, so one install can bring up the whole stack. It also lets you publish your own charts to the same registry where you keep container images. Dependencies save time and add risk, so it matters how you pin, review and update them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Declare dependencies and update them</li>
+<li>Pass values to subcharts and use conditions</li>
+<li>Package and push a chart to an OCI registry</li>
+<li>Version, pin and update dependencies safely</li>
+</ul>
+<h2 id="declare-dependencies">Declare dependencies</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># Chart.yaml</span>
+<span class="hljs-attr">dependencies:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">redis</span>
+    <span class="hljs-attr">version:</span> <span class="hljs-string">&quot;19.6.2&quot;</span>
+    <span class="hljs-attr">repository:</span> <span class="hljs-string">https://charts.example.com</span>
+    <span class="hljs-attr">condition:</span> <span class="hljs-string">redis.enabled</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm dependency update shop-web      <span class="hljs-comment"># downloads into charts/ and writes Chart.lock</span>
+helm dependency build shop-web       <span class="hljs-comment"># rebuild from Chart.lock (use in CI)</span></code></pre></div>
+<p><code>Chart.lock</code> records exact versions and digests, like a lockfile. Commit it. In CI use <code>helm dependency build</code> so the build uses exactly what was reviewed. The dependency becomes a <strong>subchart</strong> installed together with your chart in the same release.</p>
+<h2 id="passing-values">Passing values</h2>
+<p>Values for a subchart go under its name:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">redis:</span>
+  <span class="hljs-attr">enabled:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">auth:</span>
+    <span class="hljs-attr">existingSecret:</span> <span class="hljs-string">shop-redis</span>
+  <span class="hljs-attr">architecture:</span> <span class="hljs-string">standalone</span></code></pre></div>
+<p>The <code>condition</code> in <code>Chart.yaml</code> lets users turn the subchart off, for example when production uses a managed cache. A subchart cannot read the parent&#39;s values, but a parent can pass them down, and <code>global:</code> values are visible to all subcharts. Remember that a subchart&#39;s own defaults may not be production safe (persistence off, no replicas, no auth); read them like any chart.</p>
+<h2 id="oci-registries">OCI registries</h2>
+<p>Helm can store charts in the same kind of registry as container images:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">helm registry login registry.example.com
+helm package shop-web                       <span class="hljs-comment"># shop-web-0.3.1.tgz</span>
+helm push shop-web-0.3.1.tgz oci://registry.example.com/charts
+helm install shop-web oci://registry.example.com/charts/shop-web --version 0.3.1 -n shop
+helm pull oci://registry.example.com/charts/shop-web --version 0.3.1</code></pre></div>
+<p>OCI gives you the registry&#39;s access control, immutability settings and signing tools, and one place for images and charts. Classic HTTP repositories with an <code>index.yaml</code> still work and are served by tools such as ChartMuseum or static hosting. Choose one and document it.</p>
+<h2 id="versions-and-updates">Versions and updates</h2>
+<p>Chart <code>version</code> is SemVer: raise MAJOR for breaking value changes, MINOR for new features, PATCH for fixes. Pin dependency versions exactly, or with a narrow range, and update on purpose: open a pull request that bumps the version, shows <code>helm template</code> differences, and runs your tests. Automated tools can propose these updates. Subscribe to release notes of important charts, watch for deprecations of Kubernetes APIs, and keep an internal mirror of external charts you depend on, so a deleted upstream does not stop deployments.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your chart depends on `redis` at &quot;^19.0.0&quot; and a new minor release changes defaults. What can happen and how do you avoid it?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A new install may silently get different defaults. Pin an exact version, commit Chart.lock, and update through a reviewed pull request.</p><p>Locks make builds repeatable.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Dependencies, subcharts and registries fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Declare dependencies</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Passing values</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">OCI registries</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Versions and updates</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Declare dependencies to Passing values; 2, Passing values to OCI registries; 3, OCI registries to Versions and updates.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Declare dependencies <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Chart.lock records exact versions and digests, like a lockfile.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not committing Chart.lock.</dd></div><div class="dg-item"><dt>Passing values <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Values for a subchart go under its name.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trusting subchart defaults for production.</dd></div><div class="dg-item"><dt>OCI registries <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Helm can store charts in the same kind of registry as container images.</dd><dd><span class="dg-k">If it fails or is weak:</span> Depending on third-party repositories without a mirror.</dd></div><div class="dg-item"><dt>Versions and updates <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Chart version is SemVer: raise MAJOR for breaking value changes, MINOR for new features, PATCH for fixes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Floating dependency ranges.</dd></div></dl></figure>
+<h2 id="incident-the-dependency-that-disappeared">Incident: The dependency that disappeared</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deployment pipeline failed on a Monday morning with a missing chart error.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>helm dependency update shop-web</span><span class="ln out">Error: can't get a valid version for repositories redis. Try changing the version constraint in Chart.yaml</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI https://charts.old-example.com/index.yaml | <span class="hljs-built_in">head</span> -1</span><span class="ln out">HTTP/2 404</span></code></pre></div>
+<p>The upstream repository had been moved and the old URL returned 404, so every build failed. The team mirrored all external charts into their own registry, switched dependencies to the mirror, and used Chart.lock with digests. A weekly job checks the upstream for new versions and opens a pull request.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Floating dependency ranges</li>
+<li>Not committing Chart.lock</li>
+<li>Trusting subchart defaults for production</li>
+<li>Depending on third-party repositories without a mirror</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/helm/dependencies-subcharts-and-registries">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/helm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../values-per-environment-and-secrets/">Previous: Values per environment and keeping secrets out</a> <a href="../debugging-helm-releases/">Next: Debugging Helm releases, hooks and tests</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
