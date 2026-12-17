@@ -120,3 +120,54 @@ Boot Device Selector: Force PXE
 - Delete the DHCP server
 why: Machines in service should not be offered the installer, and their boot order should put the disk first.
 
+
+## Servers stuck at network boot
+level: mid
+Forty new servers sit at the PXE screen. DHCP shows no requests.
+
+```text
+$ tcpdump -ni eth0 port 67 or port 68 -c 3
+listening on eth0
+0 packets captured
+$ ipmitool -H 10.30.0.41 chassis bootparam get 5 | grep Selector
+Boot Device Selector : Force PXE
+```
+? What is the likely cause?
++ The provisioning VLAN is missing on the new switch ports
+- The boot order is wrong
+- The image is too large
+- The BMC password expired
+why: Servers are set to PXE but no DHCP requests arrive, so the network path is broken.
+
+## iPXE loads itself again
+level: senior
+A rack reboots into the same boot menu over and over.
+
+```text
+$ tail -2 /var/log/nginx/access.log
+10.30.4.17 "GET /undionly.kpxe HTTP/1.1" 200 78472
+10.30.4.17 "GET /undionly.kpxe HTTP/1.1" 200 78472
+```
+? What is the fix?
++ Send a script URL to clients that identify as iPXE instead of the iPXE binary
+- Replace the web server
+- Disable Secure Boot only
+- Increase the lease time
+why: The DHCP server hands the iPXE binary to clients already running iPXE, which causes a loop.
+
+## The firmware update that took the network away
+level: senior
+After a firmware update, servers of one model do not answer.
+
+```text
+$ ipmitool -H 10.30.0.88 chassis power status
+Chassis Power is on
+$ ssh ops@10.20.0.88
+ssh: connect to host 10.20.0.88 port 22: No route to host
+```
+? What should the rollout have included?
++ Small groups, verification after each group and an automatic stop at the first failure
+- Updating every server in one night
+- Skipping the BMC
+- Removing monitoring
+why: The BMC works but the data network does not. A small first group would have shown it before many machines were affected.
