@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Argo CD and the Application resource | Continuous delivery with Argo CD | MARGA by EknathaLabs</title>
+<meta name="description" content="Install Argo CD in a cluster, sign in, and describe an application with the Application custom resource. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/argocd/installing-argo-cd-and-the-application-resource/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Installing Argo CD and the Application resource | Continuous delivery with Argo CD">
+<meta property="og:description" content="Install Argo CD in a cluster, sign in, and describe an application with the Application custom resource. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/argocd/installing-argo-cd-and-the-application-resource/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Installing Argo CD and the Application resource | Continuous delivery with Argo CD","item":"https://marga.eknathalabs.com/skills/argocd/installing-argo-cd-and-the-application-resource/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Installing Argo CD and the Application resource","description":"Install Argo CD in a cluster, sign in, and describe an application with the Application custom resource.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Continuous delivery with Argo CD","url":"https://marga.eknathalabs.com/skills/argocd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Continuous delivery with Argo CD</a></p><h1>Installing Argo CD and the Application resource</h1><p class="lede">Install Argo CD in a cluster, sign in, and describe an application with the Application custom resource.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Argo CD runs in your cluster as a set of components: an API server and UI, a repository server that renders manifests, and an application controller that compares and syncs. You tell it what to deliver with a custom resource called an Application, which names a source in a repository and a destination in a cluster.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Install Argo CD and reach its UI</li>
+<li>Name the main components</li>
+<li>Write an Application manifest</li>
+<li>Understand source, destination and project</li>
+</ul>
+<h2 id="install">Install</h2>
+<p>Create a namespace and apply the official install manifest (or use the Helm chart):</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create namespace argocd
+kubectl apply -n argocd -f install.yaml   <span class="hljs-comment"># the stable install manifest from the Getting started page</span>
+kubectl -n argocd get pods
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath=<span class="hljs-string">&quot;{.data.password}&quot;</span> | <span class="hljs-built_in">base64</span> -d
+kubectl -n argocd port-forward svc/argocd-server 8080:443</code></pre></div>
+<p>The initial admin password is in a secret; change it or switch to single sign-on and delete the secret. For production, pin a version, run it highly available and put the UI behind TLS and an ingress.</p>
+<h2 id="components">Components</h2>
+<p>The <strong>API server</strong> serves the UI, CLI and API and handles authentication. The <strong>repo server</strong> clones repositories and renders manifests from plain YAML, Helm or Kustomize. The <strong>application controller</strong> compares the rendered desired state with live state and performs syncs. Redis caches state and optional components handle notifications and ApplicationSets.</p>
+<h2 id="the-application-resource">The Application resource</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">argoproj.io/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Application</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">argocd</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">project:</span> <span class="hljs-string">default</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">repoURL:</span> <span class="hljs-string">https://example.com/platform/shop-config.git</span>
+    <span class="hljs-attr">targetRevision:</span> <span class="hljs-string">main</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">apps/shop-api</span>
+  <span class="hljs-attr">destination:</span>
+    <span class="hljs-attr">server:</span> <span class="hljs-string">https://kubernetes.default.svc</span>
+    <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+  <span class="hljs-attr">syncPolicy:</span>
+    <span class="hljs-attr">syncOptions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">CreateNamespace=true</span></code></pre></div>
+<p>The <strong>source</strong> says which repository, revision and folder. The <strong>destination</strong> says which cluster and namespace. The <strong>project</strong> groups applications and limits what they may do. With no automated sync policy, you press Sync (or run <code>argocd app sync</code>) yourself.</p>
+<h2 id="cli-and-ui">CLI and UI</h2>
+<p>The CLI logs in with <code>argocd login</code>, lists applications with <code>argocd app list</code> and shows differences with <code>argocd app diff shop-api</code>. The UI displays the resource tree, sync and health status, and events. Both use the same API and the same permissions.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You create an Application but nothing appears in the shop namespace. What did you probably forget?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> To sync it: without an automated policy the application stays OutOfSync until someone syncs.</p><p>Manual by default.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Installing Argo CD and the Application resource fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Install</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Components</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The Application resource</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CLI and UI</span><span class="dg-kind">Client</span></button></div><p class="sr">Flow in order: 1, Install to Components; 2, Components to The Application resource; 3, The Application resource to CLI and UI.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Install <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Create a namespace and apply the official install manifest (or use the Helm chart).</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving the initial admin password in place.</dd></div><div class="dg-item"><dt>Components <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The API server serves the UI, CLI and API and handles authentication.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running the default project with no limits.</dd></div><div class="dg-item"><dt>The Application resource <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The source says which repository, revision and folder.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using a write-capable credential to read a repository.</dd></div><div class="dg-item"><dt>CLI and UI <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> The CLI logs in with argocd login, lists applications with argocd app list and shows differences with argocd app diff shop-api.</dd><dd><span class="dg-k">If it fails or is weak:</span> Installing without pinning a version.</dd></div></dl></figure>
+<h2 id="incident-unknown-repository">Incident: Unknown repository</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new application showed &quot;ComparisonError: repository not accessible&quot;.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app get shop-api | <span class="hljs-built_in">head</span> -8</span><span class="ln out">Sync Status: Unknown</span><span class="ln out">Condition: ComparisonError: rpc error: authentication required</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd repo list</span><span class="ln out">TYPE  NAME  REPO  STATUS</span><span class="ln out">(none)</span></code></pre></div>
+<p>The repository was private and had not been registered. The team added it with a read-only deploy credential through the repository settings, and the application compared successfully. They kept credentials in the cluster as secrets and not in the Application manifest.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving the initial admin password in place</li>
+<li>Running the default project with no limits</li>
+<li>Using a write-capable credential to read a repository</li>
+<li>Installing without pinning a version</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/argocd/installing-argo-cd-and-the-application-resource">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/argocd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pull-based-delivery-and-the-repository-as-source-of-truth/">Previous: Pull-based delivery and the repository as source of truth</a> <a href="../sync-health-and-drift/">Next: Sync, health and drift</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

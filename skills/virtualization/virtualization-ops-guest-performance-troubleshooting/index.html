@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtualization operations: guest performance troubleshooting | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Find whether slowness comes from the guest, the host, storage or the network, using paired views from inside the guest and on the hypervisor. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-guest-performance-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Virtualization operations: guest performance troubleshooting | Virtualization">
+<meta property="og:description" content="Find whether slowness comes from the guest, the host, storage or the network, using paired views from inside the guest and on the hypervisor. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-guest-performance-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Virtualization operations: guest performance troubleshooting | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-guest-performance-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Virtualization operations: guest performance troubleshooting","description":"Find whether slowness comes from the guest, the host, storage or the network, using paired views from inside the guest and on the hypervisor.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Virtualization operations: guest performance troubleshooting</h1><p class="lede">Find whether slowness comes from the guest, the host, storage or the network, using paired views from inside the guest and on the hypervisor.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>&quot;The VM is slow&quot; can mean the application, the guest operating system, the hypervisor, shared storage or the network. The fastest way to find the layer is to compare two views of the same moment: what the guest sees and what the host sees.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A layered method for guest slowness</li>
+<li>Paired guest and host checks for CPU, memory, disk and network</li>
+<li>Virtio drivers, guest agents and common misconfigurations</li>
+<li>When to move, resize or fix the guest</li>
+</ul>
+<h2 id="method-top-down-then-bottom-up">Method: top-down, then bottom-up</h2>
+<ol>
+<li><strong>Define the symptom</strong> and the time window. Does it affect one guest, many guests on one host, or many hosts?</li>
+<li><strong>Inside the guest</strong>: check the USE signals (CPU, memory, disk, network), the application and the kernel log.</li>
+<li><strong>On the host</strong>: check the same resources for this guest and for the host overall.</li>
+<li><strong>Shared layers</strong>: storage latency, network paths and the management plane.</li>
+</ol>
+<p>If many guests on one host slow down together, suspect the host or its storage. If only one guest slows down, look at its own configuration or load first.</p>
+<h2 id="cpu-and-memory-pairs">CPU and memory pairs</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Guest signal</th>
+<th>Host check</th>
+</tr>
+</thead><tbody><tr>
+<td>High <code>%steal</code></td>
+<td>Host CPU pressure, vCPU to core ratio</td>
+</tr>
+<tr>
+<td>High load, low CPU use</td>
+<td>Guest I/O wait; host disk latency</td>
+</tr>
+<tr>
+<td>Memory pressure, swapping</td>
+<td>Balloon size, host free memory</td>
+</tr>
+<tr>
+<td>Single vCPU saturated</td>
+<td>Guest app is single-threaded</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domstats --balloon --cpu-total vm-api-03</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh vcpuinfo vm-api-03</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virt-top -n 1</span></code></pre></div>
+<p>If the balloon driver has taken memory from the guest (<code>balloon.current</code> below <code>balloon.maximum</code>) while the guest swaps, the host is short on memory.</p>
+<h2 id="disk-and-network-pairs">Disk and network pairs</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -xz 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domblkstat vm-api-03 vda --human</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domiflist vm-api-03</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domifstat vm-api-03 vnet5</span></code></pre></div>
+<p>Compare the guest&#39;s <code>await</code> with the latency at the storage layer. A large gap points to the hypervisor&#39;s I/O path (queueing, throttles); both high points at storage. For network, a growing <code>drop</code> count on the host&#39;s <code>vnet</code> interface while the guest sends normally means the host side is dropping, perhaps because of a saturated bridge, a full qdisc or a throttle. Use <strong>virtio</strong> drivers (<code>virtio-blk</code> or <code>virtio-scsi</code>, <code>virtio-net</code>) with multiqueue for busy guests; emulated devices such as IDE or e1000 are much slower, and are a classic silent cause.</p>
+<h2 id="configuration-checks">Configuration checks</h2>
+<p>Check the XML for a sensible CPU model (host-passthrough or a modern model for performance), <code>cache</code> and <code>io</code> modes on disks, the machine type, whether the guest agent is connected, and clock settings. Time drift in guests can break certificates and clustering, so use <code>chrony</code> with the KVM clock.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Many guests on one host show high disk await at the same time, but another host's guests are fine. Where do you look first?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> At that host and its storage path: the host's disks or multipath links, the shared storage backend and a noisy guest generating I/O on the host.</p><p>Common symptoms across guests point below them.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Virtualization operations: guest performance... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Method: top-down, then bottom-up</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CPU and memory pairs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Disk and network pairs</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Configuration checks</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Method: top-down, then bottom-up to CPU and memory pairs; 2, CPU and memory pairs to Disk and network pairs; 3, Disk and network pairs to Configuration checks.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Method: top-down, then bottom-up <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Define the symptom and the time window. Does it affect one guest, many guests on one host, or many hosts?</dd><dd><span class="dg-k">If it fails or is weak:</span> Diagnosing only inside the guest.</dd></div><div class="dg-item"><dt>CPU and memory pairs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If the balloon driver has taken memory from the guest (balloon.current below balloon.maximum) while the guest swaps, the host is short on memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring balloon and host memory pressure.</dd></div><div class="dg-item"><dt>Disk and network pairs <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Compare the guest's await with the latency at the storage layer.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving emulated devices on busy guests.</dd></div><div class="dg-item"><dt>Configuration checks <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Check the XML for a sensible CPU model (host-passthrough or a modern model for performance), cache and io modes on disks, the machine type, whether the guest agent is...</dd><dd><span class="dg-k">If it fails or is weak:</span> Resizing a guest before locating the bottleneck.</dd></div></dl></figure>
+<h2 id="incident-the-slow-network-inside-the-hypervisor">Incident: The slow network inside the hypervisor</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>File transfers between two guests on the same host topped out at a small fraction of what the 10 Gb/s network should allow.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh dumpxml vm-files-01 | grep -A3 <span class="hljs-string">&quot;&lt;interface&quot;</span></span><span class="ln out">&lt;interface type='bridge'&gt;</span><span class="ln out">  &lt;model type='e1000'/&gt;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ethtool -S vnet4 | grep -i drop</span><span class="ln out">     rx_dropped: 183921</span></code></pre></div>
+<p>The guest used the emulated <code>e1000</code> network card, which consumes a lot of CPU in the hypervisor, and a single-queue configuration. After changing the model to <code>virtio</code> with multiqueue and installing the paravirtual driver in the guest, throughput grew several times and the drops disappeared. The team made virtio the default in their guest templates and added a check for emulated devices to their audit scripts.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Diagnosing only inside the guest</li>
+<li>Leaving emulated devices on busy guests</li>
+<li>Ignoring balloon and host memory pressure</li>
+<li>Resizing a guest before locating the bottleneck</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/virtualization-ops-guest-performance-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../virtualization-ops-libvirt-and-kvm-day-two-operations/">Previous: Virtualization operations: libvirt and KVM day-two work</a> <a href="../vm-backup-replication-and-recovery/">Next: VM backup, replication and recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, TLS and PKI: DNS records, resolution and caching | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how a name becomes an address through recursive and authoritative servers, what each record type is for, and how TTLs and caches decide how fast changes spread. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-dns-records-resolution-and-caching/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, TLS and PKI: DNS records, resolution and caching | Networking essentials">
+<meta property="og:description" content="Understand how a name becomes an address through recursive and authoritative servers, what each record type is for, and how TTLs and caches decide how fast changes spread. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-dns-records-resolution-and-caching/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, TLS and PKI: DNS records, resolution and caching | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dns-tls-pki-dns-records-resolution-and-caching/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, TLS and PKI: DNS records, resolution and caching","description":"Understand how a name becomes an address through recursive and authoritative servers, what each record type is for, and how TTLs and caches decide how fast changes spread.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DNS, TLS and PKI: DNS records, resolution and caching</h1><p class="lede">Understand how a name becomes an address through recursive and authoritative servers, what each record type is for, and how TTLs and caches decide how fast changes spread.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Almost every outage story has a DNS chapter. The system is simple in principle (names map to data), but it is spread across caches you do not control. Knowing who answers, who caches and for how long turns &quot;DNS is weird&quot; into a predictable picture.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The roles of stub, recursive and authoritative servers</li>
+<li>The record types you meet daily</li>
+<li>How TTL, caching and negative caching shape change speed</li>
+<li>What delegation and the apex CNAME rule mean in practice</li>
+</ul>
+<h2 id="who-answers">Who answers</h2>
+<p>A program asks a <strong>stub resolver</strong> on the host, which asks a <strong>recursive resolver</strong> (your provider, the cloud VPC resolver or a company server). The recursive resolver walks from the root servers to the TLD servers to the domain&#39;s <strong>authoritative</strong> servers, caches what it learns, and returns the answer. Only the authoritative servers hold the truth; everyone else holds copies that expire.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +trace www.example.com</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig NS example.com +short</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig @ns1.example.com www.example.com</span></code></pre></div>
+<p><code>+trace</code> shows the walk. Asking an authoritative server directly with <code>@</code> shows the real data without any cache in between, which is the first test when you suspect stale answers.</p>
+<h2 id="record-types">Record types</h2>
+<ul>
+<li><strong>A</strong> and <strong>AAAA</strong>: IPv4 and IPv6 addresses</li>
+<li><strong>CNAME</strong>: an alias to another name; the target must be resolved too</li>
+<li><strong>MX</strong>: mail servers with priority</li>
+<li><strong>TXT</strong>: free text, used for SPF, domain verification and ACME challenges</li>
+<li><strong>NS</strong>: the authoritative servers for a zone (delegation)</li>
+<li><strong>SOA</strong>: zone metadata, including the negative-caching time</li>
+<li><strong>SRV</strong> and <strong>PTR</strong>: service location and reverse lookups</li>
+</ul>
+<p>A name that has a CNAME cannot hold other records, so the zone <strong>apex</strong> (example.com itself) cannot be a plain CNAME, because it must also have NS and SOA. Providers solve this with ALIAS or ANAME features that flatten the answer on their side.</p>
+<h2 id="ttl-and-caching">TTL and caching</h2>
+<p>Each record carries a <strong>TTL</strong> in seconds. Resolvers may keep the answer that long. A TTL of 3600 means a change can take up to an hour to reach every cache, and you cannot reach into other people&#39;s caches to clear them. Failed lookups are cached too: an <code>NXDOMAIN</code> answer is kept for the SOA&#39;s negative TTL, so creating a record right after a failed lookup may still look missing for a while. Lower the TTL <strong>before</strong> a planned change (a day ahead, to the old TTL&#39;s length), make the change, then raise it again.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A record has TTL 86400. You change its IP now. How long until all resolvers return the new IP?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Up to 24 hours for caches that fetched it just before the change. Lower the TTL in advance for planned moves.</p><p>TTL sets the worst-case spread time.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, TLS and PKI: DNS records, resolution and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Who answers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Record types</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">TTL and caching</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Who answers to Record types; 2, Record types to TTL and caching.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Who answers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A program asks a stub resolver on the host, which asks a recursive resolver (your provider, the cloud VPC resolver or a company server).</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing records without lowering the TTL first.</dd></div><div class="dg-item"><dt>Record types <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A and AAAA: IPv4 and IPv6 addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting a CNAME at the zone apex.</dd></div><div class="dg-item"><dt>TTL and caching <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each record carries a TTL in seconds. Resolvers may keep the answer that long.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that failed lookups are cached too.</dd></div></dl></figure>
+<h2 id="incident-the-migration-that-took-a-day-to-finish">Incident: The migration that took a day to finish</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team moved a website to a new load balancer and changed the DNS record, but half of the customers kept reaching the old, switched-off address for most of a day.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +noall +answer www.shop.example</span><span class="ln out">www.shop.example. 85012 IN A 203.0.113.10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig @ns1.shop.example +noall +answer www.shop.example</span><span class="ln out">www.shop.example. 86400 IN A 198.51.100.20</span></code></pre></div>
+<p>The record had a TTL of 86400 seconds. A public resolver still returned the old address with 85012 seconds left, while the authoritative server already had the new one. The team switched the old address back on as a reverse proxy to the new site while caches expired, and for later moves they lowered TTLs to 300 seconds a day ahead and added a checklist item to compare answers from the authoritative server and two public resolvers.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Changing records without lowering the TTL first</li>
+<li>Testing only through a caching resolver</li>
+<li>Putting a CNAME at the zone apex</li>
+<li>Forgetting that failed lookups are cached too</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dns-tls-pki-dns-records-resolution-and-caching">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-network-problems/">Previous: Debugging network problems layer by layer</a> <a href="../dns-tls-pki-debugging-dns-failures/">Next: DNS, TLS and PKI: debugging DNS failures</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

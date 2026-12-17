@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segmentation, security groups and least-privilege networks | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Divide a network into zones, write firewall and security group rules that allow only what is needed, and review them. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/network-segmentation-and-security-groups/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Segmentation, security groups and least-privilege networks | Networking essentials">
+<meta property="og:description" content="Divide a network into zones, write firewall and security group rules that allow only what is needed, and review them. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/network-segmentation-and-security-groups/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Segmentation, security groups and least-privilege networks | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/network-segmentation-and-security-groups/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Segmentation, security groups and least-privilege networks","description":"Divide a network into zones, write firewall and security group rules that allow only what is needed, and review them.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>Segmentation, security groups and least-privilege networks</h1><p class="lede">Divide a network into zones, write firewall and security group rules that allow only what is needed, and review them.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A flat network is easy to build and easy to lose: once an attacker reaches one machine, every other machine is one hop away. Segmentation limits that reach. In a cloud, the same idea appears as subnets, security groups and network ACLs, and a few habits keep the rules understandable.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Zones such as public, application and data, and why they exist</li>
+<li>How security groups and network ACLs differ</li>
+<li>Writing rules by purpose: source, port, reason</li>
+<li>Reviewing and testing rules</li>
+</ul>
+<h2 id="zones-and-the-path-of-a-request">Zones and the path of a request</h2>
+<p>A typical design has three tiers. The <strong>public</strong> tier holds load balancers that accept traffic from the internet. The <strong>application</strong> tier runs services that only the load balancer may call. The <strong>data</strong> tier holds databases that only the application may reach. Each tier sits in its own subnet, and each boundary is a place where you decide what may cross.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">internet -&gt; load balancer (443) -&gt; app servers (8080) -&gt; database (5432)</code></pre></div>
+<p>If the web tier is compromised, the attacker still faces rules between it and the database. Add a separate <strong>management</strong> zone for bastion hosts and tooling, with its own rules.</p>
+<h2 id="security-groups-and-acls">Security groups and ACLs</h2>
+<p>In most clouds there are two filters. A <strong>security group</strong> attaches to an instance or interface. It is <em>stateful</em>: if a connection is allowed in, the reply is allowed out automatically. Rules are allow-only, and anything not allowed is denied. A <strong>network ACL</strong> belongs to a subnet, is usually <em>stateless</em> (return traffic needs its own rule) and can allow or deny.</p>
+<p>Use security groups as the main tool. A powerful habit is to reference another group as the source, not an address range:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">SG db:   allow TCP 5432 from SG app
+SG app:  allow TCP 8080 from SG lb
+SG lb:   allow TCP 443  from 0.0.0.0/0</code></pre></div>
+<p>Now the rules follow the machines as they scale, and a new app server is allowed to reach the database without anyone editing an address list.</p>
+<h2 id="write-rules-with-a-reason">Write rules with a reason</h2>
+<p>Every rule should answer: who, to what, on which port, and why. A rule such as &quot;allow all from 10.0.0.0/8&quot; answers none of those questions. Name rules and add a description that links to a ticket or a service.</p>
+<ul>
+<li>Open only the ports a service needs; avoid ranges such as 0-65535.</li>
+<li>Never expose administration ports (SSH 22, RDP 3389, databases) to 0.0.0.0/0. Use a bastion, a VPN or a managed session service.</li>
+<li>Limit outbound traffic from the data tier. Databases rarely need to reach the internet.</li>
+<li>Use tags and group names that describe the role, not the person.</li>
+</ul>
+<h2 id="check-what-is-really-allowed">Check what is really allowed</h2>
+<p>Rules drift. Review them on a schedule and test the paths that should be blocked, not only the ones that should work.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nc -zv -w3 db.internal 5432      <span class="hljs-comment"># from an app host: should succeed</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nc -zv -w3 db.internal 5432      <span class="hljs-comment"># from a web host: should time out</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-security-groups --query <span class="hljs-string">&quot;SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==&#x27;0.0.0.0/0&#x27;]]].GroupId&quot;</span></span></code></pre></div>
+<p>The last command lists security groups that contain an open-to-the-world rule. Cloud tools can also record network flows (flow logs), which shows traffic that was rejected and helps you find rules that are missing or too wide.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Why reference a security group as the source of a rule instead of an IP range?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The rule follows the instances that belong to the group, so scaling out or replacing servers does not require editing addresses.</p><p>Group references stay correct when addresses change, and they express intent.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Segmentation, security groups and least-privilege... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Zones and the path of a request</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Security groups and ACLs</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write rules with a reason</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Check what is really allowed</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Zones and the path of a request to Security groups and ACLs; 2, Security groups and ACLs to Write rules with a reason; 3, Write rules with a reason to Check what is really allowed.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Zones and the path of a request <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> A typical design has three tiers. The public tier holds load balancers that accept traffic from the internet.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rules without descriptions or owners.</dd></div><div class="dg-item"><dt>Security groups and ACLs <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> In most clouds there are two filters. A security group attaches to an instance or interface.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing only the allowed paths, never the blocked ones.</dd></div><div class="dg-item"><dt>Write rules with a reason <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every rule should answer: who, to what, on which port, and why.</dd><dd><span class="dg-k">If it fails or is weak:</span> Opening 0.0.0.0/0 for administration ports.</dd></div><div class="dg-item"><dt>Check what is really allowed <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Rules drift. Review them on a schedule and test the paths that should be blocked, not only the ones that should work.</dd><dd><span class="dg-k">If it fails or is weak:</span> Allowing a whole private range because it is convenient.</dd></div></dl></figure>
+<h2 id="incident-everything-could-reach-the-database">Incident: Everything could reach the database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pen test found that a forgotten test server in the public subnet could connect to the production database on port 5432.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-security-groups --group-ids sg-0db1 --query <span class="hljs-string">&quot;SecurityGroups[0].IpPermissions&quot;</span></span><span class="ln out">[ { &quot;FromPort&quot;: 5432, &quot;IpRanges&quot;: [ { &quot;CidrIp&quot;: &quot;10.0.0.0/8&quot;, &quot;Description&quot;: &quot;temporary&quot; } ] } ]</span></code></pre></div>
+<p>The database group allowed the whole private range &quot;temporarily&quot; two years earlier. Any machine in the network could connect, including the test server. The fix replaced it with a rule that allows only the application group, flow logs were enabled on the data subnet, and a monthly review lists rules with the word temporary or without a description.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Allowing a whole private range because it is convenient</li>
+<li>Opening 0.0.0.0/0 for administration ports</li>
+<li>Rules without descriptions or owners</li>
+<li>Testing only the allowed paths, never the blocked ones</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/network-segmentation-and-security-groups">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../latency-mtu-and-network-performance/">Previous: Latency, bandwidth, MTU and network performance</a> <a href="../dhcp-arp-and-the-local-network/">Next: DHCP, ARP and the local network</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

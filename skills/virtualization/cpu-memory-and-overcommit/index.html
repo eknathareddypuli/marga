@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU, memory and overcommit | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn how vCPUs and memory are shared between guests, what overcommit means, and how to spot a crowded host. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/cpu-memory-and-overcommit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CPU, memory and overcommit | Virtualization">
+<meta property="og:description" content="Learn how vCPUs and memory are shared between guests, what overcommit means, and how to spot a crowded host. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/cpu-memory-and-overcommit/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CPU, memory and overcommit | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/cpu-memory-and-overcommit/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CPU, memory and overcommit","description":"Learn how vCPUs and memory are shared between guests, what overcommit means, and how to spot a crowded host.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>CPU, memory and overcommit</h1><p class="lede">Learn how vCPUs and memory are shared between guests, what overcommit means, and how to spot a crowded host.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Cloud and private cloud hosts rarely give every guest dedicated hardware. They promise more virtual CPUs and memory than exist, and rely on guests not asking for it all at once. That is <strong>overcommit</strong>. It saves money until the day it does not.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How virtual CPUs are scheduled onto physical cores</li>
+<li>Memory overcommit, ballooning, KSM and swapping</li>
+<li>CPU ready time and steal time, the signs of a crowded host</li>
+<li>NUMA and why a large guest can run slower than a small one</li>
+</ul>
+<h2 id="virtual-cpus">Virtual CPUs</h2>
+<p>A <strong>vCPU</strong> is a thread of the host that runs a guest&#39;s CPU. If a host has 16 cores (32 with hyper-threading) and the guests together have 80 vCPUs, the ratio is 2.5 vCPUs per thread. Light workloads often tolerate 4 to 1 or more, busy production databases need close to 1 to 1.</p>
+<p>When more vCPUs want to run than there are free threads, some wait. The guest sees this as <strong>steal time</strong>, shown as <code>st</code> in <code>top</code> inside a Linux guest. VMware shows the same idea as <strong>CPU ready</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>top -bn1 | <span class="hljs-built_in">head</span> -4 | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">%Cpu(s): 22.0 us,  6.0 sy,  0.0 ni, 54.0 id,  0.0 wa,  0.0 hi,  0.0 si, 18.0 st</span></code></pre></div>
+<p>Eighteen percent steal means the guest wanted CPU and the host could not give it. The guest looks idle at 54 percent, yet it is slow. The fix is on the host: move guests away, reduce vCPU counts, or add hardware.</p>
+<h2 id="memory">Memory</h2>
+<p>Memory is the harder resource, because a guest that is out of memory fails instead of slowing down.</p>
+<ul>
+<li><strong>Ballooning</strong> lets the host ask a guest driver to take memory back. The guest swaps or drops cache to comply.</li>
+<li><strong>KSM (kernel samepage merging)</strong> shares identical pages between guests. It saves memory and costs some CPU.</li>
+<li><strong>Host swap</strong> is the last resort. A guest whose memory is swapped by the host becomes very slow, because the guest does not know.</li>
+<li><strong>Huge pages</strong> reduce overhead for large guests such as databases.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>free -m</span><span class="ln out">               total        used        free      shared  buff/cache   available</span><span class="ln out">Mem:          262144      249910        1210         312       11024        9800</span><span class="ln out">Swap:          32768       14200       18568</span></code></pre></div>
+<p>When the host itself starts using swap with guests running, memory is overcommitted too far. A common rule is to keep memory overcommit near 1 to 1 for production, and to allow more only where guests are idle and can be paused.</p>
+<h2 id="numa">NUMA</h2>
+<p>Large servers have several CPU sockets, each with memory attached. Reading memory from another socket is slower. A guest bigger than one socket may span both and lose speed. Where possible, pin large guests to one NUMA node, or size them to fit.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How CPU, memory and overcommit fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Virtual CPUs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Memory</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">NUMA</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Virtual CPUs to Memory; 2, Memory to NUMA.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Virtual CPUs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A vCPU is a thread of the host that runs a guest's CPU.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overcommitting memory on a host that runs databases.</dd></div><div class="dg-item"><dt>Memory <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Memory is the harder resource, because a guest that is out of memory fails instead of slowing down.</dd><dd><span class="dg-k">If it fails or is weak:</span> Giving every guest many vCPUs &quot;to be safe&quot;: more vCPUs can make scheduling worse.</dd></div><div class="dg-item"><dt>NUMA <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Large servers have several CPU sockets, each with memory attached.</dd><dd><span class="dg-k">If it fails or is weak:</span> Starting a guest larger than a NUMA node without pinning.</dd></div></dl></figure>
+<h2 id="incident-the-monday-morning-slowdown">Incident: The Monday morning slowdown</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Every Monday at 09:00 the web guests slowed, yet their graphs showed low CPU.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">guest$ top -bn1 | grep Cpu</span><span class="ln out">%Cpu(s): 15.0 us,  4.0 sy,  0.0 ni, 40.0 id,  0.0 wa,  0.0 hi,  0.0 si, 41.0 st</span><span class="ln out">host$ virsh nodeinfo | grep -E 'CPU\(s\)|Memory'</span><span class="ln out">CPU(s):              32</span><span class="ln out">Memory size:         268435456 KiB</span><span class="ln out">host$ virsh list | wc -l</span><span class="ln out">39</span></code></pre></div>
+<p>Forty-one percent steal showed the guests were waiting for the host. Thirty-six running guests shared 32 threads, and a weekly batch of reports started at 09:00 on the same host. The team moved the batch guests to a separate host and set a limit of 3 vCPUs per thread for that cluster. Guest graphs inside the guest can hide this problem. Steal time and host CPU tell the truth.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Give every VM 16 vCPUs so none of them is ever short of CPU.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># 20 guests, each with &lt;vcpu&gt;16&lt;/vcpu&gt; on a 32-core host</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ top
+%Cpu(s): ... 31.4 st
+# guests report high load and slow responses</code></pre><p class="wp-why"><strong>Why it fails.</strong> Many vCPUs make the scheduler find many free cores at once, so a guest with 16 vCPUs waits longer and steal time rises for everybody. More vCPUs is not more speed.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code># start small and measure
+&lt;vcpu&gt;2&lt;/vcpu&gt;
+# watch steal time
+vmstat 5 3</code></pre><p>Size guests to their real needs, increase only when the guest is CPU bound, and watch steal time.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Giving every guest many vCPUs &quot;to be safe&quot;: more vCPUs can make scheduling worse</li>
+<li>Overcommitting memory on a host that runs databases</li>
+<li>Reading only guest CPU graphs and ignoring steal or ready time</li>
+<li>Starting a guest larger than a NUMA node without pinning</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/cpu-memory-and-overcommit">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../what-virtualization-is-and-hypervisor-types/">Previous: What virtualization is and the types of hypervisor</a> <a href="../virtual-disks-snapshots-and-templates/">Next: Virtual disks, snapshots and templates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

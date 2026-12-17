@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging network problems layer by layer | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Work up the stack from link to DNS, routing, ports and TLS with ping, dig, curl, ss and traceroute, so you can say exactly which layer is broken. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/debugging-network-problems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging network problems layer by layer | Networking essentials">
+<meta property="og:description" content="Work up the stack from link to DNS, routing, ports and TLS with ping, dig, curl, ss and traceroute, so you can say exactly which layer is broken. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/debugging-network-problems/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging network problems layer by layer | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/debugging-network-problems/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging network problems layer by layer","description":"Work up the stack from link to DNS, routing, ports and TLS with ping, dig, curl, ss and traceroute, so you can say exactly which layer is broken.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>Debugging network problems layer by layer</h1><p class="lede">Work up the stack from link to DNS, routing, ports and TLS with ping, dig, curl, ss and traceroute, so you can say exactly which layer is broken.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>&quot;The network is down&quot; is rarely true. Usually one layer fails while the others work: a name does not resolve, a port is filtered, a certificate has expired, or a route is missing. Testing one layer at a time turns a vague complaint into a specific finding.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A bottom-up checklist: link, address, route, DNS, port, TLS, application</li>
+<li>What each of <code>ip</code>, <code>ping</code>, <code>dig</code>, <code>traceroute</code>, <code>ss</code>, <code>curl</code> and <code>tcpdump</code> proves</li>
+<li>How to separate &quot;cannot resolve&quot; from &quot;cannot connect&quot; from &quot;connected but wrong answer&quot;</li>
+</ul>
+<h2 id="the-ladder">The ladder</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Layer</th>
+<th>Question</th>
+<th>Command</th>
+</tr>
+</thead><tbody><tr>
+<td>Link and address</td>
+<td>Do I have an address?</td>
+<td><code>ip addr</code>, <code>ip link</code></td>
+</tr>
+<tr>
+<td>Route</td>
+<td>Is there a path out?</td>
+<td><code>ip route</code>, <code>traceroute -n host</code></td>
+</tr>
+<tr>
+<td>Name</td>
+<td>Does the name resolve?</td>
+<td><code>dig +short host</code>, <code>resolvectl query host</code></td>
+</tr>
+<tr>
+<td>Port</td>
+<td>Can I reach the port?</td>
+<td><code>nc -vz host 443</code>, <code>curl -v telnet://host:443</code></td>
+</tr>
+<tr>
+<td>TLS</td>
+<td>Is the certificate valid?</td>
+<td><code>openssl s_client -connect host:443 -servername host</code></td>
+</tr>
+<tr>
+<td>Application</td>
+<td>Does it answer correctly?</td>
+<td><code>curl -sv https://host/health</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="one-request-step-by-step">One request, step by step</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short api.example.com</span><span class="ln out">203.0.113.25</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nc -vz 203.0.113.25 443</span><span class="ln out">Connection to 203.0.113.25 443 port [tcp/https] succeeded!</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sv https://api.example.com/health -o /dev/null 2&gt;&amp;1 | grep -E <span class="hljs-string">&quot;subject|expire|HTTP/&quot;</span></span><span class="ln out">*  subject: CN=api.example.com</span><span class="ln out">*  expire date: Oct  3 00:00:00 2026 GMT</span><span class="ln out">&lt; HTTP/2 503</span></code></pre></div>
+<p>The name resolves, the port opens, the certificate is valid, and the server answers 503. The network is healthy; the application behind it is not. Without the ladder you might have spent an hour on firewalls.</p>
+<h2 id="reading-failures">Reading failures</h2>
+<ul>
+<li><strong>Could not resolve host</strong> means DNS. Check <code>/etc/resolv.conf</code>, try <code>dig @8.8.8.8</code>, and compare.</li>
+<li><strong>Connection timed out</strong> usually means a firewall or security group silently drops packets, or no route exists.</li>
+<li><strong>Connection refused</strong> means the host answered and nothing listens on that port.</li>
+<li><strong>Certificate errors</strong> mean expiry, wrong name, or a missing intermediate certificate.</li>
+</ul>
+<h2 id="look-at-the-packets">Look at the packets</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> tcpdump -ni any host 203.0.113.25 and port 443 -c 20
+ss -tan state syn-sent         <span class="hljs-comment"># connections stuck waiting for a reply</span>
+ss -ltnp                       <span class="hljs-comment"># what is listening locally, and which process owns it</span></code></pre></div>
+<p>Many <code>SYN-SENT</code> entries with no reply point to filtering or a dead target. A server that shows <code>LISTEN</code> on <code>127.0.0.1:8080</code> only will refuse outside traffic even though the service is &quot;up&quot;.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> curl to a host shows &quot;Connection refused&quot; immediately, while another host shows &quot;Connection timed out&quot; after 30 seconds. Which one has a firewall dropping packets?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The timeout. A refusal means a reachable host rejected the port; a timeout means packets were dropped or lost.</p><p>A reset is a reply, so the path works. Silence is what a dropping firewall, security group or missing route looks like.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Debugging order for a failing connection</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="30.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="70.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Address and link</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Route</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">DNS</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Port and firewall</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">TLS</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Application</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Address and link to Route; 2, Route to DNS; 3, Route to Port and firewall; 4, DNS to TLS; 5, Port and firewall to TLS; 6, TLS to Application.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Address and link <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ip addr shows whether the host has an address and the interface is up.</dd><dd><span class="dg-k">If it fails or is weak:</span> No address means DHCP or interface trouble, and everything above fails.</dd></div><div class="dg-item"><dt>Route <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> ip route and traceroute show the path toward the target.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing default route or wrong gateway sends packets nowhere.</dd></div><div class="dg-item"><dt>DNS <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> dig turns the name into an address.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong or stale answer sends clients to the wrong place.</dd></div><div class="dg-item"><dt>Port and firewall <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> nc and ss show whether the port answers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Security groups and filters drop packets, producing timeouts.</dd></div><div class="dg-item"><dt>TLS <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> openssl s_client checks the certificate and name.</dd><dd><span class="dg-k">If it fails or is weak:</span> An expired or mismatched certificate fails after the connection opens.</dd></div><div class="dg-item"><dt>Application <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> curl shows the real status code and body.</dd><dd><span class="dg-k">If it fails or is weak:</span> The network may be fine while the service returns errors.</dd></div></dl></figure>
+<h2 id="incident-dns-that-worked-for-some">Incident: DNS that worked for some</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a migration, half of the users reach the new service and half still land on the old one.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short shop.example.com @ns1.example.net</span><span class="ln out">203.0.113.40</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short shop.example.com @8.8.8.8</span><span class="ln out">198.51.100.9</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig shop.example.com | grep -A1 <span class="hljs-string">&quot;ANSWER SECTION&quot;</span></span><span class="ln out">shop.example.com.   86400  IN  A  198.51.100.9</span></code></pre></div>
+<p>The authoritative server had the new address, but the record carried a 24-hour TTL, so resolvers kept serving the old one. The team lowered the TTL a day before the next migration, and verified with both authoritative and public resolvers.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Testing only with <code>ping</code>, which may be blocked while the service works</li>
+<li>Forgetting that the service might listen on localhost only</li>
+<li>Ignoring DNS caches and TTL</li>
+<li>Changing firewall rules before proving which layer fails</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/debugging-network-problems">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dhcp-arp-and-the-local-network/">Previous: DHCP, ARP and the local network</a> <a href="../dns-tls-pki-dns-records-resolution-and-caching/">Next: DNS, TLS and PKI: DNS records, resolution and caching</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

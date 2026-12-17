@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual disks, snapshots and templates | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn disk image formats, thin provisioning, how snapshot chains grow, and how templates and clones save time. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/virtual-disks-snapshots-and-templates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Virtual disks, snapshots and templates | Virtualization">
+<meta property="og:description" content="Learn disk image formats, thin provisioning, how snapshot chains grow, and how templates and clones save time. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/virtual-disks-snapshots-and-templates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Virtual disks, snapshots and templates | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/virtual-disks-snapshots-and-templates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Virtual disks, snapshots and templates","description":"Learn disk image formats, thin provisioning, how snapshot chains grow, and how templates and clones save time.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Virtual disks, snapshots and templates</h1><p class="lede">Learn disk image formats, thin provisioning, how snapshot chains grow, and how templates and clones save time.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A virtual machine&#39;s disk is a file or a volume on the host. How that file is stored decides speed, space use and what happens when you take a snapshot.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Common image formats: raw, qcow2, VMDK, VHDX</li>
+<li>Thin and thick provisioning</li>
+<li>How a snapshot works and why long chains cause trouble</li>
+<li>Templates, clones and cloud-init</li>
+</ul>
+<h2 id="image-formats">Image formats</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Format</th>
+<th>Used by</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>raw</td>
+<td>KVM, many clouds</td>
+<td>Simple and fast, no features of its own</td>
+</tr>
+<tr>
+<td>qcow2</td>
+<td>KVM and QEMU</td>
+<td>Thin provisioning, snapshots, compression</td>
+</tr>
+<tr>
+<td>VMDK</td>
+<td>VMware</td>
+<td>Thin or thick, snapshots as delta files</td>
+</tr>
+<tr>
+<td>VHDX</td>
+<td>Hyper-V</td>
+<td>Dynamic or fixed</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>qemu-img info web-01.qcow2</span><span class="ln out">image: web-01.qcow2</span><span class="ln out">file format: qcow2</span><span class="ln out">virtual size: 100 GiB (107374182400 bytes)</span><span class="ln out">disk size: 8.2 GiB</span></code></pre></div>
+<p>The <strong>virtual size</strong> is what the guest sees. The <strong>disk size</strong> is what the file takes on the host. That gap is <strong>thin provisioning</strong>: space is taken only as the guest writes. It saves space and lets you promise more than you have, which is another kind of overcommit. If every guest fills its disk, the storage pool runs out and guests fail with write errors.</p>
+<h2 id="snapshots">Snapshots</h2>
+<p>A snapshot freezes the disk at a point in time. New writes go to a separate file, called a delta or overlay, and the original becomes read-only. Rolling back means discarding the delta.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-create-as web-01 before-upgrade</span><span class="ln out">Domain snapshot before-upgrade created</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-list web-01</span><span class="ln out"> Name             Creation Time               State</span><span class="ln out">------------------------------------------------------</span><span class="ln out"> before-upgrade   2026-11-02 10:14:09 +0000   shutoff</span></code></pre></div>
+<p>A snapshot is not a backup. It lives on the same storage as the disk, so losing the storage loses both. Each snapshot adds a layer: reads may have to look through several files, which slows the guest, and every delta uses space. A <strong>chain</strong> of dozens of snapshots can fill a pool and make deleting them slow because deltas must be merged.</p>
+<p>Use snapshots for short-lived safety, such as before an upgrade, and delete them when the change is accepted.</p>
+<h2 id="templates-and-clones">Templates and clones</h2>
+<p>A <strong>template</strong> is a prepared guest image with the operating system installed and cleaned. A <strong>full clone</strong> copies the disk. A <strong>linked clone</strong> uses the template as a read-only base and stores only the differences, so it is fast and small, but depends on the base.</p>
+<p><strong>cloud-init</strong> configures a guest at first boot from user data: host name, users, SSH keys, packages. It lets one generic template serve many roles.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Virtual disks, snapshots and templates fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Image formats</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Snapshots</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Templates and clones</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Image formats to Snapshots; 2, Snapshots to Templates and clones.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Image formats <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The virtual size is what the guest sees.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overcommitting thin disks with no alert on pool free space.</dd></div><div class="dg-item"><dt>Snapshots <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A snapshot freezes the disk at a point in time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cloning a guest without changing its host name, machine id and SSH host keys.</dd></div><div class="dg-item"><dt>Templates and clones <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A template is a prepared guest image with the operating system installed and cleaned.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-pool-that-filled-overnight">Incident: The pool that filled overnight</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pool that was 60 percent full on Friday reached 100 percent on Sunday and every guest paused.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh pool-info vmstore</span><span class="ln out">Capacity:       500.00 GiB</span><span class="ln out">Allocation:     499.98 GiB</span><span class="ln out">Available:      0.02 GiB</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-list db-01 | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">42</span></code></pre></div>
+<p>A backup tool created a snapshot of <code>db-01</code> every hour and never removed them. Forty snapshots each held the changes of an hour of database writes. Deleting the old snapshots merged the files and freed 180 GiB, and the guests resumed. The team added a retention rule and an alert at 80 percent pool use.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Keep a snapshot of the database VM for safety, forever.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>virsh snapshot-create-as db-1 before-upgrade
+# ... six months later, still there</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ virsh pool-info default
+Available: 3.2 GiB
+error: Write error on db-1: No space left on device</code></pre><p class="wp-why"><strong>Why it fails.</strong> A snapshot is not a backup. Every write after it lands in a growing overlay, reads get slower along the chain and the pool eventually fills, which pauses every guest.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>virsh snapshot-list db-1
+virsh snapshot-delete db-1 before-upgrade
+# use real backups for protection
+virsh domblklist db-1</code></pre><p>Delete snapshots when the change is verified, and take backups with a tool built for it.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating snapshots as backups</li>
+<li>Leaving snapshots for weeks</li>
+<li>Overcommitting thin disks with no alert on pool free space</li>
+<li>Cloning a guest without changing its host name, machine id and SSH host keys</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/virtual-disks-snapshots-and-templates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cpu-memory-and-overcommit/">Previous: CPU, memory and overcommit</a> <a href="../virtual-networking-bridges-and-vlans/">Next: Virtual networking: bridges, VLANs and NAT</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

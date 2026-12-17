@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threat model and the layers of cluster security | Kubernetes security deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Build a threat model for a cluster, map attacker paths from code to control plane, and see which controls break each path. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-security/threat-model-and-the-layers-of-cluster-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Threat model and the layers of cluster security | Kubernetes security deep dive">
+<meta property="og:description" content="Build a threat model for a cluster, map attacker paths from code to control plane, and see which controls break each path. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-security/threat-model-and-the-layers-of-cluster-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Threat model and the layers of cluster security | Kubernetes security deep dive","item":"https://marga.eknathalabs.com/skills/k8s-security/threat-model-and-the-layers-of-cluster-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Threat model and the layers of cluster security","description":"Build a threat model for a cluster, map attacker paths from code to control plane, and see which controls break each path.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes security deep dive","url":"https://marga.eknathalabs.com/skills/k8s-security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes security deep dive</a></p><h1>Threat model and the layers of cluster security</h1><p class="lede">Build a threat model for a cluster, map attacker paths from code to control plane, and see which controls break each path.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Security work is easier when it starts from how attacks actually proceed. A cluster has several layers, each with its own entry points, and the strongest control is usually the one that stops the attacker at the first step.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The layers: cloud, cluster, container and code</li>
+<li>Common attack paths in Kubernetes</li>
+<li>Assets and trust boundaries</li>
+<li>Mapping controls to attack steps</li>
+<li>Where the CKS domains fit</li>
+</ul>
+<h2 id="the-layers">The layers</h2>
+<p>The cloud native security model describes four layers, cloud or infrastructure, cluster, container and code. Each layer builds on the one below, so a weakness lower down undermines controls above it. A hardened container on a node whose kubelet accepts anonymous requests is still exposed.</p>
+<h2 id="attack-paths">Attack paths</h2>
+<p>A typical path begins with a vulnerable application or a leaked credential. The attacker gets code execution in a pod, reads the mounted service account token, calls the API server, and tries to escalate through permissive RBAC, a privileged pod, a host mount or the cloud metadata service. From a node they can reach other pods, secrets and cloud credentials. Another path begins with an exposed dashboard, kubelet or etcd port.</p>
+<h2 id="assets-and-boundaries">Assets and boundaries</h2>
+<p>List what is valuable: secrets, customer data, the ability to run code on nodes, cloud credentials, the CI pipeline and the images it produces. Mark trust boundaries: internet to ingress, pod to pod across namespaces, workload to API server, node to cloud, and build to runtime. Controls belong at those boundaries.</p>
+<h2 id="mapping-controls">Mapping controls</h2>
+<p>For each step in a path, name the control that stops or detects it. Image scanning and minimal images reduce the chance of the first foothold. Dropping unnecessary capabilities and running as non-root limits what code can do. Disabling token automount denies the API foothold. Least privilege RBAC limits escalation. Network policies and metadata blocking limit movement. Audit logs and runtime detection find what slipped through.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">path = [
+    (<span class="hljs-string">&quot;exploit app&quot;</span>, <span class="hljs-string">&quot;image scan, patching&quot;</span>),
+    (<span class="hljs-string">&quot;read service account token&quot;</span>, <span class="hljs-string">&quot;automount off, short lived tokens&quot;</span>),
+    (<span class="hljs-string">&quot;call API server&quot;</span>, <span class="hljs-string">&quot;least privilege RBAC&quot;</span>),
+    (<span class="hljs-string">&quot;escape to node&quot;</span>, <span class="hljs-string">&quot;pod security restricted, seccomp, AppArmor&quot;</span>),
+    (<span class="hljs-string">&quot;move sideways&quot;</span>, <span class="hljs-string">&quot;network policy, metadata block&quot;</span>),
+    (<span class="hljs-string">&quot;hide&quot;</span>, <span class="hljs-string">&quot;audit logs, runtime detection&quot;</span>),
+]
+<span class="hljs-keyword">for</span> step, control <span class="hljs-keyword">in</span> path:
+    <span class="hljs-built_in">print</span>(step, <span class="hljs-string">&quot;-&gt;&quot;</span>, control)</code></pre></div>
+<h2 id="how-this-maps-to-cks">How this maps to CKS</h2>
+<p>The CKS exam domains line up with the layers: cluster setup and hardening, system hardening, minimising microservice vulnerabilities, supply chain security and monitoring and runtime security. This module goes deep on the reasoning, and the exam practice module drills the tasks.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Threat model and the layers of cluster security</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="37.5" y1="50.0" x2="62.5" y2="83.3"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Application code</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod and container</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Node and host</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-external" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cloud credentials</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Application code to Pod and container; 2, Pod and container to API server; 3, Pod and container to Node and host; 4, Node and host to Cloud credentials.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application code <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Entry point.</dd><dd><span class="dg-k">If it fails or is weak:</span> Known vulnerability.</dd></div><div class="dg-item"><dt>Pod and container <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Foothold.</dd><dd><span class="dg-k">If it fails or is weak:</span> Root, caps.</dd></div><div class="dg-item"><dt>API server <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Escalation target.</dd><dd><span class="dg-k">If it fails or is weak:</span> Broad RBAC.</dd></div><div class="dg-item"><dt>Node and host <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Escape target.</dd><dd><span class="dg-k">If it fails or is weak:</span> Privileged pod.</dd></div><div class="dg-item"><dt>Cloud credentials <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Wider impact.</dd><dd><span class="dg-k">If it fails or is weak:</span> Metadata reachable.</dd></div></dl></figure>
+<h2 id="incident-from-one-vulnerable-pod-to-the-cloud-account">Incident: From one vulnerable pod to the cloud account</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A compromised web pod ended with access to a cloud storage bucket.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-1 -- <span class="hljs-built_in">cat</span> /var/run/secrets/kubernetes.io/serviceaccount/namespace</span><span class="ln out">shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-1 -- curl -s -m 2 http://169.254.169.254/latest/meta-data/iam/security-credentials/</span><span class="ln out">node-role</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The pod could read its service account token and also reach the cloud metadata endpoint, which returned the node role credentials. The attacker used those to read a storage bucket. Disabling token automount for pods that do not need it, blocking the metadata address with network policy and using workload identity instead of node roles would each have cut the path. Layers of controls matter because the first one often fails.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Securing the cluster but not the cloud role</li>
+<li>Leaving default service account tokens mounted</li>
+<li>Treating the metadata endpoint as harmless</li>
+<li>Only scanning images</li>
+<li>Not writing down the attack paths you defend</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-security/threat-model-and-the-layers-of-cluster-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../authentication-service-accounts-and-token-security/">Next: Authentication, service accounts and token security</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

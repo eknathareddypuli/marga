@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latency, bandwidth, MTU and network performance | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Separate latency from bandwidth, understand TCP behaviour on slow or lossy links, find MTU problems and measure throughput with the right tools. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/latency-mtu-and-network-performance/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Latency, bandwidth, MTU and network performance | Networking essentials">
+<meta property="og:description" content="Separate latency from bandwidth, understand TCP behaviour on slow or lossy links, find MTU problems and measure throughput with the right tools. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/latency-mtu-and-network-performance/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Latency, bandwidth, MTU and network performance | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/latency-mtu-and-network-performance/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Latency, bandwidth, MTU and network performance","description":"Separate latency from bandwidth, understand TCP behaviour on slow or lossy links, find MTU problems and measure throughput with the right tools.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>Latency, bandwidth, MTU and network performance</h1><p class="lede">Separate latency from bandwidth, understand TCP behaviour on slow or lossy links, find MTU problems and measure throughput with the right tools.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>&quot;The network is slow&quot; can mean a long round trip, a small pipe, packet loss, or a packet size problem. Each looks different and has a different fix. Learning to separate them saves days of guessing, especially for traffic between regions, through VPNs and across tunnels.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The difference between latency, bandwidth and throughput</li>
+<li>Why a high round trip time limits a single TCP connection</li>
+<li>Packet loss and its effect</li>
+<li>MTU, fragmentation and &quot;black hole&quot; connections</li>
+<li>Tools: <code>ping</code>, <code>mtr</code>, <code>iperf3</code>, <code>ss -ti</code>, <code>curl</code> timings</li>
+</ul>
+<h2 id="latency-and-bandwidth">Latency and bandwidth</h2>
+<p><strong>Latency</strong> is how long a packet takes; <strong>round trip time (RTT)</strong> is there and back. Light in fibre travels roughly 200 km per millisecond, so London to Singapore cannot be below about 85 ms RTT, whatever you pay for. <strong>Bandwidth</strong> is how much can be sent per second. A pipe can be wide and still slow to answer, like a motorway to a distant city.</p>
+<p>A TCP connection can have only a window of data in flight at once. Throughput is roughly <code>window / RTT</code>. With a 64 KB window and 100 ms RTT, one connection reaches about 5 Mbit/s, even on a gigabit link. Modern systems scale windows automatically, but loss and small buffers still limit long-distance transfers. Remedies: multiple parallel connections, bigger buffers, a CDN or a closer endpoint, and protocols that need fewer round trips.</p>
+<h2 id="round-trips-add-up">Round trips add up</h2>
+<p>Opening a secure web request over a new connection costs a TCP handshake, a TLS handshake and then the request, several round trips before the first byte. At 150 ms RTT that is nearly half a second. Connection reuse (keep-alive, HTTP/2), TLS session resumption and HTTP/3 reduce this. Count round trips before you buy bandwidth.</p>
+<h2 id="loss">Loss</h2>
+<p>Even 1 percent packet loss can cut TCP throughput a lot, because the sender slows down at each loss. Find where loss starts:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mtr -rwzc 100 api.example.com</span><span class="ln out">HOST                Loss%  Snt  Last  Avg  Best  Wrst</span><span class="ln out">1. gw.local          0.0%  100   1.0  1.1   0.9   2.3</span><span class="ln out">4. isp-core-2        0.0%  100  12.1 12.4  11.8  20.1</span><span class="ln out">7. transit-9        18.0%  100  88.0 90.2  85.0 210.5</span><span class="ln out">9. api.example.com   0.0%  100  91.0 91.3  90.1  99.7</span></code></pre></div>
+<p>Loss on a middle hop that does not continue to the destination (hop 7 above, but hop 9 is clean) is usually routers limiting their own replies, not real loss. Loss that continues to the last hop is real.</p>
+<h2 id="mtu">MTU</h2>
+<p>The maximum transmission unit is the largest packet a link carries, usually 1500 bytes. Tunnels, VPNs and some cloud networks add headers, so the usable size is smaller (for example 1420 for WireGuard, or 8900 on a jumbo-frame path). If a packet is too large and cannot be fragmented, a router should send back an ICMP message &quot;fragmentation needed&quot;; if that message is blocked, the connection hangs when large packets are sent: small requests work, large responses stall. This is an MTU black hole.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ping -M <span class="hljs-keyword">do</span> -s 1472 -c 3 host    <span class="hljs-comment"># 1472 + 28 header bytes = 1500; fails if the path is smaller</span>
+ip <span class="hljs-built_in">link</span> show dev wg0            <span class="hljs-comment"># see the interface MTU</span>
+ss -ti dst host                 <span class="hljs-comment"># see rtt, cwnd, retransmits for live connections</span>
+iperf3 -c server -P 4 -t 10     <span class="hljs-comment"># measure throughput with 4 parallel streams</span>
+curl -o /dev/null -sw <span class="hljs-string">&#x27;dns %{time_namelookup} connect %{time_connect} tls %{time_appconnect} first byte %{time_starttransfer}\n&#x27;</span> https://api.example.com/</code></pre></div>
+<p>The fix for MTU trouble is to allow the ICMP messages, lower the MTU on the tunnel, or clamp the TCP maximum segment size on the router.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> SSH logs in fine over a VPN, but the session freezes when you run a command that prints a lot of output. What do you suspect?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> An MTU problem on the VPN path: small packets pass, large ones are dropped and the needed ICMP message is blocked.</p><p>Test with ping -M do at different sizes and lower the tunnel MTU or clamp the MSS.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Latency, bandwidth, MTU and network performance fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Latency and bandwidth</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Round trips add up</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Loss</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">MTU</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Latency and bandwidth to Round trips add up; 2, Round trips add up to Loss; 3, Loss to MTU.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Latency and bandwidth <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Latency is how long a packet takes; round trip time (RTT) is there and back.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing only with small pings.</dd></div><div class="dg-item"><dt>Round trips add up <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Opening a secure web request over a new connection costs a TCP handshake, a TLS handshake and then the request, several round trips before the first byte.</dd><dd><span class="dg-k">If it fails or is weak:</span> Buying bandwidth to fix a latency problem.</dd></div><div class="dg-item"><dt>Loss <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Even 1 percent packet loss can cut TCP throughput a lot, because the sender slows down at each loss.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading loss on a middle hop as the cause.</dd></div><div class="dg-item"><dt>MTU <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The maximum transmission unit is the largest packet a link carries, usually 1500 bytes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blocking all ICMP.</dd></div></dl></figure>
+<h2 id="incident-the-vpn-that-only-worked-for-small-requests">Incident: the VPN that only worked for small requests</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a new site-to-site VPN is set up, health checks pass but file downloads between offices stall at around 1 KB.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ping -M <span class="hljs-keyword">do</span> -s 1472 -c 2 10.20.0.5</span><span class="ln out">ping: local error: message too long, mtu=1400</span></code></pre></div>
+<p>The tunnel&#39;s MTU was 1400 and a firewall dropped the ICMP messages that tell senders to use smaller packets. The team set the MTU on both ends to 1400, clamped the TCP MSS to 1360, allowed the required ICMP types, and added a large-packet test to the VPN checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Buying bandwidth to fix a latency problem</li>
+<li>Testing only with small pings</li>
+<li>Reading loss on a middle hop as the cause</li>
+<li>Blocking all ICMP</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/latency-mtu-and-network-performance">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ipv6-essentials/">Previous: IPv6 essentials for engineers</a> <a href="../network-segmentation-and-security-groups/">Next: Segmentation, security groups and least-privilege networks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

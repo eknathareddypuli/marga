@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argo CD: SSO, RBAC and audit | Continuous delivery with Argo CD | MARGA by EknathaLabs</title>
+<meta name="description" content="Connect Argo CD to your identity provider, define roles and project permissions and keep an audit trail of who changed what. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/argocd/argocd-sso-rbac-and-audit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Argo CD: SSO, RBAC and audit | Continuous delivery with Argo CD">
+<meta property="og:description" content="Connect Argo CD to your identity provider, define roles and project permissions and keep an audit trail of who changed what. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/argocd/argocd-sso-rbac-and-audit/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Argo CD: SSO, RBAC and audit | Continuous delivery with Argo CD","item":"https://marga.eknathalabs.com/skills/argocd/argocd-sso-rbac-and-audit/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Argo CD: SSO, RBAC and audit","description":"Connect Argo CD to your identity provider, define roles and project permissions and keep an audit trail of who changed what.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Continuous delivery with Argo CD","url":"https://marga.eknathalabs.com/skills/argocd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Continuous delivery with Argo CD</a></p><h1>Argo CD: SSO, RBAC and audit</h1><p class="lede">Connect Argo CD to your identity provider, define roles and project permissions and keep an audit trail of who changed what.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Argo CD starts with a shared admin account, which is fine for a first test and wrong for a team. Production use needs identity, roles and evidence.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>OIDC single sign-on and removing local admin</li>
+<li>Writing RBAC policy for roles and groups</li>
+<li>Limiting scope with AppProjects</li>
+<li>Audit trails and monitoring</li>
+</ul>
+<h2 id="sso">SSO</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># argocd-cm</span>
+<span class="hljs-attr">data:</span>
+  <span class="hljs-attr">url:</span> <span class="hljs-string">https://argocd.example.com</span>
+  <span class="hljs-attr">oidc.config:</span> <span class="hljs-string">|
+    name: Company SSO
+    issuer: https://login.example.com
+    clientID: argocd
+    clientSecret: $oidc.clientSecret
+    requestedScopes: [&quot;openid&quot;, &quot;profile&quot;, &quot;email&quot;, &quot;groups&quot;]
+</span>  <span class="hljs-attr">admin.enabled:</span> <span class="hljs-string">&quot;false&quot;</span></code></pre></div>
+<p>Store the client secret in the Argo CD secret, not in the config map. After SSO works, disable the local <code>admin</code> account.</p>
+<h2 id="rbac">RBAC</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># argocd-rbac-cm: policy.csv
+p, role:dev, applications, get, shop/*, allow
+p, role:dev, applications, sync, shop/*, allow
+p, role:release, applications, override, shop/*, allow
+g, shop-developers, role:dev
+g, platform-oncall, role:admin</code></pre></div>
+<p>Policies read as subject, resource, action, object. The object is usually <code>project/application</code>. Map identity provider groups to roles, and default to read-only for everyone else with <code>policy.default: role:readonly</code>.</p>
+<h2 id="projects">Projects</h2>
+<p>An <strong>AppProject</strong> limits which Git repositories an application may use, which clusters and namespaces it may deploy to and which Kubernetes kinds it may create. This stops a team from deploying to another team&#39;s namespace or creating cluster-wide resources.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">sourceRepos:</span> [<span class="hljs-string">&quot;https://git.example.com/shop/*&quot;</span>]
+  <span class="hljs-attr">destinations:</span>
+    <span class="hljs-bullet">-</span> {<span class="hljs-attr">server:</span> <span class="hljs-string">https://kubernetes.default.svc</span>, <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop-*</span>}
+  <span class="hljs-attr">clusterResourceWhitelist:</span> []</code></pre></div>
+<h2 id="audit">Audit</h2>
+<p>Argo CD emits events and API logs for logins, syncs and changes. Ship them to central logging and alert on admin-level actions and manual syncs of production. Git history shows what changed, and Argo logs show who triggered it.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Argo CD: SSO, RBAC and audit fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">SSO</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">RBAC</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Projects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Audit</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, SSO to RBAC; 2, RBAC to Projects; 3, Projects to Audit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>SSO <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Store the client secret in the Argo CD secret, not in the config map.</dd><dd><span class="dg-k">If it fails or is weak:</span> Shared admin credentials.</dd></div><div class="dg-item"><dt>RBAC <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Policies read as subject, resource, action, object.</dd><dd><span class="dg-k">If it fails or is weak:</span> Giving all developers sync rights in production.</dd></div><div class="dg-item"><dt>Projects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An AppProject limits which Git repositories an application may use, which clusters and namespaces it may deploy to and which Kubernetes kinds it may create.</dd><dd><span class="dg-k">If it fails or is weak:</span> Projects that allow any repository and cluster.</dd></div><div class="dg-item"><dt>Audit <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Argo CD emits events and API logs for logins, syncs and changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> No central audit logs.</dd></div></dl></figure>
+<h2 id="incident-who-synced-production">Incident: Who synced production?</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A bad sync happened and no one could say who triggered it.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">application: shop-prod</span><span class="ln out">operation: sync initiated by admin</span><span class="ln out">revision: HEAD   health: Degraded</span></code></pre></div>
+<p>Everyone used the shared admin login. The team enabled SSO, disabled admin, gave developers sync rights only on non-production projects and required changes to production to come through reviewed Git commits.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Shared admin credentials</li>
+<li>Projects that allow any repository and cluster</li>
+<li>Giving all developers sync rights in production</li>
+<li>No central audit logs</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/argocd/argocd-sso-rbac-and-audit">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/argocd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-argo-cd/">Previous: Debugging Argo CD</a> <a href="../argocd-notifications-and-image-updates/">Next: Argo CD: notifications and image updates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

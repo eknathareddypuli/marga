@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hypervisor security and isolation | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Harden hypervisors and guests: patch quickly, limit management access, isolate networks and storage, and plan for guest escape. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/hypervisor-security-and-isolation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Hypervisor security and isolation | Virtualization">
+<meta property="og:description" content="Harden hypervisors and guests: patch quickly, limit management access, isolate networks and storage, and plan for guest escape. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/hypervisor-security-and-isolation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Hypervisor security and isolation | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/hypervisor-security-and-isolation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hypervisor security and isolation","description":"Harden hypervisors and guests: patch quickly, limit management access, isolate networks and storage, and plan for guest escape.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Hypervisor security and isolation</h1><p class="lede">Harden hypervisors and guests: patch quickly, limit management access, isolate networks and storage, and plan for guest escape.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The hypervisor is the most privileged software in the stack. If a guest can reach or break it, the boundary between tenants disappears, so hardening it is part of daily operations.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reducing the attack surface of the host</li>
+<li>Isolating management, storage and guest networks</li>
+<li>Confinement and device emulation risks</li>
+<li>Patching, mitigations and trust separation</li>
+</ul>
+<h2 id="minimal-host">Minimal host</h2>
+<p>Install only what the hypervisor needs. Disable unused services and emulated devices in guests, such as floppy or legacy USB controllers, since device emulation code has historically contained escape bugs. Keep the host operating system, QEMU and firmware patched on a defined schedule.</p>
+<h2 id="network-separation">Network separation</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">management network   : hypervisor admin, BMC       (jump host only)
+storage network      : NFS, iSCSI, Ceph traffic     (hypervisors and storage only)
+migration network    : live migration traffic       (hypervisors only)
+guest networks       : VLANs per tenant or tier     (no route to the above)</code></pre></div>
+<p>Guests must never reach management or storage networks. Enforce this with VLANs, firewall rules and no routes. Protect live migration traffic with encryption if it crosses shared links.</p>
+<h2 id="confinement">Confinement</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ps -eZ | grep qemu                      <span class="hljs-comment"># SELinux labels per VM (sVirt)</span>
+virsh dumpxml web-01 | grep -A2 seclabel</code></pre></div>
+<p><strong>sVirt</strong> or AppArmor profiles give each VM process its own label, so a compromised QEMU process cannot read other VMs&#39; disks. Run QEMU as an unprivileged user.</p>
+<h2 id="access-and-data">Access and data</h2>
+<p>Restrict who can run <code>virsh</code> or use the management console, require strong authentication and log every action. Treat disk images and snapshots as sensitive data, because anyone who can copy an image has the machine&#39;s data. Encrypt storage where required.</p>
+<h2 id="mitigations-and-trust">Mitigations and trust</h2>
+<p>Follow vendor guidance on CPU side-channel mitigations and understand their performance cost. Do not run high-risk, untrusted workloads on the same hosts as sensitive ones. Use separate clusters or dedicated hosts for different trust levels.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Hypervisor security and isolation fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Minimal host</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Network separation</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Confinement</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Access and data</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Mitigations and trust</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Minimal host to Network separation; 2, Network separation to Confinement; 3, Confinement to Access and data; 4, Access and data to Mitigations and trust.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Minimal host <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Install only what the hypervisor needs. Disable unused services and emulated devices in guests, such as floppy or legacy USB controllers, since device emulation code has...</dd><dd><span class="dg-k">If it fails or is weak:</span> Management interfaces reachable from guests.</dd></div><div class="dg-item"><dt>Network separation <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Guests must never reach management or storage networks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unpatched hypervisors.</dd></div><div class="dg-item"><dt>Confinement <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> sVirt or AppArmor profiles give each VM process its own label, so a compromised QEMU process cannot read other VMs' disks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running QEMU as root.</dd></div><div class="dg-item"><dt>Access and data <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Restrict who can run virsh or use the management console, require strong authentication and log every action.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mixing untrusted and sensitive workloads on one host.</dd></div><div class="dg-item"><dt>Mitigations and trust <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Follow vendor guidance on CPU side-channel mitigations and understand their performance cost.</dd><dd><span class="dg-k">If it fails or is weak:</span> Do not run high-risk, untrusted workloads on the same hosts as sensitive ones.</dd></div></dl></figure>
+<h2 id="incident-the-management-port-in-the-guest-vlan">Incident: The management port in the guest VLAN</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A guest could reach the hypervisor management interface.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nmap -p 16509,22 10.60.0.1</span><span class="ln out">22/tcp    open  ssh</span><span class="ln out">16509/tcp open  libvirt</span><span class="ln out">route to management network present</span></code></pre></div>
+<p>A flat network let guests see the hypervisor&#39;s management addresses. Nothing had been exploited, but the exposure was real. The team put management on a separate VLAN, removed routes from guest networks and added a recurring scan from a test guest that must fail.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Management interfaces reachable from guests</li>
+<li>Running QEMU as root</li>
+<li>Unpatched hypervisors</li>
+<li>Mixing untrusted and sensitive workloads on one host</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/hypervisor-security-and-isolation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../gpu-passthrough-and-device-assignment/">Previous: GPU passthrough and device assignment</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

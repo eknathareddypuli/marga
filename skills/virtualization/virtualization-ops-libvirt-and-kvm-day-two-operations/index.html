@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtualization operations: libvirt and KVM day-two work | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Run KVM hosts with libvirt day to day: inspect and change guests, take snapshots and backups safely, patch hosts with live migration, and keep configuration consistent. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-libvirt-and-kvm-day-two-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Virtualization operations: libvirt and KVM day-two work | Virtualization">
+<meta property="og:description" content="Run KVM hosts with libvirt day to day: inspect and change guests, take snapshots and backups safely, patch hosts with live migration, and keep configuration consistent. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-libvirt-and-kvm-day-two-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Virtualization operations: libvirt and KVM day-two work | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-libvirt-and-kvm-day-two-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Virtualization operations: libvirt and KVM day-two work","description":"Run KVM hosts with libvirt day to day: inspect and change guests, take snapshots and backups safely, patch hosts with live migration, and keep configuration consistent.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Virtualization operations: libvirt and KVM day-two work</h1><p class="lede">Run KVM hosts with libvirt day to day: inspect and change guests, take snapshots and backups safely, patch hosts with live migration, and keep configuration consistent.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>After the first guests are running, the work is routine and risky in equal parts: adding disks, changing memory, taking snapshots before changes, patching the host without downtime and keeping many hosts consistent. These tasks have safe, repeatable procedures.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Inspect and adjust guests with <code>virsh</code></li>
+<li>Snapshots and backups, and their limits</li>
+<li>Patching hosts with live migration</li>
+<li>Keeping host configuration consistent</li>
+</ul>
+<h2 id="know-the-state">Know the state</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh list --all</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh dominfo vm-web-01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domblklist vm-web-01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh dumpxml vm-web-01 | <span class="hljs-built_in">head</span> -40</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh pool-list --details</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh net-list --all</span></code></pre></div>
+<p>The domain XML is the source of truth for a guest: CPUs, memory, disks, NICs, devices. Treat it as configuration: keep copies, change it with <code>virsh edit</code> or an automation tool, and know that some changes apply only after a guest restart (use <code>--config</code> for persistent changes and <code>--live</code> for the running guest).</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh setmem vm-web-01 4G --config --live</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh attach-disk vm-web-01 /var/lib/libvirt/images/data2.qcow2 vdb --persistent --subdriver qcow2</span></code></pre></div>
+<h2 id="snapshots-and-backups">Snapshots and backups</h2>
+<p>A snapshot captures a guest&#39;s disk state (and optionally memory) at a moment. Internal snapshots live in the qcow2 file, external ones create an overlay file. Snapshots are good for short-term protection before a change, but long chains slow I/O and are fragile, and a snapshot on the same storage is not a backup.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-create-as vm-web-01 pre-upgrade --disk-only --atomic --quiesce</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-list vm-web-01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh blockcommit vm-web-01 vda --active --pivot</span></code></pre></div>
+<p><code>--quiesce</code> asks the guest agent to freeze the filesystem for a consistent image, which needs <code>qemu-guest-agent</code> in the guest. After the change is confirmed, merge the overlay back (blockcommit) and delete old snapshot metadata. For real backups, copy consistent images or use backup APIs to a separate system, and test restoring a guest on another host.</p>
+<h2 id="patching-a-host-without-downtime">Patching a host without downtime</h2>
+<ol>
+<li>Check capacity: the other hosts must have room for the guests on this one.</li>
+<li>Mark the host unavailable for new guests (in a cloud layer, disable the compute service).</li>
+<li><strong>Live migrate</strong> guests away.</li>
+<li>Patch and reboot, check, and put the host back.</li>
+</ol>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh migrate --live --persistent --undefinesource vm-web-01 qemu+ssh://kvm02/system</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domjobinfo vm-web-01</span></code></pre></div>
+<p>Live migration needs compatible CPU models, shared or migratable storage, a stable network between hosts and enough bandwidth to copy dirty memory faster than the guest changes it. Guests with very high write rates may not converge; use auto-converge or post-copy options, or migrate in a quiet period.</p>
+<h2 id="consistent-hosts">Consistent hosts</h2>
+<p>Manage hosts as code: the same kernel and QEMU versions per pool, the same network and storage definitions, one source for libvirt networks and pools. Drift between hosts is the root of failed migrations (&quot;works on kvm01, fails on kvm02&quot;).</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A live migration to a patched host fails with a CPU feature error. What is the likely cause?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The destination host's CPU model or features differ from the source. Use a common CPU model for guests in a pool, or keep hosts of one generation together.</p><p>Migration needs compatible CPUs.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Virtualization operations: libvirt and KVM... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Know the state</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Snapshots and backups</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Patching a host without downtime</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Consistent hosts</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Know the state to Snapshots and backups; 2, Snapshots and backups to Patching a host without downtime; 3, Patching a host without downtime to Consistent hosts.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Know the state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The domain XML is the source of truth for a guest: CPUs, memory, disks, NICs, devices.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing the running guest without --config.</dd></div><div class="dg-item"><dt>Snapshots and backups <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A snapshot captures a guest's disk state (and optionally memory) at a moment.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a snapshot on the same storage as a backup.</dd></div><div class="dg-item"><dt>Patching a host without downtime <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check capacity: the other hosts must have room for the guests on this one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Live-migrating without checking CPU compatibility and capacity.</dd></div><div class="dg-item"><dt>Consistent hosts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Manage hosts as code: the same kernel and QEMU versions per pool, the same network and storage definitions, one source for libvirt networks and pools.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drift between hosts is the root of failed migrations (&quot;works on kvm01, fails on kvm02&quot;).</dd></div></dl></figure>
+<h2 id="incident-the-snapshot-chain">Incident: The snapshot chain</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A database guest became slower every week, and finally froze when its datastore filled.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh snapshot-list db-prod-02 --tree | <span class="hljs-built_in">head</span></span><span class="ln out">pre-upgrade-1</span><span class="ln out">  |</span><span class="ln out">  +- pre-upgrade-2</span><span class="ln out">       |</span><span class="ln out">       +- pre-patch</span><span class="ln out">            |</span><span class="ln out">            +- pre-schema-change</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>qemu-img info --backing-chain /var/lib/libvirt/images/db-prod-02.pre-schema-change | grep -c <span class="hljs-string">&quot;image:&quot;</span></span><span class="ln out">9</span></code></pre></div>
+<p>Each change had added a snapshot &quot;just in case&quot; and nobody merged them. Reads had to walk nine layers, writes created large overlays, and the datastore ran out of space. The team merged the chain in a maintenance window, wrote a rule that snapshots live for 72 hours at most with an owner and a ticket, and added an alert on chain depth and datastore free space.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating a snapshot on the same storage as a backup</li>
+<li>Leaving snapshots for months</li>
+<li>Changing the running guest without <code>--config</code></li>
+<li>Live-migrating without checking CPU compatibility and capacity</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/virtualization-ops-libvirt-and-kvm-day-two-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../virtualization-ops-capacity-overcommit-and-noisy-neighbours/">Previous: Virtualization operations: capacity, overcommit and noisy neighbours</a> <a href="../virtualization-ops-guest-performance-troubleshooting/">Next: Virtualization operations: guest performance troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

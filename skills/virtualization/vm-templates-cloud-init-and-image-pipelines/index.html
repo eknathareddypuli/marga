@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VM templates, cloud-init and image pipelines | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Build clean, patched VM images in a pipeline, use cloud-init for per-instance settings and avoid hand-built templates that drift. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/vm-templates-cloud-init-and-image-pipelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="VM templates, cloud-init and image pipelines | Virtualization">
+<meta property="og:description" content="Build clean, patched VM images in a pipeline, use cloud-init for per-instance settings and avoid hand-built templates that drift. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/vm-templates-cloud-init-and-image-pipelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"VM templates, cloud-init and image pipelines | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/vm-templates-cloud-init-and-image-pipelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"VM templates, cloud-init and image pipelines","description":"Build clean, patched VM images in a pipeline, use cloud-init for per-instance settings and avoid hand-built templates that drift.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>VM templates, cloud-init and image pipelines</h1><p class="lede">Build clean, patched VM images in a pipeline, use cloud-init for per-instance settings and avoid hand-built templates that drift.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Every VM starts from an image. If the image is a mystery, every VM is a mystery. Treat images like software: built from source, tested and versioned.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why hand-built templates drift</li>
+<li>Building images with Packer and configuration management</li>
+<li>Cleaning, hardening and scanning images</li>
+<li>Publishing, versioning and retiring images</li>
+</ul>
+<h2 id="a-pipeline">A pipeline</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">source <span class="hljs-string">&quot;qemu&quot;</span> <span class="hljs-string">&quot;ubuntu&quot;</span> {
+<span class="hljs-attr">  iso_url</span>          = <span class="hljs-string">&quot;https://releases.ubuntu.com/24.04/ubuntu-24.04-live-server-amd64.iso&quot;</span>
+<span class="hljs-attr">  iso_checksum</span>     = <span class="hljs-string">&quot;sha256:REPLACE_WITH_CHECKSUM&quot;</span>
+<span class="hljs-attr">  output_directory</span> = <span class="hljs-string">&quot;output&quot;</span>
+<span class="hljs-attr">  disk_size</span>        = <span class="hljs-string">&quot;20G&quot;</span>
+<span class="hljs-attr">  ssh_username</span>     = <span class="hljs-string">&quot;builder&quot;</span>
+<span class="hljs-attr">  ssh_private_key_file</span> = <span class="hljs-string">&quot;~/.ssh/builder&quot;</span>
+}
+
+build {
+<span class="hljs-attr">  sources</span> = [<span class="hljs-string">&quot;source.qemu.ubuntu&quot;</span>]
+  provisioner <span class="hljs-string">&quot;ansible&quot;</span> {
+<span class="hljs-attr">    playbook_file</span> = <span class="hljs-string">&quot;playbooks/base-image.yml&quot;</span>
+  }
+  provisioner <span class="hljs-string">&quot;shell&quot;</span> {
+<span class="hljs-attr">    script</span> = <span class="hljs-string">&quot;scripts/cleanup.sh&quot;</span>
+  }
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">packer init . &amp;&amp; packer validate . &amp;&amp; packer build .</code></pre></div>
+<p>Pin the ISO checksum and run the build in CI with a clean builder. Use the same configuration management tool you use on servers, so images and running hosts follow one standard.</p>
+<h2 id="clean-and-harden">Clean and harden</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cloud-init clean --logs --seed
+<span class="hljs-built_in">truncate</span> -s 0 /etc/machine-id
+<span class="hljs-built_in">rm</span> -f /etc/ssh/ssh_host_* /root/.bash_history
+apt-get clean &amp;&amp; fstrim -av</code></pre></div>
+<p>Remove machine IDs, SSH host keys, logs and history so clones do not share identity. Apply a security baseline, disable unused services and scan the image for vulnerabilities and misconfiguration. Do not include secrets or personal SSH keys.</p>
+<h2 id="identity-at-boot">Identity at boot</h2>
+<p>Use <strong>cloud-init</strong> to set hostname, users, keys, network and join configuration on first boot, so one image serves every role.</p>
+<h2 id="publish-and-retire">Publish and retire</h2>
+<p>Test each image by booting it, checking that cloud-init completes and running a few smoke tests. Name images with a date or version, record the build commit and package list and keep only a few recent versions. Set a maximum age and rebuild monthly or when critical patches land.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How VM templates, cloud-init and image pipelines fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-queue" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A pipeline</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Clean and harden</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Identity at boot</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Publish and retire</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A pipeline to Clean and harden; 2, Clean and harden to Identity at boot; 3, Identity at boot to Publish and retire.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Pin the ISO checksum and run the build in CI with a clean builder.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving machine-specific data in images.</dd></div><div class="dg-item"><dt>Clean and harden <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Remove machine IDs, SSH host keys, logs and history so clones do not share identity.</dd><dd><span class="dg-k">If it fails or is weak:</span> Clean and harden Remove machine IDs, SSH host keys, logs and history so clones do not share identity.</dd></div><div class="dg-item"><dt>Identity at boot <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Use cloud-init to set hostname, users, keys, network and join configuration on first boot, so one image serves every role.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Publish and retire <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Test each image by booting it, checking that cloud-init completes and running a few smoke tests.</dd><dd><span class="dg-k">If it fails or is weak:</span> No smoke test for new images.</dd></div></dl></figure>
+<h2 id="incident-two-hundred-clones-with-the-same-host-keys">Incident: Two hundred clones with the same host keys</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Cloned VMs shared SSH host keys because the template was not cleaned.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">web-01 host key SHA256:q1xA...</span><span class="ln out">web-02 host key SHA256:q1xA...</span><span class="ln out">identical host key on 212 hosts</span></code></pre></div>
+<p>The template had been converted without removing SSH host keys, so every clone kept them. Clients could not tell the hosts apart, and one compromised key mattered everywhere. The pipeline now cleans identity data, and a test checks that two instances never share a host key.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Templates edited by hand</li>
+<li>Leaving machine-specific data in images</li>
+<li>Never rebuilding for patches</li>
+<li>No smoke test for new images</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/vm-templates-cloud-init-and-image-pipelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vm-backup-replication-and-recovery/">Previous: VM backup, replication and recovery</a> <a href="../gpu-passthrough-and-device-assignment/">Next: GPU passthrough and device assignment</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pod Security Standards and admission policy | Kubernetes security deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Apply Pod Security admission with the privileged, baseline and restricted standards, and add policy engines for rules the standards do not cover. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-security/pod-security-standards-and-admission-policy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Pod Security Standards and admission policy | Kubernetes security deep dive">
+<meta property="og:description" content="Apply Pod Security admission with the privileged, baseline and restricted standards, and add policy engines for rules the standards do not cover. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-security/pod-security-standards-and-admission-policy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Pod Security Standards and admission policy | Kubernetes security deep dive","item":"https://marga.eknathalabs.com/skills/k8s-security/pod-security-standards-and-admission-policy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Pod Security Standards and admission policy","description":"Apply Pod Security admission with the privileged, baseline and restricted standards, and add policy engines for rules the standards do not cover.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes security deep dive","url":"https://marga.eknathalabs.com/skills/k8s-security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes security deep dive</a></p><h1>Pod Security Standards and admission policy</h1><p class="lede">Apply Pod Security admission with the privileged, baseline and restricted standards, and add policy engines for rules the standards do not cover.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A pod spec contains settings that decide how much of the node a container can touch. Pod Security Standards describe safe settings, and admission enforces them, so risky pods are stopped before they run.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The three standards and what each forbids</li>
+<li>Pod Security admission modes: enforce, audit and warn</li>
+<li>Rolling out safely with labels per namespace</li>
+<li>Writing a compliant pod with a security context</li>
+<li>Policy engines: ValidatingAdmissionPolicy, Kyverno, Gatekeeper</li>
+</ul>
+<h2 id="the-standards">The standards</h2>
+<p>Privileged is unrestricted and meant for system components. Baseline blocks known escalations: privileged containers, host namespaces, host paths and unsafe capabilities. Restricted adds current hardening practice: run as non-root, no privilege escalation, drop all capabilities except a short list, a RuntimeDefault or Localhost seccomp profile and limited volume types.</p>
+<h2 id="admission-modes">Admission modes</h2>
+<p>The Pod Security admission controller is built in and configured with namespace labels. Mode enforce rejects violating pods, audit records violations in the audit log and warn returns a warning to the user. Each mode has a level and a version label.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label ns shop pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest
+kubectl label ns shop pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
+kubectl get ns shop --show-labels</code></pre></div>
+<h2 id="rolling-out">Rolling out</h2>
+<p>Introduce it gradually. Label namespaces with warn and audit at the target level first and read the output, fix workloads, then switch on enforce. System namespaces such as kube-system usually need privileged. Because enforcement is per namespace, new namespaces need labels by default, which a platform can automate.</p>
+<h2 id="a-compliant-pod">A compliant pod</h2>
+<p>A restricted pod sets non-root, disables escalation, drops capabilities and uses the runtime default seccomp profile.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">securityContext:</span>
+  <span class="hljs-attr">runAsNonRoot:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">runAsUser:</span> <span class="hljs-number">10001</span>
+  <span class="hljs-attr">allowPrivilegeEscalation:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">readOnlyRootFilesystem:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">capabilities:</span>
+    <span class="hljs-attr">drop:</span> [<span class="hljs-string">&quot;ALL&quot;</span>]
+  <span class="hljs-attr">seccompProfile:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">RuntimeDefault</span></code></pre></div>
+<h2 id="beyond-the-standards">Beyond the standards</h2>
+<p>The standards are fixed. Organisation rules such as allowed registries, required labels or banned host ports need a policy engine. ValidatingAdmissionPolicy, built in and written in CEL, covers many rules without running a webhook. Kyverno and OPA Gatekeeper add richer policy languages, mutation and reporting. Keep policy as code in version control and test it before rollout.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Pod Security Standards and admission policy</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Namespace labels</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod Security admission</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Policy engine</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod spec</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Namespace labels to Pod Security admission; 2, Pod Security admission to Policy engine; 3, Policy engine to Pod spec.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Namespace labels <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Select level and mode.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing labels.</dd></div><div class="dg-item"><dt>Pod Security admission <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Checks each pod.</dd><dd><span class="dg-k">If it fails or is weak:</span> Warn only.</dd></div><div class="dg-item"><dt>Policy engine <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Custom rules.</dd><dd><span class="dg-k">If it fails or is weak:</span> Webhook down.</dd></div><div class="dg-item"><dt>Pod spec <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Security context.</dd><dd><span class="dg-k">If it fails or is weak:</span> Root and escalation.</dd></div></dl></figure>
+<h2 id="incident-a-namespace-nobody-labelled">Incident: A namespace nobody labelled</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A privileged pod ran in a new namespace because the standard was only applied to old ones.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get ns dev-new --show-labels</span><span class="ln out">NAME      STATUS   AGE   LABELS</span><span class="ln out">dev-new   Active   2d    kubernetes.io/metadata.name=dev-new</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod debug -n dev-new -o jsonpath=<span class="hljs-string">&#x27;{.spec.containers[0].securityContext}&#x27;</span></span><span class="ln out">{&quot;privileged&quot;:true}</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Pod Security applies per namespace through labels, and the new namespace had none, so nothing was enforced. The team added a namespace creation workflow that sets warn, audit and enforce labels, and a policy that rejects namespaces without them. A control that must be remembered per namespace will eventually be forgotten.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enforcing restricted without a warn phase</li>
+<li>Leaving new namespaces unlabelled</li>
+<li>Using the standards for organisation specific rules</li>
+<li>Running a policy webhook without exclusions</li>
+<li>Forgetting readOnlyRootFilesystem and capability drops</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-security/pod-security-standards-and-admission-policy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rbac-design-least-privilege-and-auditing/">Previous: RBAC design, least privilege and auditing</a> <a href="../secrets-encryption-at-rest-and-external-stores/">Next: Secrets: encryption at rest and external stores</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual networking: bridges, VLANs and NAT | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="See how guests get network access through bridges, NAT and VLANs, and how to find why a guest has no connectivity. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/virtual-networking-bridges-and-vlans/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Virtual networking: bridges, VLANs and NAT | Virtualization">
+<meta property="og:description" content="See how guests get network access through bridges, NAT and VLANs, and how to find why a guest has no connectivity. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/virtual-networking-bridges-and-vlans/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Virtual networking: bridges, VLANs and NAT | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/virtual-networking-bridges-and-vlans/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Virtual networking: bridges, VLANs and NAT","description":"See how guests get network access through bridges, NAT and VLANs, and how to find why a guest has no connectivity.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Virtual networking: bridges, VLANs and NAT</h1><p class="lede">See how guests get network access through bridges, NAT and VLANs, and how to find why a guest has no connectivity.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A guest needs a network card, and the card needs somewhere to plug in. The hypervisor provides a virtual switch for that, and the choices you make there decide who can reach the guest and what it can reach.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Virtual NICs and the virtual switch</li>
+<li>Bridged, NAT and isolated networks</li>
+<li>VLAN tagging on the host uplink</li>
+<li>SR-IOV and when to skip the virtual switch</li>
+</ul>
+<h2 id="the-virtual-switch">The virtual switch</h2>
+<p>Each guest has one or more <strong>virtual NICs</strong>, usually virtio. On the host they appear as interfaces such as <code>vnet3</code> attached to a <strong>bridge</strong> or a vSwitch. On Linux this is often the <code>br0</code> bridge or an Open vSwitch bridge. VMware calls it a vSwitch, and Hyper-V a virtual switch.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip -br <span class="hljs-built_in">link</span> show master br0</span><span class="ln out">eno1      UP    3c:ec:ef:11:22:33</span><span class="ln out">vnet0     UP    fe:54:00:aa:bb:01</span><span class="ln out">vnet1     UP    fe:54:00:aa:bb:02</span></code></pre></div>
+<p>The physical port <code>eno1</code> and the guest ports <code>vnet0</code> and <code>vnet1</code> are on one bridge, so the guests behave like machines plugged into the same switch as the host.</p>
+<h2 id="network-modes">Network modes</h2>
+<ul>
+<li><strong>Bridged</strong>: guests have addresses on the physical network and are visible to it. Common for servers.</li>
+<li><strong>NAT</strong>: the host hides guests behind its own address. Guests can go out, but nothing can reach them unless you forward ports. This is libvirt&#39;s default <code>virbr0</code> network, convenient for desktops and tests.</li>
+<li><strong>Isolated</strong>: guests can reach each other and the host but not the outside.</li>
+<li><strong>Routed</strong>: the host routes between a guest network and the physical one without translation.</li>
+</ul>
+<h2 id="vlans">VLANs</h2>
+<p>A <strong>VLAN</strong> splits one physical network into separate broadcast domains using a tag in the Ethernet frame. The switch port to the host is often a <strong>trunk</strong> that carries several VLANs, and the host or hypervisor assigns each guest to one. If the trunk does not allow the tag, or the guest is on the wrong tag, the guest has a link but no connectivity.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>bridge vlan show</span><span class="ln out">port    vlan-id</span><span class="ln out">eno1    1 PVID Egress Untagged</span><span class="ln out">        20</span><span class="ln out">        30</span><span class="ln out">vnet0   20 PVID Egress Untagged</span><span class="ln out">vnet1   30 PVID Egress Untagged</span></code></pre></div>
+<h2 id="sr-iov">SR-IOV</h2>
+<p><strong>SR-IOV</strong> lets one physical NIC present several virtual functions that are handed directly to guests. It skips the software switch, so latency and CPU use drop. The cost is flexibility: live migration and firewall rules at the host become harder.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Virtual networking: bridges, VLANs and NAT fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The virtual switch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Network modes</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">VLANs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">SR-IOV</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The virtual switch to Network modes; 2, Network modes to VLANs; 3, VLANs to SR-IOV.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The virtual switch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each guest has one or more virtual NICs, usually virtio.</dd><dd><span class="dg-k">If it fails or is weak:</span> Two guests with the same MAC address after a clone.</dd></div><div class="dg-item"><dt>Network modes <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Bridged: guests have addresses on the physical network and are visible to it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting a guest on a NAT network and then wondering why clients cannot reach it.</dd></div><div class="dg-item"><dt>VLANs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A VLAN splits one physical network into separate broadcast domains using a tag in the Ethernet frame.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that a trunk port must allow every VLAN used.</dd></div><div class="dg-item"><dt>SR-IOV <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> SR-IOV lets one physical NIC present several virtual functions that are handed directly to guests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Disabling the firewall on the host because a guest could not connect, without checking the VLAN first.</dd></div></dl></figure>
+<h2 id="incident-a-new-guest-with-a-link-and-no-network">Incident: A new guest with a link and no network</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A guest came up, got no address from DHCP, and the team blamed the DHCP server.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">guest$ ip -br addr</span><span class="ln out">ens3   UP   fe80::5054:ff:fe12:3456/64</span><span class="ln out">host$ bridge vlan show dev vnet5</span><span class="ln out">port    vlan-id</span><span class="ln out">vnet5   40 PVID Egress Untagged</span><span class="ln out">host$ bridge vlan show dev eno1</span><span class="ln out">port    vlan-id</span><span class="ln out">eno1    1 PVID Egress Untagged</span><span class="ln out">        20</span><span class="ln out">        30</span></code></pre></div>
+<p>The guest was assigned to VLAN 40, but the uplink <code>eno1</code> only carried VLANs 20 and 30. The DHCP server was fine. After the network team added VLAN 40 to the trunk, the guest received an address. Check each hop of the path: guest, vnet port, bridge, uplink, switch.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Putting a guest on a NAT network and then wondering why clients cannot reach it</li>
+<li>Forgetting that a trunk port must allow every VLAN used</li>
+<li>Two guests with the same MAC address after a clone</li>
+<li>Disabling the firewall on the host because a guest could not connect, without checking the VLAN first</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/virtual-networking-bridges-and-vlans">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../virtual-disks-snapshots-and-templates/">Previous: Virtual disks, snapshots and templates</a> <a href="../live-migration-ha-and-troubleshooting/">Next: Live migration, high availability and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

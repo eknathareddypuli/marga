@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-tenancy and isolation | Kubernetes security deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare namespace, node and cluster level isolation for tenants, and combine RBAC, quotas, policy, network and runtime isolation to match the trust level. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-security/multi-tenancy-and-isolation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Multi-tenancy and isolation | Kubernetes security deep dive">
+<meta property="og:description" content="Compare namespace, node and cluster level isolation for tenants, and combine RBAC, quotas, policy, network and runtime isolation to match the trust level. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-security/multi-tenancy-and-isolation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Multi-tenancy and isolation | Kubernetes security deep dive","item":"https://marga.eknathalabs.com/skills/k8s-security/multi-tenancy-and-isolation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Multi-tenancy and isolation","description":"Compare namespace, node and cluster level isolation for tenants, and combine RBAC, quotas, policy, network and runtime isolation to match the trust level.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes security deep dive","url":"https://marga.eknathalabs.com/skills/k8s-security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes security deep dive</a></p><h1>Multi-tenancy and isolation</h1><p class="lede">Compare namespace, node and cluster level isolation for tenants, and combine RBAC, quotas, policy, network and runtime isolation to match the trust level.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Sharing a cluster saves money and effort, but it shares the kernel, the control plane and the network. How much isolation you add depends on how much you trust the tenants, and the options form a ladder.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Soft and hard multi-tenancy</li>
+<li>Namespaces as the unit and what they do not isolate</li>
+<li>Node pools, sandboxed runtimes and virtual clusters</li>
+<li>Isolating network, secrets, resources and policy</li>
+<li>Choosing the level</li>
+</ul>
+<h2 id="soft-and-hard">Soft and hard</h2>
+<p>Soft multi-tenancy assumes tenants are cooperating teams in one organisation who might make mistakes. Hard multi-tenancy assumes a tenant may be hostile, as in a service offered to outside customers. Kubernetes can give strong soft isolation easily. Hard isolation inside one cluster is difficult because containers share a kernel.</p>
+<h2 id="namespaces">Namespaces</h2>
+<p>A namespace scopes names, RBAC, quotas and policies. It does not by itself isolate the network, nodes or kernel. Pair each tenant namespace with a RoleBinding to the tenant group, a ResourceQuota and LimitRange, default deny network policies, Pod Security labels and no access to other tenants Secrets. Disable service account token automount and cross namespace service access where not needed.</p>
+<h2 id="stronger-isolation">Stronger isolation</h2>
+<p>Dedicated node pools with taints and node selectors keep tenant pods off shared nodes and limit the effect of a container escape. Sandboxed runtimes such as gVisor or Kata Containers, selected with a RuntimeClass, add a stronger boundary between the container and the host kernel. Virtual clusters give each tenant its own API server and control plane objects on shared nodes, reducing control plane sharing. Separate clusters give the strongest isolation at the highest cost.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">node.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">RuntimeClass</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">sandboxed</span>
+<span class="hljs-attr">handler:</span> <span class="hljs-string">runsc</span></code></pre></div>
+<h2 id="shared-components">Shared components</h2>
+<p>Watch the things that are shared: cluster scoped resources such as CRDs and ClusterRoles, admission webhooks, the DNS and ingress controllers, logging and monitoring, and the API server itself, where a noisy tenant can use up request capacity. Use API Priority and Fairness settings, quotas on object counts and per-tenant observability.</p>
+<h2 id="choosing">Choosing</h2>
+<p>For teams in one company, namespaces with the controls above are usually enough. For regulated or semi-trusted workloads, add node pools and a sandbox runtime. For untrusted code from outside parties, prefer separate clusters or hardware isolation. Document the model so that tenants know what they share.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Multi-tenancy and isolation</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Namespace controls</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Network isolation</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Node pool</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Sandbox runtime</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Separate cluster</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Namespace controls to Network isolation; 2, Namespace controls to Node pool; 3, Node pool to Sandbox runtime; 4, Sandbox runtime to Separate cluster.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Namespace controls <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> RBAC, quota, policy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing one.</dd></div><div class="dg-item"><dt>Network isolation <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Default deny.</dd><dd><span class="dg-k">If it fails or is weak:</span> Open by default.</dd></div><div class="dg-item"><dt>Node pool <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Dedicated nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Shared nodes.</dd></div><div class="dg-item"><dt>Sandbox runtime <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Kernel boundary.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not enabled.</dd></div><div class="dg-item"><dt>Separate cluster <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Strongest isolation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cost.</dd></div></dl></figure>
+<h2 id="incident-a-neighbour-that-starved-the-api-server">Incident: A neighbour that starved the API server</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One tenant controller listing every pod in a tight loop made other tenants deployments slow.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get --raw /metrics | grep apiserver_flowcontrol_current_inqueue_requests | <span class="hljs-built_in">head</span> -3</span><span class="ln out">apiserver_flowcontrol_current_inqueue_requests{priority_level=&quot;workload-low&quot;} 164</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get flowschemas | grep tenant</span><span class="ln out">(no output)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The tenant tool shared a default flow with everyone else, and its heavy list calls queued other requests behind it. Adding a flow schema that placed the tenant in its own priority level, and fixing the tool to use a watch, restored fair service. Shared control plane capacity is a multi-tenancy concern, not only pods and networks.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating namespaces as a security boundary on their own</li>
+<li>Missing default deny network policy per tenant</li>
+<li>Sharing nodes for untrusted workloads</li>
+<li>Ignoring noisy neighbours on the API server</li>
+<li>Not documenting what is shared</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-security/multi-tenancy-and-isolation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../secrets-encryption-at-rest-and-external-stores/">Previous: Secrets: encryption at rest and external stores</a> <a href="../api-server-and-kubelet-hardening-with-cis/">Next: API server and kubelet hardening with the CIS benchmark</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

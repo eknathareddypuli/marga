@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DHCP, ARP and the local network | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how a host gets an address, finds neighbours on its own network, and what fails when either step breaks. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dhcp-arp-and-the-local-network/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DHCP, ARP and the local network | Networking essentials">
+<meta property="og:description" content="Understand how a host gets an address, finds neighbours on its own network, and what fails when either step breaks. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dhcp-arp-and-the-local-network/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DHCP, ARP and the local network | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dhcp-arp-and-the-local-network/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DHCP, ARP and the local network","description":"Understand how a host gets an address, finds neighbours on its own network, and what fails when either step breaks.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DHCP, ARP and the local network</h1><p class="lede">Understand how a host gets an address, finds neighbours on its own network, and what fails when either step breaks.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A laptop connects to the network and shows an address starting with 169.254. A server answers pings from some machines and not others, because two machines claim the same address. Both problems live on the local network, below DNS and routing, and both are quick to diagnose once you know the two small protocols involved.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How DHCP leases an address, a gateway and a DNS server</li>
+<li>What the 169.254 address means</li>
+<li>How ARP maps an IP address to a hardware address</li>
+<li>Spotting duplicate addresses and stale ARP entries</li>
+</ul>
+<h2 id="dhcp-in-four-steps">DHCP in four steps</h2>
+<p>A new host has no address, so it asks for one by broadcast. The exchange is called DORA:</p>
+<ol>
+<li><strong>Discover</strong>: the client broadcasts &quot;is there a DHCP server?&quot;.</li>
+<li><strong>Offer</strong>: a server proposes an address, a lease time, a gateway and DNS servers.</li>
+<li><strong>Request</strong>: the client asks for that address.</li>
+<li><strong>Acknowledge</strong>: the server confirms, and the lease starts.</li>
+</ol>
+<p>Halfway through the lease the client tries to renew. If it never gets an answer, many systems assign themselves a <strong>link-local</strong> address in <code>169.254.0.0/16</code>. Seeing one means &quot;DHCP did not answer&quot;, not &quot;the network is broken everywhere&quot;.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip -br addr</span><span class="ln out">eth0   UP   10.0.3.27/24</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u systemd-networkd | grep -i dhcp | <span class="hljs-built_in">tail</span> -3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> dhclient -v eth0</span></code></pre></div>
+<h2 id="reservations-and-ranges">Reservations and ranges</h2>
+<p>A DHCP server hands out addresses from a <strong>pool</strong>. Servers that others depend on should have either a static address outside the pool or a <strong>reservation</strong>, which always gives the same address to one hardware address. Mixing the two is where duplicates come from: someone types a static address that lies inside the pool, and later the server hands the same address to a laptop.</p>
+<p>Keep a record of which ranges are static, which are dynamic and which are reserved. In the cloud, the platform acts as the DHCP server, and you set addresses in the virtual network configuration, not on the machine.</p>
+<h2 id="arp-who-has-this-address">ARP: who has this address?</h2>
+<p>On an Ethernet network, frames are delivered by hardware (MAC) address. To send to 10.0.3.1, a host broadcasts an <strong>ARP</strong> request, &quot;who has 10.0.3.1?&quot;, and the owner replies with its MAC. The answer is kept in a cache for a short time.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip neigh</span><span class="ln out">10.0.3.1 dev eth0 lladdr 52:54:00:12:35:02 REACHABLE</span><span class="ln out">10.0.3.40 dev eth0 FAILED</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> arping -I eth0 10.0.3.27</span></code></pre></div>
+<p><code>FAILED</code> means nobody answered, so the host is down, on another network, or blocked. ARP works only inside one broadcast domain. Traffic for other networks goes to the gateway, so you only ARP for the gateway&#39;s address.</p>
+<h2 id="duplicate-addresses-and-stale-entries">Duplicate addresses and stale entries</h2>
+<p>If two machines use one address, ARP replies conflict, and traffic flips between them. Symptoms are connections that work for a minute and then reset, and a MAC address that changes between checks.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> arping -D -I eth0 -c 2 10.0.3.27</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip neigh show 10.0.3.27</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip neigh flush 10.0.3.27</span></code></pre></div>
+<p><code>arping -D</code> does a duplicate address detection check, and flushing an entry forces a fresh lookup. After a failover that moves an address to another machine, a gratuitous ARP announces the change so neighbours update their caches quickly.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A machine has the address 169.254.12.7 on an office network. What is the most likely cause and the first check?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It did not get an answer from DHCP. Check the cable or wireless link, and whether a DHCP server is reachable in that network segment.</p><p>Link-local addresses are assigned by the host when DHCP fails.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DHCP, ARP and the local network fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DHCP in four steps</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reservations and ranges</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ARP: who has this address?</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Duplicate addresses and stale</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, DHCP in four steps to Reservations and ranges; 2, Reservations and ranges to ARP: who has this address?; 3, ARP: who has this address? to Duplicate addresses and stale.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>DHCP in four steps <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A new host has no address, so it asks for one by broadcast.</dd><dd><span class="dg-k">If it fails or is weak:</span> Typing a static address that lies inside the DHCP pool.</dd></div><div class="dg-item"><dt>Reservations and ranges <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A DHCP server hands out addresses from a pool.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a 169.254 address means a faulty machine.</dd></div><div class="dg-item"><dt>ARP: who has this address? <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> On an Ethernet network, frames are delivered by hardware (MAC) address.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Duplicate addresses and stale <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If two machines use one address, ARP replies conflict, and traffic flips between them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that ARP does not cross routers.</dd></div></dl></figure>
+<h2 id="incident-two-servers-one-address">Incident: Two servers, one address</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a hardware swap, a monitoring dashboard flickered between healthy and failed for an internal API at 10.0.3.27.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip neigh show 10.0.3.27</span><span class="ln out">10.0.3.27 dev eth0 lladdr 52:54:00:aa:01:10 REACHABLE</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip neigh show 10.0.3.27</span><span class="ln out">10.0.3.27 dev eth0 lladdr 52:54:00:bb:02:20 REACHABLE</span></code></pre></div>
+<p>The replacement server had been given the old address by hand while the old machine was still powered on in a rack. The MAC address behind the IP kept changing. Powering off the old machine ended the flicker. The team then moved addresses for infrastructure into a documented static range outside the DHCP pool, and added duplicate address detection to the provisioning script.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Typing a static address that lies inside the DHCP pool</li>
+<li>Assuming a 169.254 address means a faulty machine</li>
+<li>Forgetting that ARP does not cross routers</li>
+<li>Leaving old machines powered on after migration</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dhcp-arp-and-the-local-network">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-segmentation-and-security-groups/">Previous: Segmentation, security groups and least-privilege networks</a> <a href="../debugging-network-problems/">Next: Debugging network problems layer by layer</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What virtualization is and the types of hypervisor | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how one physical server runs many virtual machines, and how KVM, VMware, Hyper-V and Proxmox differ. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/what-virtualization-is-and-hypervisor-types/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="What virtualization is and the types of hypervisor | Virtualization">
+<meta property="og:description" content="Understand how one physical server runs many virtual machines, and how KVM, VMware, Hyper-V and Proxmox differ. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/what-virtualization-is-and-hypervisor-types/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"What virtualization is and the types of hypervisor | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/what-virtualization-is-and-hypervisor-types/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"What virtualization is and the types of hypervisor","description":"Understand how one physical server runs many virtual machines, and how KVM, VMware, Hyper-V and Proxmox differ.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>What virtualization is and the types of hypervisor</h1><p class="lede">Understand how one physical server runs many virtual machines, and how KVM, VMware, Hyper-V and Proxmox differ.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A server with 64 CPU cores and 512 GB of memory usually runs far below its limits when it hosts one application. Virtualization lets one physical machine, the host, run many virtual machines, called guests, each with its own operating system, and shares the hardware between them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a hypervisor does and why modern CPUs help it</li>
+<li>Type 1 and type 2 hypervisors, with KVM, ESXi, Hyper-V and Proxmox as examples</li>
+<li>How a virtual machine differs from a container</li>
+<li>The pieces of a KVM host: kernel module, QEMU, libvirt</li>
+</ul>
+<h2 id="what-a-hypervisor-does">What a hypervisor does</h2>
+<p>A <strong>hypervisor</strong> is the software that creates virtual machines and hands each one a share of CPU, memory, disk and network. A guest believes it owns a whole computer. The hypervisor keeps guests apart, so a crash or an attack inside one guest does not reach the others.</p>
+<p>Fast virtualization depends on <strong>hardware support</strong>. On Intel this is VT-x, on AMD it is AMD-V. These CPU features let guest code run directly on the processor, and only a small set of sensitive operations is trapped by the hypervisor. Without them, virtualization is slow or needs tricks.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -E -o <span class="hljs-string">&#x27;vmx|svm&#x27;</span> /proc/cpuinfo | <span class="hljs-built_in">sort</span> -u</span><span class="ln out">vmx</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>lsmod | grep kvm</span><span class="ln out">kvm_intel             380928  0</span><span class="ln out">kvm                  1142784  1 kvm_intel</span></code></pre></div>
+<p><code>vmx</code> means Intel VT-x is present and <code>svm</code> means AMD-V. If neither appears, the feature may be off in the firmware settings, or you are already inside a virtual machine that does not pass it through.</p>
+<h2 id="type-1-and-type-2">Type 1 and type 2</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Kind</th>
+<th>Runs on</th>
+<th>Examples</th>
+<th>Typical use</th>
+</tr>
+</thead><tbody><tr>
+<td>Type 1 (bare metal)</td>
+<td>Directly on hardware</td>
+<td>VMware ESXi, Microsoft Hyper-V, KVM, Xen, Proxmox VE</td>
+<td>Servers and private clouds</td>
+</tr>
+<tr>
+<td>Type 2 (hosted)</td>
+<td>Inside a normal operating system</td>
+<td>VirtualBox, VMware Workstation, Parallels</td>
+<td>Laptops, testing</td>
+</tr>
+</tbody></table></div>
+<p>The line is not perfectly sharp. <strong>KVM</strong> is a part of the Linux kernel, so Linux itself becomes the hypervisor, which is why KVM is usually counted as type 1. <strong>Proxmox VE</strong> is a Debian-based system that bundles KVM virtual machines, containers, clustering and a web interface.</p>
+<h2 id="the-kvm-stack">The KVM stack</h2>
+<ul>
+<li><strong>KVM</strong> is the kernel module that uses the CPU features.</li>
+<li><strong>QEMU</strong> is the user-space program that emulates the rest of the machine: devices, disks, network cards, and it is the process you see for each guest.</li>
+<li><strong>libvirt</strong> is the management layer. Tools such as <code>virsh</code> and <code>virt-manager</code> talk to libvirt, which starts QEMU with the right options.</li>
+<li><strong>virtio</strong> is a family of paravirtual drivers. A guest with virtio disk and network drivers is much faster than one that uses emulated hardware.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh list --all</span><span class="ln out"> Id   Name        State</span><span class="ln out">------------------------------</span><span class="ln out"> 3    web-01      running</span><span class="ln out"> -    batch-02    shut off</span></code></pre></div>
+<h2 id="virtual-machines-and-containers">Virtual machines and containers</h2>
+<p>A virtual machine includes a full guest kernel. A container shares the host kernel and isolates processes with namespaces and cgroups. That makes containers lighter and faster to start, and virtual machines a stronger boundary because an attacker has to escape a hypervisor, not just a shared kernel. Many platforms run containers inside virtual machines to get both.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How What virtualization is and the types of hypervisor fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What a hypervisor does</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Type 1 and type 2</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The KVM stack</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Virtual machines and containers</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What a hypervisor does to Type 1 and type 2; 2, Type 1 and type 2 to The KVM stack; 3, The KVM stack to Virtual machines and containers.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What a hypervisor does <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A hypervisor is the software that creates virtual machines and hands each one a share of CPU, memory, disk and network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that nested virtualization (a hypervisor inside a guest) needs the setting enabled on the outer host.</dd></div><div class="dg-item"><dt>Type 1 and type 2 <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The line is not perfectly sharp. KVM is a part of the Linux kernel, so Linux itself becomes the hypervisor, which is why KVM is usually counted as type 1.</dd><dd><span class="dg-k">If it fails or is weak:</span> Judging a host by CPU use alone and ignoring memory, which is usually the first limit.</dd></div><div class="dg-item"><dt>The KVM stack <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> KVM is the kernel module that uses the CPU features.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running guests on emulated disk and network devices instead of virtio.</dd></div><div class="dg-item"><dt>Virtual machines and containers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A virtual machine includes a full guest kernel.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a virtual machine as a security boundary that needs no patching.</dd></div></dl></figure>
+<h2 id="incident-the-guest-that-would-not-start">Incident: The guest that would not start</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new KVM host refused to start any guest and the team assumed the image was broken.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh start web-01</span><span class="ln out">error: Failed to start domain 'web-01'</span><span class="ln out">error: unsupported configuration: Domain requires KVM, but it is not available. Check that virtualization is enabled in the host BIOS, and host configuration is setup to load the kvm modules.</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>lsmod | grep kvm</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c vmx /proc/cpuinfo</span><span class="ln out">0</span></code></pre></div>
+<p>The image was fine. Hardware virtualization was switched off in the server firmware, so the CPU did not advertise <code>vmx</code> and the kvm module could not load. After the setting was enabled and the host restarted, the same command worked. When a guest will not start, check the host before the guest.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Judging a host by CPU use alone and ignoring memory, which is usually the first limit</li>
+<li>Running guests on emulated disk and network devices instead of virtio</li>
+<li>Forgetting that nested virtualization (a hypervisor inside a guest) needs the setting enabled on the outer host</li>
+<li>Treating a virtual machine as a security boundary that needs no patching</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/what-virtualization-is-and-hypervisor-types">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../cpu-memory-and-overcommit/">Next: CPU, memory and overcommit</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

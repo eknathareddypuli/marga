@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, TLS and PKI: the TLS handshake and certificate chains | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a TLS connection from hello to encrypted data, read a certificate chain with openssl, and diagnose name mismatch, expired and incomplete-chain errors. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-tls-handshake-and-certificate-chains/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, TLS and PKI: the TLS handshake and certificate chains | Networking essentials">
+<meta property="og:description" content="Follow a TLS connection from hello to encrypted data, read a certificate chain with openssl, and diagnose name mismatch, expired and incomplete-chain errors. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-tls-handshake-and-certificate-chains/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, TLS and PKI: the TLS handshake and certificate chains | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dns-tls-pki-tls-handshake-and-certificate-chains/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, TLS and PKI: the TLS handshake and certificate chains","description":"Follow a TLS connection from hello to encrypted data, read a certificate chain with openssl, and diagnose name mismatch, expired and incomplete-chain errors.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DNS, TLS and PKI: the TLS handshake and certificate chains</h1><p class="lede">Follow a TLS connection from hello to encrypted data, read a certificate chain with openssl, and diagnose name mismatch, expired and incomplete-chain errors.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>TLS errors have a reputation for being cryptic, yet a short list of causes explains most of them: the name does not match, the certificate is expired, the chain is incomplete or the client does not trust the issuer. openssl can show you which one in seconds.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The main steps of a TLS 1.3 handshake</li>
+<li>Leaf, intermediate and root certificates, and trust stores</li>
+<li>Subject Alternative Names and SNI</li>
+<li>Using <code>openssl s_client</code> to find the real error</li>
+</ul>
+<h2 id="the-handshake-in-short">The handshake in short</h2>
+<p>The client sends a hello with the versions and ciphers it supports and the <strong>SNI</strong> (the server name it wants, so one IP can serve many sites). The server answers with its choice, its certificate chain and proof that it holds the private key. Both sides derive session keys, and encrypted data flows. TLS 1.3 completes this in one round trip and removes old, weak options. The client checks that the chain leads to a trusted root, that the dates are valid, that the name matches, and (if configured) that the certificate is not revoked.</p>
+<h2 id="chains-and-trust">Chains and trust</h2>
+<p>A server certificate (the <strong>leaf</strong>) is signed by an <strong>intermediate</strong> CA, which is signed by a <strong>root</strong> CA that is in the client&#39;s trust store. The server must send the leaf and the intermediates; the root is already trusted by clients and is not sent. If the server leaves out an intermediate, some clients (browsers can fetch missing intermediates) succeed while others (curl, Java, Python, mobile apps) fail with &quot;unable to get local issuer certificate&quot;.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl s_client -connect www.example.com:443 -servername www.example.com -showcerts &lt;/dev/null</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl s_client -connect www.example.com:443 -servername www.example.com &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -vI https://www.example.com 2&gt;&amp;1 | grep -i -E <span class="hljs-string">&#x27;subject|issuer|expire|verify&#x27;</span></span></code></pre></div>
+<p>Always pass <code>-servername</code>, or you may get the default certificate instead of the right one. The output shows the chain (<code>s_client</code> lists each certificate with its depth), the validity dates and <code>Verify return code</code>. Code 0 means the chain is trusted.</p>
+<h2 id="names-and-sans">Names and SANs</h2>
+<p>Modern clients match the name against the <strong>Subject Alternative Name</strong> list, not the old Common Name. A certificate for <code>example.com</code> does not cover <code>www.example.com</code>, and a wildcard <code>*.example.com</code> covers one label only (<code>a.example.com</code>, not <code>a.b.example.com</code> and not the bare apex). Name mismatch errors usually mean the wrong certificate is being served for that hostname, often after a load balancer or SNI change.</p>
+<h2 id="time-matters">Time matters</h2>
+<p>Certificates have a not-before and a not-after date. A client with a wrong clock reports &quot;not yet valid&quot; or &quot;expired&quot; for a good certificate, so check <code>date</code> on the failing machine, especially on appliances and containers without time sync.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The certificate works in a browser but curl says &quot;unable to get local issuer certificate&quot;. What is the likely fault?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The server does not send the intermediate certificate. Browsers can fetch it themselves, but curl cannot. Install the full chain on the server.</p><p>Serve leaf plus intermediates.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, TLS and PKI: the TLS handshake and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The handshake in short</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Chains and trust</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Names and SANs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Time matters</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The handshake in short to Chains and trust; 2, Chains and trust to Names and SANs; 3, Names and SANs to Time matters.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The handshake in short <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The client sends a hello with the versions and ciphers it supports and the SNI (the server name it wants, so one IP can serve many sites).</dd><dd><span class="dg-k">If it fails or is weak:</span> Installing only the leaf certificate.</dd></div><div class="dg-item"><dt>Chains and trust <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A server certificate (the leaf) is signed by an intermediate CA, which is signed by a root CA that is in the client's trust store.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting SNI when testing with openssl.</dd></div><div class="dg-item"><dt>Names and SANs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Modern clients match the name against the Subject Alternative Name list, not the old Common Name.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a wildcard covers the apex and deeper subdomains.</dd></div><div class="dg-item"><dt>Time matters <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Certificates have a not-before and a not-after date.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing with a browser only.</dd></div></dl></figure>
+<h2 id="incident-works-in-chrome-fails-in-the-payment-gateway">Incident: Works in Chrome, fails in the payment gateway</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a certificate renewal, customers could use the website but a partner&#39;s server-to-server calls started failing.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl s_client -connect pay.example.com:443 -servername pay.example.com &lt;/dev/null 2&gt;&amp;1 | grep -E <span class="hljs-string">&#x27;depth|Verify&#x27;</span></span><span class="ln out">depth=0 CN = pay.example.com</span><span class="ln out">verify error:num=20:unable to get local issuer certificate</span><span class="ln out">Verify return code: 21 (unable to verify the first certificate)</span></code></pre></div>
+<p>The renewal script had installed only the leaf file, not the full chain. Browsers hid the problem by fetching the intermediate, while the partner&#39;s Java client could not. The team changed the deployment to use the full-chain file, added a post-deploy check that runs <code>openssl s_client</code> with strict verification from outside, and monitored the chain depth.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Installing only the leaf certificate</li>
+<li>Testing with a browser only</li>
+<li>Forgetting SNI when testing with openssl</li>
+<li>Assuming a wildcard covers the apex and deeper subdomains</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dns-tls-pki-tls-handshake-and-certificate-chains">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns-tls-pki-debugging-dns-failures/">Previous: DNS, TLS and PKI: debugging DNS failures</a> <a href="../dns-tls-pki-certificate-lifecycle-and-automation/">Next: DNS, TLS and PKI: certificate lifecycle and automation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argo CD: disaster recovery and upgrades | Continuous delivery with Argo CD | MARGA by EknathaLabs</title>
+<meta name="description" content="Back up and rebuild Argo CD, recover from a lost cluster using Git, and upgrade Argo CD with care for CRDs and breaking changes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/argocd/argocd-disaster-recovery-and-upgrades/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Argo CD: disaster recovery and upgrades | Continuous delivery with Argo CD">
+<meta property="og:description" content="Back up and rebuild Argo CD, recover from a lost cluster using Git, and upgrade Argo CD with care for CRDs and breaking changes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/argocd/argocd-disaster-recovery-and-upgrades/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Argo CD: disaster recovery and upgrades | Continuous delivery with Argo CD","item":"https://marga.eknathalabs.com/skills/argocd/argocd-disaster-recovery-and-upgrades/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Argo CD: disaster recovery and upgrades","description":"Back up and rebuild Argo CD, recover from a lost cluster using Git, and upgrade Argo CD with care for CRDs and breaking changes.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Continuous delivery with Argo CD","url":"https://marga.eknathalabs.com/skills/argocd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Continuous delivery with Argo CD</a></p><h1>Argo CD: disaster recovery and upgrades</h1><p class="lede">Back up and rebuild Argo CD, recover from a lost cluster using Git, and upgrade Argo CD with care for CRDs and breaking changes.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Git-driven delivery tool has a pleasant recovery story, because applications are described in a repository. It is not automatic, though: you still need to protect Argo CD&#39;s own settings, secrets and cluster credentials, and upgrade it carefully.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What is in Git and what is not</li>
+<li>Backing up Argo CD configuration and secrets</li>
+<li>Rebuilding from a bootstrap application</li>
+<li>Upgrading safely</li>
+</ul>
+<h2 id="what-to-protect">What to protect</h2>
+<p>Application manifests live in Git. Not in Git: cluster credentials, repository credentials, SSO client secrets, TLS certificates and any application or project objects created by hand. Put the rest of the configuration in Git too, and keep the secrets in a secret manager.</p>
+<h2 id="backup">Backup</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">argocd admin <span class="hljs-built_in">export</span> -n argocd &gt; argocd-backup-$(<span class="hljs-built_in">date</span> +%F).yaml
+kubectl get secret -n argocd -l argocd.argoproj.io/secret-type=cluster -o yaml &gt; clusters.yaml</code></pre></div>
+<p>Encrypt backup files and store them off-cluster. Test that the export can be imported into a fresh instance.</p>
+<h2 id="rebuild">Rebuild</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl create namespace argocd
+kubectl apply -n argocd -f install.yaml
+kubectl apply -f bootstrap/root-app.yaml     <span class="hljs-comment"># app of apps that creates everything else</span>
+argocd app list</code></pre></div>
+<p>With the <strong>app-of-apps</strong> pattern, one root application points to a directory of other applications, so applying that single object restores the whole fleet. Application data in volumes is not in Git and needs its own backups.</p>
+<h2 id="upgrade">Upgrade</h2>
+<p>Read release notes for breaking changes and CRD updates, since Helm does not always upgrade CRDs. Upgrade one minor version at a time, first in a staging instance with a copy of production configuration. After the upgrade, check applications for new diffs or health changes, and keep the previous manifests to roll back.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">argocd version
+kubectl get applications -n argocd -o wide | grep -v Synced</code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Argo CD: disaster recovery and upgrades fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What to protect</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backup</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rebuild</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Upgrade</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What to protect to Backup; 2, Backup to Rebuild; 3, Rebuild to Upgrade.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What to protect <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Application manifests live in Git. Not in Git: cluster credentials, repository credentials, SSO client secrets, TLS certificates and any application or project objects...</dd><dd><span class="dg-k">If it fails or is weak:</span> Credentials that exist only in the live cluster.</dd></div><div class="dg-item"><dt>Backup <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Encrypt backup files and store them off-cluster.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Rebuild <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With the app-of-apps pattern, one root application points to a directory of other applications, so applying that single object restores the whole fleet.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never rehearsing a rebuild.</dd></div><div class="dg-item"><dt>Upgrade <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read release notes for breaking changes and CRD updates, since Helm does not always upgrade CRDs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping minor versions in upgrades.</dd></div></dl></figure>
+<h2 id="incident-a-rebuilt-cluster-with-no-repository-access">Incident: A rebuilt cluster with no repository access</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Argo CD came back but could not read private repositories.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">ComparisonError: authentication required</span><span class="ln out">rpc error: repository not found</span><span class="ln out">31 applications in Unknown state</span></code></pre></div>
+<p>The Git credentials had been added through the UI and were not stored anywhere else. After rebuilding, Argo CD had no access to private repositories. The team moved credentials into a secret manager and declarative secrets, and rehearsed a full rebuild twice a year.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Credentials that exist only in the live cluster</li>
+<li>Not backing up Argo CD secrets</li>
+<li>Skipping minor versions in upgrades</li>
+<li>Never rehearsing a rebuild</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/argocd/argocd-disaster-recovery-and-upgrades">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/argocd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../progressive-delivery-with-argo-rollouts/">Previous: Progressive delivery with Argo Rollouts</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

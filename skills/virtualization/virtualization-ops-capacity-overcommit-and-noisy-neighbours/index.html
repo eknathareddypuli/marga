@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtualization operations: capacity, overcommit and noisy neighbours | Virtualization | MARGA by EknathaLabs</title>
+<meta name="description" content="Plan host capacity with sensible overcommit ratios, spot CPU steal, memory ballooning and I/O contention, and place virtual machines so one guest cannot starve others. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-capacity-overcommit-and-noisy-neighbours/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Virtualization operations: capacity, overcommit and noisy neighbours | Virtualization">
+<meta property="og:description" content="Plan host capacity with sensible overcommit ratios, spot CPU steal, memory ballooning and I/O contention, and place virtual machines so one guest cannot starve others. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-capacity-overcommit-and-noisy-neighbours/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Virtualization operations: capacity, overcommit and noisy neighbours | Virtualization","item":"https://marga.eknathalabs.com/skills/virtualization/virtualization-ops-capacity-overcommit-and-noisy-neighbours/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Virtualization operations: capacity, overcommit and noisy neighbours","description":"Plan host capacity with sensible overcommit ratios, spot CPU steal, memory ballooning and I/O contention, and place virtual machines so one guest cannot starve others.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Virtualization","url":"https://marga.eknathalabs.com/skills/virtualization/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Virtualization</a></p><h1>Virtualization operations: capacity, overcommit and noisy neighbours</h1><p class="lede">Plan host capacity with sensible overcommit ratios, spot CPU steal, memory ballooning and I/O contention, and place virtual machines so one guest cannot starve others.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A hypervisor host shares CPU, memory, disk and network among guests. Overcommit is what makes virtualization economical, and contention is its price. Operations means choosing ratios with evidence, watching the right signals and moving guests before users feel pain.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>CPU, memory and storage overcommit and safe starting ratios</li>
+<li>Signals of contention: steal, ready time, ballooning, swapping and I/O wait</li>
+<li>NUMA, pinning and huge pages for demanding guests</li>
+<li>Placement and limits that contain noisy neighbours</li>
+</ul>
+<h2 id="overcommit-by-resource">Overcommit by resource</h2>
+<ul>
+<li><strong>CPU</strong> can be overcommitted well, because most guests are idle most of the time. Common starting points are 4:1 virtual to physical cores for general workloads, lower (1:1 or 2:1) for latency-sensitive or heavy compute guests. Measure the real contention, not the ratio.</li>
+<li><strong>Memory</strong> is risky to overcommit. When the host runs out, it swaps or kills guests. Use modest ratios (often 1.0 to 1.5), enable ballooning and page sharing only with monitoring, and keep a reserve for the host.</li>
+<li><strong>Storage</strong> can be thin-provisioned, but the pool must be watched, since a full pool freezes many guests at once.</li>
+</ul>
+<p>Treat these as starting points to tune with data, because the right values depend on your workloads.</p>
+<h2 id="detect-contention">Detect contention</h2>
+<p>Inside the guest: high <strong>steal time</strong> (<code>%st</code> in <code>top</code> or <code>vmstat</code>) means the guest wanted CPU and the host did not give it. On the host:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh nodecpustats</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domstats --cpu-total --balloon --block --vcpu vm-web-01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domblkstat vm-web-01 vda</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domifstat vm-web-01 vnet3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>numastat -m | <span class="hljs-built_in">head</span> -20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/pressure/cpu</span></code></pre></div>
+<p>The pressure stall information in <code>/proc/pressure/</code> shows how much time tasks wait for CPU, memory or I/O on the host. A host whose CPU pressure rises while guest steal rises is oversubscribed. Memory pressure plus swap use on the host is an emergency, because every guest suffers.</p>
+<h2 id="numa-pinning-and-huge-pages">NUMA, pinning and huge pages</h2>
+<p>Large hosts have several NUMA nodes, each with local memory. A guest whose vCPUs run on one node but whose memory sits on another pays a latency cost. For performance-sensitive guests, keep vCPUs and memory on the same node (NUMA-aware placement), pin vCPUs to dedicated cores, and use huge pages to reduce page table overhead. These guests give up flexibility for predictability, so reserve them a dedicated host pool and do not overcommit it.</p>
+<h2 id="contain-noisy-neighbours">Contain noisy neighbours</h2>
+<p>Set limits and shares so a single guest cannot take everything: CPU shares and quotas, disk I/O throttling (IOPS and bandwidth) and network rate limits through libvirt or the cloud layer&#39;s flavors. Separate workload classes by host aggregate: a general pool with overcommit, a premium pool without it, a storage-heavy pool. Keep headroom to evacuate the largest host (N+1) and move guests early using live migration when a host trends toward contention.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A guest shows 25 percent steal while its own processes are idle. What does it mean?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The hypervisor is not giving the guest the CPU it asks for: the host is oversubscribed. Move guests away, lower the ratio or reserve capacity.</p><p>Steal is lost CPU time.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Virtualization operations: capacity, overcommit... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Overcommit by resource</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Detect contention</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NUMA, pinning and huge pages</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Contain noisy neighbours</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Overcommit by resource to Detect contention; 2, Detect contention to NUMA, pinning and huge pages; 3, NUMA, pinning and huge pages to Contain noisy neighbours.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Overcommit by resource <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> CPU can be overcommitted well, because most guests are idle most of the time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mixing latency-sensitive and batch guests on one pool.</dd></div><div class="dg-item"><dt>Detect contention <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Inside the guest: high steal time (%st in top or vmstat) means the guest wanted CPU and the host did not give it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overcommitting memory like CPU.</dd></div><div class="dg-item"><dt>NUMA, pinning and huge pages <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Large hosts have several NUMA nodes, each with local memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> No spare capacity to evacuate a failed host.</dd></div><div class="dg-item"><dt>Contain noisy neighbours <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Set limits and shares so a single guest cannot take everything: CPU shares and quotas, disk I/O throttling (IOPS and bandwidth) and network rate limits through libvirt...</dd><dd><span class="dg-k">If it fails or is weak:</span> Judging by the ratio instead of measured contention.</dd></div></dl></figure>
+<h2 id="incident-the-monday-morning-stalls">Incident: The Monday morning stalls</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Every Monday at 09:00 several unrelated application servers on the same host became slow for about 20 minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virsh domstats --cpu-total vm-batch-07 | grep cpu.time</span><span class="ln out">cpu.time=48230193847211</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/pressure/cpu</span><span class="ln out">some avg10=62.40 avg60=58.12 avg300=40.77 total=19238421831</span></code></pre></div>
+<p>A batch guest, scheduled to run weekly reports at 09:00, had 16 vCPUs and used all of them, while the host had 40 cores for 160 vCPUs of other guests. The other guests saw steal times above 20 percent. The team moved the batch guest to a dedicated aggregate with its own cores, set CPU shares, and added an alert on host CPU pressure and guest steal.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Overcommitting memory like CPU</li>
+<li>Judging by the ratio instead of measured contention</li>
+<li>Mixing latency-sensitive and batch guests on one pool</li>
+<li>No spare capacity to evacuate a failed host</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/virtualization/virtualization-ops-capacity-overcommit-and-noisy-neighbours">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/virtualization">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../live-migration-ha-and-troubleshooting/">Previous: Live migration, high availability and troubleshooting</a> <a href="../virtualization-ops-libvirt-and-kvm-day-two-operations/">Next: Virtualization operations: libvirt and KVM day-two work</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, TLS and PKI: debugging DNS failures | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Tell NXDOMAIN, SERVFAIL and timeouts apart, test each resolver in the path, and find search-domain and Kubernetes ndots problems that multiply lookups. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-debugging-dns-failures/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, TLS and PKI: debugging DNS failures | Networking essentials">
+<meta property="og:description" content="Tell NXDOMAIN, SERVFAIL and timeouts apart, test each resolver in the path, and find search-domain and Kubernetes ndots problems that multiply lookups. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-debugging-dns-failures/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, TLS and PKI: debugging DNS failures | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dns-tls-pki-debugging-dns-failures/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, TLS and PKI: debugging DNS failures","description":"Tell NXDOMAIN, SERVFAIL and timeouts apart, test each resolver in the path, and find search-domain and Kubernetes ndots problems that multiply lookups.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DNS, TLS and PKI: debugging DNS failures</h1><p class="lede">Tell NXDOMAIN, SERVFAIL and timeouts apart, test each resolver in the path, and find search-domain and Kubernetes ndots problems that multiply lookups.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>When &quot;the app cannot connect&quot;, the name lookup is the first thing to prove or rule out. A few dig commands tell you whether the name exists, which server is wrong, and whether the client is the cause.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Read the status in a DNS answer</li>
+<li>Test the stub, the recursive resolver and the authoritative server in turn</li>
+<li>Spot search domains, <code>ndots</code> and split-horizon effects</li>
+<li>Debug name resolution inside a Kubernetes pod</li>
+</ul>
+<h2 id="read-the-status">Read the status</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig www.example.com | grep -E <span class="hljs-string">&#x27;status|ANSWER&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig www.example.com AAAA +short</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig @1.1.1.1 www.example.com +short</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>resolvectl query www.example.com</span></code></pre></div>
+<ul>
+<li><code>NOERROR</code> with an answer: the name resolved</li>
+<li><code>NOERROR</code> with no answer (NODATA): the name exists but not this record type</li>
+<li><code>NXDOMAIN</code>: the name does not exist (typo, missing record, wrong zone)</li>
+<li><code>SERVFAIL</code>: the resolver could not get a valid answer, often a broken delegation, an unreachable authoritative server or a DNSSEC failure</li>
+<li>No reply (timeout): a network, firewall or dead-server problem</li>
+</ul>
+<h2 id="test-each-hop">Test each hop</h2>
+<ol>
+<li>The host&#39;s own view: <code>getent hosts name</code> uses the same libraries as applications, including <code>/etc/hosts</code> and search domains.</li>
+<li>The configured resolver: <code>dig @ip name</code>.</li>
+<li>A different public resolver: if it works there, your resolver is the issue.</li>
+<li>The authoritative server: <code>dig @ns name</code>.</li>
+</ol>
+<p>A <code>dig</code> that works while the application fails often means the application uses a different resolver path (a container, a VPN, a proxy or a cached negative result).</p>
+<h2 id="search-domains-and-ndots">Search domains and ndots</h2>
+<p><code>/etc/resolv.conf</code> can hold a <code>search</code> list and <code>options ndots:N</code>. A name with fewer than N dots is tried with each search suffix first. In Kubernetes pods <code>ndots</code> is 5 by default, so a lookup for <code>api.example.com</code> (two dots) first tries <code>api.example.com.default.svc.cluster.local</code>, then <code>.svc.cluster.local</code>, and so on before the real name, causing several extra queries and delays when they time out. A trailing dot (<code>api.example.com.</code>) marks a fully qualified name and skips the search list; lowering <code>ndots</code> for the workload is another fix.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> -it deploy/web -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> -it deploy/web -- getent hosts payments.prod.svc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system logs deploy/coredns --<span class="hljs-built_in">tail</span>=20</span></code></pre></div>
+<h2 id="split-horizon-and-private-zones">Split-horizon and private zones</h2>
+<p>Internal and external users may get different answers for the same name. A cloud private zone, a company resolver or a VPN can return private addresses that a public resolver would never return. When debugging, always test from the same network position as the failing client.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> dig @8.8.8.8 returns the right IP, but the application on your server cannot resolve the name. What differs?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The server uses another resolver or search path (resolv.conf, VPC resolver, split-horizon zone). Test with getent hosts and dig against the configured resolver.</p><p>Test from where the client really is.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, TLS and PKI: debugging DNS failures fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read the status</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Test each hop</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Search domains and ndots</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Split-horizon and private zones</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Read the status to Test each hop; 2, Test each hop to Search domains and ndots; 3, Search domains and ndots to Split-horizon and private zones.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Read the status <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> NOERROR with an answer: the name resolved.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating SERVFAIL as &quot;name does not exist&quot;.</dd></div><div class="dg-item"><dt>Test each hop <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The host's own view: getent hosts name uses the same libraries as applications, including /etc/hosts and search domains.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing only with a public resolver.</dd></div><div class="dg-item"><dt>Search domains and ndots <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> /etc/resolv.conf can hold a search list and options ndots:N.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring the search list and ndots in containers.</dd></div><div class="dg-item"><dt>Split-horizon and private zones <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Internal and external users may get different answers for the same name.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that private zones differ from public DNS.</dd></div></dl></figure>
+<h2 id="incident-slow-everything-after-a-dns-change">Incident: Slow everything after a DNS change</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a platform upgrade, API calls from pods got slow, and the DNS servers showed ten times more queries than before.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> -it deploy/api -- sh -c <span class="hljs-string">&#x27;time getent hosts payments.vendor.example.com&#x27;</span></span><span class="ln out">real    0m5.012s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> -it deploy/api -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln out">search prod.svc.cluster.local svc.cluster.local cluster.local corp.example.com</span><span class="ln out">options ndots:5</span></code></pre></div>
+<p>An extra search domain from the company network had been added, and with <code>ndots:5</code> every external name was tried with four suffixes first. One suffix hit a slow forwarder that answered after five seconds. The team set <code>ndots:2</code> for the workloads that call outside, used fully qualified names in configs and deployed a node-local DNS cache. Query volume fell by 80 percent.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Testing only with a public resolver</li>
+<li>Treating SERVFAIL as &quot;name does not exist&quot;</li>
+<li>Ignoring the search list and ndots in containers</li>
+<li>Forgetting that private zones differ from public DNS</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dns-tls-pki-debugging-dns-failures">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns-tls-pki-dns-records-resolution-and-caching/">Previous: DNS, TLS and PKI: DNS records, resolution and caching</a> <a href="../dns-tls-pki-tls-handshake-and-certificate-chains/">Next: DNS, TLS and PKI: the TLS handshake and certificate chains</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

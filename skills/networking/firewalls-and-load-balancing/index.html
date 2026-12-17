@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firewalls and load balancing | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Write safe firewall rules, understand security groups, and diagnose load balancers that mark healthy servers as down. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/firewalls-and-load-balancing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Firewalls and load balancing | Networking essentials">
+<meta property="og:description" content="Write safe firewall rules, understand security groups, and diagnose load balancers that mark healthy servers as down. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/firewalls-and-load-balancing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Firewalls and load balancing | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/firewalls-and-load-balancing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Firewalls and load balancing","description":"Write safe firewall rules, understand security groups, and diagnose load balancers that mark healthy servers as down.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT15M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>Firewalls and load balancing</h1><p class="lede">Write safe firewall rules, understand security groups, and diagnose load balancers that mark healthy servers as down.</p><p class="small">15 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Two jobs share one lesson because they sit in the same place: in front of your servers, deciding which traffic gets through and where it goes. A firewall rule that is one line out of order can lock you out of a machine. A load balancer health check that expects the wrong response can take a healthy service out of rotation. Both are easy to reason about once you see how they decide.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Stateful versus stateless filtering</li>
+<li>A safe order for host firewall rules</li>
+<li>How cloud security groups differ from network ACLs</li>
+<li>How load balancers choose backends and check their health</li>
+</ul>
+<h2 id="firewall-basics">Firewall basics</h2>
+<p>A firewall matches packets against rules and applies an action: accept, drop (silently discard) or reject (discard and tell the sender). Two ideas matter most.</p>
+<ul>
+<li><strong>Stateful</strong> firewalls track connections. If you allow an outbound request, the reply is allowed automatically. Most host firewalls and cloud security groups work this way.</li>
+<li><strong>Stateless</strong> filters evaluate each packet alone, so you must allow both directions explicitly. Cloud network ACLs behave like this.</li>
+</ul>
+<p>Use <strong>default deny</strong>: block everything, then allow only what you need.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT   <span class="hljs-comment"># replies and related traffic</span>
+<span class="hljs-built_in">sudo</span> iptables -A INPUT -i lo -j ACCEPT                                         <span class="hljs-comment"># local loopback</span>
+<span class="hljs-built_in">sudo</span> iptables -A INPUT -p tcp --dport 22  -j ACCEPT                            <span class="hljs-comment"># SSH</span>
+<span class="hljs-built_in">sudo</span> iptables -A INPUT -p tcp --dport 443 -j ACCEPT                            <span class="hljs-comment"># HTTPS</span>
+<span class="hljs-built_in">sudo</span> iptables -P INPUT DROP                                                    <span class="hljs-comment"># set default deny LAST</span></code></pre></div>
+<p><strong>Order matters.</strong> Rules are checked from the top and the first match wins. The default policy <code>DROP</code> goes last so that you never close the door before you have allowed yourself back in. On Ubuntu, <code>ufw</code> expresses the same ideas more simply:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> ufw default deny incoming
+<span class="hljs-built_in">sudo</span> ufw allow 22/tcp
+<span class="hljs-built_in">sudo</span> ufw allow 443/tcp
+<span class="hljs-built_in">sudo</span> ufw <span class="hljs-built_in">enable</span></code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>When you change firewall rules over SSH, schedule an automatic rollback first, for example <code>echo &#39;sudo iptables-restore &lt; /root/rules.good&#39; | at now + 5 minutes</code>, and cancel it once you have confirmed you can still log in.</p>
+</aside>
+<h2 id="cloud-equivalents">Cloud equivalents</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Concept</th>
+<th>AWS</th>
+<th>Azure</th>
+</tr>
+</thead><tbody><tr>
+<td>Instance-level, stateful rules</td>
+<td>Security group</td>
+<td>Network security group (NSG) on NIC or subnet</td>
+</tr>
+<tr>
+<td>Subnet-level rules</td>
+<td>Network ACL (stateless)</td>
+<td>NSG attached to a subnet (stateful)</td>
+</tr>
+<tr>
+<td>Rule evaluation</td>
+<td>Security group: all allow rules together. NACL: numbered, lowest first</td>
+<td>NSG: priority number, lowest first</td>
+</tr>
+</tbody></table></div>
+<p>A common pattern is to reference <strong>groups instead of addresses</strong>: allow the database&#39;s port from &quot;the app security group&quot; rather than from an IP range. New app instances then get access automatically.</p>
+<h2 id="load-balancers">Load balancers</h2>
+<p>A <strong>load balancer</strong> spreads requests over several backends and removes failed ones.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Type</th>
+<th>Works on</th>
+<th>Good for</th>
+</tr>
+</thead><tbody><tr>
+<td>Layer 4 (TCP/UDP)</td>
+<td>Addresses and ports</td>
+<td>Raw speed, non-HTTP protocols</td>
+</tr>
+<tr>
+<td>Layer 7 (HTTP)</td>
+<td>Paths, headers, cookies</td>
+<td>Routing <code>/api</code> and <code>/static</code> separately, TLS termination</td>
+</tr>
+</tbody></table></div>
+<p>Common algorithms are round robin, least connections and hashing on the client address. <strong>Health checks</strong> are central: the balancer probes each backend and sends traffic only to those that pass.</p>
+<p>A basic nginx reverse proxy shows the idea:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">upstream</span> shop_api {
+    least_conn;
+    <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.11:8080</span> max_fails=<span class="hljs-number">3</span> fail_timeout=<span class="hljs-number">10s</span>;
+    <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.12:8080</span> max_fails=<span class="hljs-number">3</span> fail_timeout=<span class="hljs-number">10s</span>;
+}
+
+<span class="hljs-section">server</span> {
+    <span class="hljs-attribute">listen</span> <span class="hljs-number">443</span> ssl;
+    <span class="hljs-attribute">server_name</span> shop.example.com;
+
+    <span class="hljs-section">location</span> / {
+        <span class="hljs-attribute">proxy_pass</span> http://shop_api;
+        <span class="hljs-attribute">proxy_set_header</span> Host <span class="hljs-variable">$host</span>;
+        <span class="hljs-attribute">proxy_set_header</span> X-Forwarded-For <span class="hljs-variable">$remote_addr</span>;
+    }
+}</code></pre></div>
+<p>Because the balancer terminates TLS and forwards plain HTTP, backends see the balancer&#39;s address. <code>X-Forwarded-For</code> carries the original client address so logs and rate limits stay meaningful.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Firewalls and load balancing fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Firewall basics</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-external" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cloud equivalents</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-edge" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Load balancers</span><span class="dg-kind">Network edge</span></button></div><p class="sr">Flow in order: 1, Firewall basics to Cloud equivalents; 2, Cloud equivalents to Load balancers.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Firewall basics <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A firewall matches packets against rules and applies an action: accept, drop (silently discard) or reject (discard and tell the sender).</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting the default policy to DROP before allowing SSH.</dd></div><div class="dg-item"><dt>Cloud equivalents <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> A common pattern is to reference groups instead of addresses: allow the database's port from &quot;the app security group&quot; rather than from an IP range.</dd><dd><span class="dg-k">If it fails or is weak:</span> Allowing access by broad address ranges instead of by group.</dd></div><div class="dg-item"><dt>Load balancers <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A load balancer spreads requests over several backends and removes failed ones.</dd><dd><span class="dg-k">If it fails or is weak:</span> Health checks that follow redirects or require authentication.</dd></div></dl></figure>
+<h2 id="incident-all-backends-marked-unhealthy-after-a-release">Incident: all backends marked unhealthy after a release</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The load balancer reports 0 healthy targets and returns 503 to users. The application is running on both servers and serves real traffic directly.</p>
+</aside>
+<p>Test the health check the way the balancer does it:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -I http://10.0.1.11:8080/health</span><span class="ln out">HTTP/1.1 301 Moved Permanently</span><span class="ln out">Location: https://10.0.1.11:8080/health</span></code></pre></div>
+<p>The release added a rule redirecting all HTTP to HTTPS. The balancer&#39;s health check expects <code>200 OK</code> and treats the <code>301</code> as a failure, so it marked every backend down at once. The application itself was fine. Choose one of two fixes: configure the health check to use a path excluded from the redirect, or let the backend answer <code>/health</code> over plain HTTP. Then confirm:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&#x27;%{http_code}\n&#x27;</span> http://10.0.1.11:8080/health</span><span class="ln out">200</span></code></pre></div>
+<p>Two lessons carry over. Health checks should test <strong>what the balancer can actually reach</strong> with a simple, cheap endpoint, and they should <strong>fail on real problems only</strong>. A health endpoint that checks every dependency can take the whole fleet down when one dependency slows, so decide what &quot;healthy&quot; means on purpose.</p>
+<h2 id="predict-the-rule-match">Predict the rule match</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Rules are checked top to bottom and the first match wins. A packet from 203.0.113.9 to port 22 arrives. What happens?</p><pre class="predict-code" tabindex="0"><code>1 allow tcp from 203.0.113.0/24 to port 22
+2 deny  tcp from any to port 22</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It is allowed by rule 1.</p><p>The first matching rule decides. Order matters, so put specific allows above broad denies.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A load balancer uses round robin across three servers. Server B is slow but passes its health check. What do users see?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> One in three requests is slow.</p><p>Round robin ignores speed. Use least connections or a health check that tests real work to spot the slow server.</p></div></div>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A service cannot be reached from outside; open it to everyone.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># security group
+ingress 0-65535 0.0.0.0/0</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(it works)
+# next day
+unusual SSH logins from 14 countries</code></pre><p class="wp-why"><strong>Why it fails.</strong> Opening all ports to the internet exposes every listening service. Only the port that clients need, from the sources that need it, should be allowed.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>ingress 443 from 0.0.0.0/0
+ingress 22 from 203.0.113.0/24</code></pre><p>Allow the one port, restrict management ports to known addresses, and verify with a scan from outside.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting the default policy to DROP before allowing SSH</li>
+<li>Allowing access by broad address ranges instead of by group</li>
+<li>Health checks that follow redirects or require authentication</li>
+<li>Losing the client IP because <code>X-Forwarded-For</code> is not passed through</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/firewalls-and-load-balancing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../troubleshooting-toolkit/">Previous: A layered troubleshooting toolkit</a> <a href="../vpn-and-tunnels/">Next: VPNs, tunnels and private connectivity</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP and TLS | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Read HTTP requests and status codes, time each phase of a request with curl, and diagnose certificate failures. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/http-and-tls/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="HTTP and TLS | Networking essentials">
+<meta property="og:description" content="Read HTTP requests and status codes, time each phase of a request with curl, and diagnose certificate failures. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/http-and-tls/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"HTTP and TLS | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/http-and-tls/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HTTP and TLS","description":"Read HTTP requests and status codes, time each phase of a request with curl, and diagnose certificate failures.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>HTTP and TLS</h1><p class="lede">Read HTTP requests and status codes, time each phase of a request with curl, and diagnose certificate failures.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>At 06:00 the monitoring dashboard turns red and customers report &quot;your connection is not private&quot;. Nothing was deployed overnight. A certificate expired, and every client that checks it now refuses to talk to your service. Knowing how HTTP and TLS fit together lets you spot that in seconds and prevent it from recurring.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The shape of an HTTP request and response</li>
+<li>Status code families and common headers</li>
+<li>How TLS authenticates a server</li>
+<li>How to inspect certificates and time requests with <code>curl</code> and <code>openssl</code></li>
+</ul>
+<h2 id="http-in-one-page">HTTP in one page</h2>
+<p>HTTP is a text protocol: the client sends a request, the server sends a response.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sv https://shop.example.com/health -o /dev/null 2&gt;&amp;1 | grep -E <span class="hljs-string">&#x27;^[&lt;&gt;]&#x27;</span></span><span class="ln out">&gt; GET /health HTTP/2</span><span class="ln out">&gt; Host: shop.example.com</span><span class="ln out">&gt; User-Agent: curl/8.5.0</span><span class="ln out">&gt; Accept: */*</span><span class="ln out">&lt; HTTP/2 200</span><span class="ln out">&lt; content-type: application/json</span><span class="ln out">&lt; cache-control: no-store</span></code></pre></div>
+<p>Lines starting with <code>&gt;</code> are sent, and lines with <code>&lt;</code> are received. This is sample output. The request has a <strong>method</strong> (<code>GET</code>), a <strong>path</strong>, and <strong>headers</strong> such as <code>Host</code>, which lets one IP address serve many sites.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Family</th>
+<th>Meaning</th>
+<th>Examples</th>
+</tr>
+</thead><tbody><tr>
+<td>2xx</td>
+<td>Success</td>
+<td><code>200 OK</code>, <code>201 Created</code>, <code>204 No Content</code></td>
+</tr>
+<tr>
+<td>3xx</td>
+<td>Redirect</td>
+<td><code>301</code> permanent, <code>302</code> temporary, <code>304 Not Modified</code></td>
+</tr>
+<tr>
+<td>4xx</td>
+<td>The client did something wrong</td>
+<td><code>400</code>, <code>401</code> not authenticated, <code>403</code> forbidden, <code>404</code>, <code>429</code> rate limited</td>
+</tr>
+<tr>
+<td>5xx</td>
+<td>The server failed</td>
+<td><code>500</code>, <code>502</code> bad gateway, <code>503</code> unavailable, <code>504</code> gateway timeout</td>
+</tr>
+</tbody></table></div>
+<p>For operations, the useful split is 4xx versus 5xx. A rise in 5xx means your service is failing, and a rise in 4xx often means a bad client or a broken release of the client. <code>502</code> and <code>504</code> come from a proxy or load balancer and mean the upstream behind it failed or was too slow.</p>
+<h2 id="time-every-phase-with-curl">Time every phase with curl</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&#x27;dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} firstbyte=%{time_starttransfer} total=%{time_total}\n&#x27;</span> https://shop.example.com/</span><span class="ln out">dns=0.012 connect=0.031 tls=0.094 firstbyte=0.842 total=0.861</span></code></pre></div>
+<p>The values are cumulative seconds. Here DNS took 12 ms, the TCP connection was ready at 31 ms, and TLS finished at 94 ms. The big jump is from 94 ms to 842 ms: the server spent about 750 ms thinking before sending the first byte. That points at the application, not the network. This one command separates &quot;slow network&quot; from &quot;slow backend&quot;.</p>
+<h2 id="what-tls-does">What TLS does</h2>
+<p>TLS gives you three things: <strong>encryption</strong> so others cannot read traffic, <strong>integrity</strong> so it cannot be altered, and <strong>authentication</strong> so you know you reached the real server.</p>
+<p>Authentication uses a <strong>certificate</strong>, a signed statement that a public key belongs to a name. During the handshake the server presents its certificate and any intermediate certificates. The client checks that:</p>
+<ol>
+<li>The name it asked for matches the certificate</li>
+<li>The certificate is within its validity dates</li>
+<li>The chain leads to a <strong>certificate authority (CA)</strong> the client trusts</li>
+</ol>
+<p><code>SNI</code> (Server Name Indication) is the name the client sends so a server hosting many sites can choose the right certificate. That is why you must pass the name when testing by IP.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect shop.example.com:443 -servername shop.example.com 2&gt;/dev/null | openssl x509 -noout -subject -issuer -dates</span><span class="ln out">subject=CN = shop.example.com</span><span class="ln out">issuer=C = US, O = Let's Encrypt, CN = R11</span><span class="ln out">notBefore=Aug 26 03:14:07 2026 GMT</span><span class="ln out">notAfter=Nov 24 03:14:06 2026 GMT</span></code></pre></div>
+<p>Here the certificate is valid until November 24. Many ACME-issued certificates last about 90 days or less and are renewed automatically, so automation failure is the most common cause of an expiry.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How HTTP and TLS fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">HTTP in one page</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Time every phase with curl</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">What TLS does</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, HTTP in one page to Time every phase with curl; 2, Time every phase with curl to What TLS does.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>HTTP in one page <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> HTTP is a text protocol: the client sends a request, the server sends a response.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing HTTPS by IP address without sending the right SNI name.</dd></div><div class="dg-item"><dt>Time every phase with curl <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The values are cumulative seconds. Here DNS took 12 ms, the TCP connection was ready at 31 ms, and TLS finished at 94 ms.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting to reload the server after a certificate is renewed.</dd></div><div class="dg-item"><dt>What TLS does <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> TLS gives you three things: encryption so others cannot read traffic, integrity so it cannot be altered, and authentication so you know you reached the real server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Serving the leaf certificate without the intermediate chain.</dd></div></dl></figure>
+<h2 id="incident-every-client-fails-at-06-00">Incident: every client fails at 06:00</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Health checks and customers all fail with a certificate error at the same moment.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sS https://shop.example.com/health</span><span class="ln out">curl: (60) SSL certificate problem: certificate has expired</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect shop.example.com:443 -servername shop.example.com 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Oct 24 05:59:59 2026 GMT</span></code></pre></div>
+<p>The certificate expired a minute ago. Work through it in order. First, renew it: run your certificate manager (for example <code>certbot renew</code>, or the equivalent for your CA) and reload the web server so it picks up the new files. Then verify from the outside, not from the server&#39;s own config files:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> certbot renew --quiet &amp;&amp; <span class="hljs-built_in">sudo</span> systemctl reload nginx</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect shop.example.com:443 -servername shop.example.com 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Jan 22 06:01:12 2027 GMT</span></code></pre></div>
+<p>Next, find out <em>why</em> automatic renewal did not work. Typical causes are a blocked validation port, an expired API credential for DNS validation, or a renewal timer that was never enabled. Finally, add <strong>monitoring for days until expiry</strong> (alert at 21 and 7 days) so the next failure pages you well before users notice. Renewed files do nothing until the server reloads them, so check the reload step too.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Testing HTTPS by IP address without sending the right SNI name</li>
+<li>Forgetting to reload the server after a certificate is renewed</li>
+<li>Serving the leaf certificate without the intermediate chain</li>
+<li>Relying on email warnings from the CA instead of your own expiry monitoring</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/http-and-tls">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns/">Previous: DNS and name resolution</a> <a href="../routing-and-nat/">Next: Routing, gateways and NAT</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

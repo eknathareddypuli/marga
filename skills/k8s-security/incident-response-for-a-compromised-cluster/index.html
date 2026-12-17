@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident response for a compromised cluster | Kubernetes security deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Detect, contain, investigate and recover from a compromised pod or node using audit logs, runtime detection and a clear order of actions. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-security/incident-response-for-a-compromised-cluster/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Incident response for a compromised cluster | Kubernetes security deep dive">
+<meta property="og:description" content="Detect, contain, investigate and recover from a compromised pod or node using audit logs, runtime detection and a clear order of actions. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-security/incident-response-for-a-compromised-cluster/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Incident response for a compromised cluster | Kubernetes security deep dive","item":"https://marga.eknathalabs.com/skills/k8s-security/incident-response-for-a-compromised-cluster/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Incident response for a compromised cluster","description":"Detect, contain, investigate and recover from a compromised pod or node using audit logs, runtime detection and a clear order of actions.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes security deep dive","url":"https://marga.eknathalabs.com/skills/k8s-security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes security deep dive</a></p><h1>Incident response for a compromised cluster</h1><p class="lede">Detect, contain, investigate and recover from a compromised pod or node using audit logs, runtime detection and a clear order of actions.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When a workload is compromised, the pressure is to delete it. Deleting destroys evidence and may leave the real problem untouched. A short, practised order of actions contains the damage first and investigates second.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Signals: audit logs, Falco alerts, network and cost anomalies</li>
+<li>Containment without destroying evidence</li>
+<li>Investigation steps and what to collect</li>
+<li>Eradication and credential rotation</li>
+<li>Lessons and detection improvements</li>
+</ul>
+<h2 id="detection">Detection</h2>
+<p>Signals come from several places. Falco or another runtime sensor alerts on a shell spawned in a container, writes below /etc, unexpected outbound connections and reads of sensitive files. The audit log shows unusual API calls, such as listing secrets or creating privileged pods from a service account that normally does not. Cost or network graphs may show cryptomining or data exfiltration. Treat an alert as a hypothesis and confirm it.</p>
+<h2 id="contain-first">Contain first</h2>
+<p>Limit the blast radius before you investigate. Apply a network policy that isolates the pod, label it so a quarantine policy matches, and cordon the node so nothing new lands there. Revoke or rotate the service account token and any credential the pod could read. Preserve evidence: do not delete the pod yet. Take a snapshot of the node disk if you can, and copy logs.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl label pod web-7d9 quarantine=<span class="hljs-literal">true</span> --overwrite
+kubectl cordon node-a3
+kubectl get pod web-7d9 -o yaml &gt; /secure/evidence/web-7d9.yaml
+kubectl logs web-7d9 --all-containers &gt; /secure/evidence/web-7d9.<span class="hljs-built_in">log</span></code></pre></div>
+<h2 id="investigate">Investigate</h2>
+<p>Find out how the attacker got in, what they touched and whether they moved. Review audit logs for that service account and for the node, list what the pod could access with its permissions, check for new pods, jobs, cron jobs and RBAC objects, inspect the image and the running process tree, and check cloud audit logs for the node role. Build a timeline.</p>
+<h2 id="eradicate-and-recover">Eradicate and recover</h2>
+<p>Remove the cause: patch the vulnerability, rebuild the image, redeploy from a known good source and replace affected nodes instead of cleaning them. Rotate every credential that was reachable: tokens, Secrets, database passwords and cloud keys. Verify with scans and detection that the attacker no longer has access, and watch closely for a while.</p>
+<h2 id="learn">Learn</h2>
+<p>Write a short blameless review. Add the detection that would have caught the event earlier, close the path that was used, and rehearse the response. Keep a runbook with contacts, decisions about who may isolate production workloads and where evidence is stored.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Incident response for a compromised cluster</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Detect</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Contain</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Investigate</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Recover</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Learn</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Detect to Contain; 2, Contain to Investigate; 3, Investigate to Recover; 4, Recover to Learn.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Detect <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Falco, audit, graphs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not alerting.</dd></div><div class="dg-item"><dt>Contain <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Isolate and rotate.</dd><dd><span class="dg-k">If it fails or is weak:</span> Delete too early.</dd></div><div class="dg-item"><dt>Investigate <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Timeline and scope.</dd><dd><span class="dg-k">If it fails or is weak:</span> Partial view.</dd></div><div class="dg-item"><dt>Recover <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rebuild and rotate.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reused credentials.</dd></div><div class="dg-item"><dt>Learn <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> New detection.</dd><dd><span class="dg-k">If it fails or is weak:</span> No review.</dd></div></dl></figure>
+<h2 id="incident-deleting-the-pod-and-losing-the-trail">Incident: Deleting the pod and losing the trail</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A suspicious pod was deleted immediately, and the team could not tell what it had accessed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl delete pod web-7d9</span><span class="ln out">pod &quot;web-7d9&quot; deleted</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=web</span><span class="ln out">NAME      READY   STATUS    AGE</span><span class="ln out">web-8c1   1/1     Running   4s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs web-7d9</span><span class="ln out">Error from server (NotFound): pods &quot;web-7d9&quot; not found</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The replacement pod appeared at once, but the original process tree, files and logs were gone, and its service account token was still valid. The team could not tell what the attacker had read. In a later incident they isolated the pod with a network policy, rotated the token, copied evidence and then replaced it. Contain first, preserve evidence, then remove.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Deleting the workload before collecting evidence</li>
+<li>Not rotating the credentials the pod could reach</li>
+<li>Cleaning a node instead of replacing it</li>
+<li>No runtime detection or audit logs enabled</li>
+<li>No written response runbook</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-security/incident-response-for-a-compromised-cluster">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../api-server-and-kubelet-hardening-with-cis/">Previous: API server and kubelet hardening with the CIS benchmark</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

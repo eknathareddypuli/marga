@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secrets: encryption at rest and external stores | Kubernetes security deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect Secret objects with encryption at rest and tight access, and decide when to move to an external secret manager. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-security/secrets-encryption-at-rest-and-external-stores/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Secrets: encryption at rest and external stores | Kubernetes security deep dive">
+<meta property="og:description" content="Protect Secret objects with encryption at rest and tight access, and decide when to move to an external secret manager. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-security/secrets-encryption-at-rest-and-external-stores/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Secrets: encryption at rest and external stores | Kubernetes security deep dive","item":"https://marga.eknathalabs.com/skills/k8s-security/secrets-encryption-at-rest-and-external-stores/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Secrets: encryption at rest and external stores","description":"Protect Secret objects with encryption at rest and tight access, and decide when to move to an external secret manager.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes security deep dive","url":"https://marga.eknathalabs.com/skills/k8s-security/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes security deep dive</a></p><h1>Secrets: encryption at rest and external stores</h1><p class="lede">Protect Secret objects with encryption at rest and tight access, and decide when to move to an external secret manager.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes Secrets are base64 encoded, not encrypted. Out of the box anyone who can read etcd, a backup or the Secret object itself can read the value. Several layers fix that, and each addresses a different threat.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a Secret protects and what it does not</li>
+<li>Encryption at rest with an EncryptionConfiguration and KMS</li>
+<li>Access control and avoiding exposure through pods</li>
+<li>External secret stores and the CSI driver or operators</li>
+<li>Rotation after exposure</li>
+</ul>
+<h2 id="what-base64-gives-you">What base64 gives you</h2>
+<p>A Secret stores values as base64 so that binary data fits in YAML. Decoding takes one command. The protection comes from RBAC on the API, from encryption of the stored bytes and from keeping Secrets out of places where they leak, such as logs, environment dumps, images and version control.</p>
+<h2 id="encryption-at-rest">Encryption at rest</h2>
+<p>The API server can encrypt chosen resources before writing them to etcd, using an EncryptionConfiguration file passed with <code>--encryption-provider-config</code>. Providers include aescbc and secretbox with a local key, and kms, which wraps a data key with a key in an external key management service, so the key never sits next to the data. The first provider in the list is used to write, and the others are for reading. After enabling it, rewrite existing Secrets so they are encrypted.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apiserver.config.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">EncryptionConfiguration</span>
+<span class="hljs-attr">resources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">resources:</span> [<span class="hljs-string">secrets</span>]
+    <span class="hljs-attr">providers:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">aescbc:</span>
+          <span class="hljs-attr">keys:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">key1</span>
+              <span class="hljs-attr">secret:</span> <span class="hljs-string">BASE64_32_BYTE_KEY</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">identity:</span> {}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get secrets -A -o json | kubectl replace -f -</code></pre></div>
+<h2 id="verify">Verify</h2>
+<p>Read a Secret directly from etcd and check for the encryption prefix instead of readable text. An encrypted value starts with <code>k8s:enc:</code> and the provider name.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ETCDCTL_API=3 etcdctl get /registry/secrets/shop/db --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key | <span class="hljs-built_in">head</span> -c 80</code></pre></div>
+<h2 id="reducing-exposure">Reducing exposure</h2>
+<p>Restrict get, list and watch on Secrets, since list returns every value. Mount Secrets as files instead of environment variables when possible, because environment variables appear in process listings and crash dumps. Limit who can create pods in a namespace, because a pod can mount any Secret there. Never put Secrets in images or manifests in version control unencrypted.</p>
+<h2 id="external-stores">External stores</h2>
+<p>Tools such as the External Secrets Operator and the Secrets Store CSI driver fetch values from a manager such as Vault or a cloud secrets service and present them to pods, with central rotation, audit and access policy. They reduce the amount of long lived material in etcd. The trade is dependency on the external service and its availability. After any exposure, rotate the secret itself and everything that used it, since removing access does not undo a copy.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Secrets: encryption at rest and external stores</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">etcd</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-external" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">KMS or external store</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Pod to API server; 2, API server to etcd; 3, API server to KMS or external store.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pod <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mounts the secret.</dd><dd><span class="dg-k">If it fails or is weak:</span> Env var leak.</dd></div><div class="dg-item"><dt>API server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Encrypts on write.</dd><dd><span class="dg-k">If it fails or is weak:</span> No config.</dd></div><div class="dg-item"><dt>etcd <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Stores ciphertext.</dd><dd><span class="dg-k">If it fails or is weak:</span> Plain text.</dd></div><div class="dg-item"><dt>KMS or external store <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Holds the key.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unavailable.</dd></div></dl></figure>
+<h2 id="incident-plain-text-in-a-backup">Incident: Plain text in a backup</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A routine review found a database password readable in an etcd snapshot.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>strings /backup/etcd-snapshot.db | grep -m1 -i password</span><span class="ln out">password: Sup3rS3cret</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c encryption-provider-config /etc/kubernetes/manifests/kube-apiserver.yaml</span><span class="ln out">0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Without an encryption configuration, Secrets were stored in readable form, and snapshots, stored on a shared disk, exposed them. The team enabled encryption at rest, rewrote all Secrets, rotated the exposed credentials and encrypted and restricted backups. Enabling encryption protects new writes only until existing objects are rewritten.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Believing base64 is encryption</li>
+<li>Enabling encryption and not rewriting existing Secrets</li>
+<li>Granting list on Secrets broadly</li>
+<li>Passing secrets as environment variables everywhere</li>
+<li>Not rotating after exposure</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-security/secrets-encryption-at-rest-and-external-stores">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-security">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pod-security-standards-and-admission-policy/">Previous: Pod Security Standards and admission policy</a> <a href="../multi-tenancy-and-isolation/">Next: Multi-tenancy and isolation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

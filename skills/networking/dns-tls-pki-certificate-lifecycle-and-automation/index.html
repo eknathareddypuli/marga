@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, TLS and PKI: certificate lifecycle and automation | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a certificate from key and CSR to issuance, validation, renewal and revocation, and automate it with ACME so expiry never depends on a person remembering. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-certificate-lifecycle-and-automation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, TLS and PKI: certificate lifecycle and automation | Networking essentials">
+<meta property="og:description" content="Follow a certificate from key and CSR to issuance, validation, renewal and revocation, and automate it with ACME so expiry never depends on a person remembering. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-certificate-lifecycle-and-automation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, TLS and PKI: certificate lifecycle and automation | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dns-tls-pki-certificate-lifecycle-and-automation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, TLS and PKI: certificate lifecycle and automation","description":"Follow a certificate from key and CSR to issuance, validation, renewal and revocation, and automate it with ACME so expiry never depends on a person remembering.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DNS, TLS and PKI: certificate lifecycle and automation</h1><p class="lede">Follow a certificate from key and CSR to issuance, validation, renewal and revocation, and automate it with ACME so expiry never depends on a person remembering.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Certificates expire by design. Expiry limits the damage from a leaked key, but it creates a recurring job. Teams that renew by hand eventually forget one. The cure is to treat certificates as short-lived, automated objects and to watch the dates.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The steps from private key to trusted certificate</li>
+<li>How ACME challenges prove control of a name</li>
+<li>Renewal, rotation and revocation basics</li>
+<li>How to monitor expiry so nothing is a surprise</li>
+</ul>
+<h2 id="from-key-to-certificate">From key to certificate</h2>
+<ol>
+<li>Generate a <strong>private key</strong> and keep it on the server (or in an HSM or key service). It never leaves.</li>
+<li>Create a <strong>CSR</strong> (certificate signing request) containing the public key and the names.</li>
+<li>The <strong>CA</strong> verifies you control the names, then signs a certificate.</li>
+<li>Install the certificate with its chain, and reload the service.</li>
+</ol>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl req -new -newkey rsa:2048 -nodes -keyout app.key -out app.csr -subj <span class="hljs-string">&quot;/CN=app.example.com&quot;</span> -addext <span class="hljs-string">&quot;subjectAltName=DNS:app.example.com&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl req -<span class="hljs-keyword">in</span> app.csr -noout -text | grep -A1 <span class="hljs-string">&quot;Subject Alternative&quot;</span></span></code></pre></div>
+<p>Protect the key with file permissions (<code>chmod 600</code>) and ownership. A new key at each renewal limits the time a stolen key is useful.</p>
+<h2 id="acme-and-automatic-validation">ACME and automatic validation</h2>
+<p>ACME (RFC 8555) is the protocol used by Let&#39;s Encrypt and other CAs. The client proves control of a name with a challenge:</p>
+<ul>
+<li><strong>HTTP-01</strong>: place a token at <code>/.well-known/acme-challenge/</code> on port 80 for that name. Simple, but needs public reachability and cannot issue wildcards.</li>
+<li><strong>DNS-01</strong>: create a TXT record <code>_acme-challenge.name</code>. Works for wildcards and for internal servers, and needs API access to your DNS, which should be scoped narrowly.</li>
+</ul>
+<p>Clients such as certbot, acme.sh, Caddy and cert-manager renew automatically, typically when about a third of the lifetime remains. Public certificates are valid for a few months at most, and the industry is moving to even shorter lifetimes, so automation is not optional.</p>
+<h2 id="rotate-and-revoke">Rotate and revoke</h2>
+<p>Renewal replaces the certificate; the service must <strong>reload</strong> it, or it keeps serving the old one until restart. Test that reload in staging. <strong>Revocation</strong> tells clients a certificate must not be trusted before it expires (CRL lists and OCSP queries), but client support is uneven, so short lifetimes are the stronger control. If a private key leaks, replace the key, issue a new certificate, revoke the old one and look for how it leaked.</p>
+<h2 id="watch-the-dates">Watch the dates</h2>
+<p>Automation fails silently: a DNS credential expires, a firewall blocks port 80, a reload hook breaks. Probe the real endpoints from outside and alert well before expiry.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">groups:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">certificates</span>
+    <span class="hljs-attr">rules:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">alert:</span> <span class="hljs-string">CertificateExpiresSoon</span>
+        <span class="hljs-attr">expr:</span> <span class="hljs-string">probe_ssl_earliest_cert_expiry</span> <span class="hljs-bullet">-</span> <span class="hljs-string">time()</span> <span class="hljs-string">&lt;</span> <span class="hljs-number">14</span> <span class="hljs-string">*</span> <span class="hljs-number">86400</span>
+        <span class="hljs-attr">for:</span> <span class="hljs-string">10m</span>
+        <span class="hljs-attr">labels:</span>
+          <span class="hljs-attr">severity:</span> <span class="hljs-string">page</span>
+        <span class="hljs-attr">annotations:</span>
+          <span class="hljs-attr">summary:</span> <span class="hljs-string">&quot;Certificate for <span class="hljs-template-variable">{{ $labels.instance }}</span> expires in under 14 days&quot;</span></code></pre></div>
+<p>This alert uses the Prometheus blackbox exporter&#39;s probe metric. With renewal at about 30 days remaining, a 14-day warning means the automation has already failed twice.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> certbot renewed the certificate on disk, but users still see the old one. What was missed?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The service was not reloaded after renewal. Add a deploy or reload hook and verify with openssl s_client from outside.</p><p>Renewal is not complete until the service serves the new file.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, TLS and PKI: certificate lifecycle and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">From key to certificate</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ACME and automatic validation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rotate and revoke</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Watch the dates</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, From key to certificate to ACME and automatic validation; 2, ACME and automatic validation to Rotate and revoke; 3, Rotate and revoke to Watch the dates.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>From key to certificate <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Generate a private key and keep it on the server (or in an HSM or key service).</dd><dd><span class="dg-k">If it fails or is weak:</span> Manual renewal with a calendar reminder.</dd></div><div class="dg-item"><dt>ACME and automatic validation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ACME (RFC 8555) is the protocol used by Let's Encrypt and other CAs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Monitoring only public sites and not internal ones.</dd></div><div class="dg-item"><dt>Rotate and revoke <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Renewal replaces the certificate; the service must reload it, or it keeps serving the old one until restart.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renewing the file but not reloading the service.</dd></div><div class="dg-item"><dt>Watch the dates <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Automation fails silently: a DNS credential expires, a firewall blocks port 80, a reload hook breaks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Watch the dates Automation fails silently: a DNS credential expires, a firewall blocks port 80, a reload hook breaks.</dd></div></dl></figure>
+<h2 id="incident-the-forgotten-certificate">Incident: The forgotten certificate</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An internal tool that every engineer used for deployments stopped working on a Monday morning because its certificate had expired over the weekend.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect deploy.corp.example:443 -servername deploy.corp.example 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Mar  2 06:00:00 2026 GMT</span></code></pre></div>
+<p>The certificate had been created by hand two years earlier by someone who had since left, and it was not in any inventory or monitor. The team issued a new one, then created an inventory from DNS and load balancers, moved every endpoint to automated issuance and added the expiry alert above for all of them.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Manual renewal with a calendar reminder</li>
+<li>Renewing the file but not reloading the service</li>
+<li>Monitoring only public sites and not internal ones</li>
+<li>Reusing the same private key forever</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dns-tls-pki-certificate-lifecycle-and-automation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns-tls-pki-tls-handshake-and-certificate-chains/">Previous: DNS, TLS and PKI: the TLS handshake and certificate chains</a> <a href="../dns-tls-pki-mtls-and-internal-certificate-authorities/">Next: DNS, TLS and PKI: mTLS and internal certificate authorities</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

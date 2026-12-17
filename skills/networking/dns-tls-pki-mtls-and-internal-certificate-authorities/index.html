@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS, TLS and PKI: mTLS and internal certificate authorities | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Use mutual TLS for service identity, run an internal CA the safe way with cert-manager, and distribute trust bundles and rotation without outages. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-mtls-and-internal-certificate-authorities/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="DNS, TLS and PKI: mTLS and internal certificate authorities | Networking essentials">
+<meta property="og:description" content="Use mutual TLS for service identity, run an internal CA the safe way with cert-manager, and distribute trust bundles and rotation without outages. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/dns-tls-pki-mtls-and-internal-certificate-authorities/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"DNS, TLS and PKI: mTLS and internal certificate authorities | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/dns-tls-pki-mtls-and-internal-certificate-authorities/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"DNS, TLS and PKI: mTLS and internal certificate authorities","description":"Use mutual TLS for service identity, run an internal CA the safe way with cert-manager, and distribute trust bundles and rotation without outages.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>DNS, TLS and PKI: mTLS and internal certificate authorities</h1><p class="lede">Use mutual TLS for service identity, run an internal CA the safe way with cert-manager, and distribute trust bundles and rotation without outages.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Inside a company, services still need to know who they are talking to. Mutual TLS (mTLS) gives both sides a certificate, so the server verifies the client as well as the client verifying the server. The hard parts are not the cryptography but trust distribution, short lifetimes and rotation.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What mTLS adds to normal TLS and where it is used</li>
+<li>Designing an internal CA hierarchy with an offline root</li>
+<li>Issuing and renewing certificates in Kubernetes with cert-manager</li>
+<li>Rotating trust bundles and CA certificates safely</li>
+</ul>
+<h2 id="why-mtls">Why mTLS</h2>
+<p>Normal TLS proves the server to the client. With mTLS the server requests a client certificate and checks it against a trusted CA. The certificate subject or SAN (often a service name or a SPIFFE ID such as <code>spiffe://prod/ns/shop/sa/checkout</code>) becomes the <strong>identity</strong> used in authorization rules. Service meshes use it for encryption and identity between pods, and some APIs and databases require it for clients.</p>
+<h2 id="a-sensible-ca-design">A sensible CA design</h2>
+<p>Keep the <strong>root CA key offline</strong> (or in an HSM) and use it only to sign a few <strong>intermediate</strong> CAs. Issuing intermediates sign day-to-day certificates and can be replaced or revoked without replacing the root. Use short lifetimes (days or hours for workloads) so that revocation is rarely needed. Separate intermediates by environment so a problem in staging cannot sign production identities.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl x509 -<span class="hljs-keyword">in</span> client.crt -noout -subject -issuer -dates -ext subjectAltName</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl verify -CAfile ca-bundle.pem client.crt</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl --cert client.crt --key client.key --cacert ca-bundle.pem https://internal-api.prod.svc:8443/health</span></code></pre></div>
+<h2 id="cert-manager-in-kubernetes">cert-manager in Kubernetes</h2>
+<p>cert-manager watches <code>Certificate</code> objects, asks an <strong>Issuer</strong> (a CA, Vault, ACME or a cloud service) to sign them, stores the result in a Secret and renews before expiry.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">cert-manager.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Certificate</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">checkout-mtls</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">secretName:</span> <span class="hljs-string">checkout-tls</span>
+  <span class="hljs-attr">duration:</span> <span class="hljs-string">24h</span>
+  <span class="hljs-attr">renewBefore:</span> <span class="hljs-string">8h</span>
+  <span class="hljs-attr">commonName:</span> <span class="hljs-string">checkout.shop.svc</span>
+  <span class="hljs-attr">dnsNames:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">checkout.shop.svc</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">checkout.shop.svc.cluster.local</span>
+  <span class="hljs-attr">issuerRef:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">internal-ca</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">ClusterIssuer</span>
+  <span class="hljs-attr">usages:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">server</span> <span class="hljs-string">auth</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">client</span> <span class="hljs-string">auth</span></code></pre></div>
+<p>Applications must reload the changed Secret (watch the files or restart through a controller). A 24-hour certificate that is never reloaded becomes an outage every day.</p>
+<h2 id="trust-bundles-and-rotation">Trust bundles and rotation</h2>
+<p>Clients need the CA certificates they should trust, the <strong>trust bundle</strong>. To rotate a CA safely, first distribute the <em>new</em> CA certificate to every client (bundle contains old and new), then start issuing from the new CA, then wait until all old certificates have expired, and finally remove the old CA. Doing it in this order means there is no moment when a valid certificate is untrusted. CA certificates have expiry dates too, so put them on the same calendar and alerts as leaf certificates.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You must replace an internal CA that expires next month. What is the safest order?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Add the new CA to every trust bundle first, then issue new certificates from it, wait for old ones to expire, and remove the old CA last.</p><p>Trust before you issue.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How DNS, TLS and PKI: mTLS and internal certificate... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Why mTLS</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A sensible CA design</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">cert-manager in Kubernetes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Trust bundles and rotation</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Why mTLS to A sensible CA design; 2, A sensible CA design to cert-manager in Kubernetes; 3, cert-manager in Kubernetes to Trust bundles and rotation.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Why mTLS <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Normal TLS proves the server to the client.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping the root CA key online on a shared server.</dd></div><div class="dg-item"><dt>A sensible CA design <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep the root CA key offline (or in an HSM) and use it only to sign a few intermediate CAs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Replacing a CA without a trust bundle overlap.</dd></div><div class="dg-item"><dt>cert-manager in Kubernetes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> cert-manager watches Certificate objects, asks an Issuer (a CA, Vault, ACME or a cloud service) to sign them, stores the result in a Secret and renews before expiry.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that the CA certificate itself expires.</dd></div><div class="dg-item"><dt>Trust bundles and rotation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Clients need the CA certificates they should trust, the trust bundle.</dd><dd><span class="dg-k">If it fails or is weak:</span> Issuing long-lived workload certificates.</dd></div></dl></figure>
+<h2 id="incident-the-ca-that-expired-on-a-sunday">Incident: The CA that expired on a Sunday</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At 03:00 on a Sunday all service-to-service calls failed with &quot;certificate has expired&quot;, although every leaf certificate had been renewed that day.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openssl x509 -<span class="hljs-keyword">in</span> /etc/pki/internal-ca.crt -noout -enddate</span><span class="ln out">notAfter=Jun 14 03:00:00 2026 GMT</span></code></pre></div>
+<p>The intermediate CA certificate, created years earlier with a long but finite lifetime, had expired. The leaf certificates were fine, but their issuer was not. Nobody monitored CA expiry, since renewal automation covered only leaves. The team issued a new intermediate, pushed a trust bundle with both CAs, restarted services in waves, and added CA certificates to the expiry inventory with alerts at 90, 30 and 7 days.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Keeping the root CA key online on a shared server</li>
+<li>Issuing long-lived workload certificates</li>
+<li>Replacing a CA without a trust bundle overlap</li>
+<li>Forgetting that the CA certificate itself expires</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/dns-tls-pki-mtls-and-internal-certificate-authorities">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../dns-tls-pki-certificate-lifecycle-and-automation/">Previous: DNS, TLS and PKI: certificate lifecycle and automation</a> <a href="../dns-tls-pki-outage-prevention-checklist/">Next: DNS, TLS and PKI: outage prevention checklist</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

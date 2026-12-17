@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routing, gateways and NAT | Networking essentials | MARGA by EknathaLabs</title>
+<meta name="description" content="Read routing tables, follow a packet across subnets, understand default gateways, source and destination NAT, and debug asymmetric or missing routes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/networking/routing-and-nat/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Routing, gateways and NAT | Networking essentials">
+<meta property="og:description" content="Read routing tables, follow a packet across subnets, understand default gateways, source and destination NAT, and debug asymmetric or missing routes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/networking/routing-and-nat/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Routing, gateways and NAT | Networking essentials","item":"https://marga.eknathalabs.com/skills/networking/routing-and-nat/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Routing, gateways and NAT","description":"Read routing tables, follow a packet across subnets, understand default gateways, source and destination NAT, and debug asymmetric or missing routes.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Networking essentials","url":"https://marga.eknathalabs.com/skills/networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking essentials</a></p><h1>Routing, gateways and NAT</h1><p class="lede">Read routing tables, follow a packet across subnets, understand default gateways, source and destination NAT, and debug asymmetric or missing routes.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Addressing says who a host is. <strong>Routing</strong> decides where its packets go next. Almost every &quot;cannot reach X&quot; problem across subnets, VPNs or clouds comes down to a missing route, a wrong gateway or a NAT surprise.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How a host chooses a route using longest-prefix match</li>
+<li>Reading and changing routes with <code>ip route</code></li>
+<li>Static versus dynamic routing at a high level</li>
+<li>Source NAT, destination NAT and connection tracking</li>
+</ul>
+<h2 id="the-host-routing-table">The host routing table</h2>
+<p>When a host sends a packet it asks one question: do I have a route for this destination? The most specific matching route wins, which is called <strong>longest prefix match</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route show</span><span class="ln out">default via 10.0.1.1 dev eth0 proto dhcp metric 100</span><span class="ln out">10.0.1.0/24 dev eth0 proto kernel scope link src 10.0.1.25</span><span class="ln out">172.16.0.0/16 via 10.0.1.254 dev eth0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route get 172.16.4.9</span><span class="ln out">172.16.4.9 via 10.0.1.254 dev eth0 src 10.0.1.25</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route get 8.8.8.8</span><span class="ln out">8.8.8.8 via 10.0.1.1 dev eth0 src 10.0.1.25</span></code></pre></div>
+<p>Destinations on the local subnet are sent directly. Everything else goes to a <strong>gateway</strong>, a router that forwards it on. The <code>default</code> route (0.0.0.0/0) catches traffic with no more specific match. <code>ip route get</code> is the best debugging tool: it shows the exact decision the kernel will make for one address.</p>
+<h2 id="changing-routes">Changing routes</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip route add 192.168.50.0/24 via 10.0.1.254</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip route del 192.168.50.0/24</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip route replace default via 10.0.1.1 dev eth0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip -br addr</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip neigh show</span></code></pre></div>
+<p>Changes made with <code>ip route</code> vanish at reboot. Persist them through your distribution&#39;s network configuration (netplan, NetworkManager, systemd-networkd) or, in the cloud, through route tables attached to subnets.</p>
+<h2 id="routers-and-forwarding">Routers and forwarding</h2>
+<p>A Linux host becomes a router when forwarding is enabled and it has interfaces in more than one network:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>sysctl net.ipv4.ip_forward</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> sysctl -w net.ipv4.ip_forward=1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>traceroute -n 172.16.4.9</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mtr -rn -c 10 172.16.4.9</span></code></pre></div>
+<p>Within one organisation, routers learn routes from each other with protocols such as OSPF, and between organisations with BGP. In the cloud you rarely run these yourself; you write <strong>route tables</strong>: entries like &quot;10.2.0.0/16 goes to the peering connection&quot; or &quot;0.0.0.0/0 goes to the NAT gateway&quot;.</p>
+<h2 id="nat">NAT</h2>
+<p><strong>Network Address Translation</strong> rewrites addresses as packets pass through a device. Private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) are not routable on the internet, so private hosts reach the internet through <strong>source NAT</strong> (also called masquerade), which replaces their address with the gateway&#39;s public one and remembers the mapping in a connection-tracking table.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> iptables -t nat -A POSTROUTING -s 10.0.0.0/16 -o eth0 -j MASQUERADE</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> nft list ruleset | <span class="hljs-built_in">head</span> -20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> conntrack -L | <span class="hljs-built_in">head</span> -5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> conntrack -C</span></code></pre></div>
+<p><strong>Destination NAT</strong> (port forwarding) does the reverse: traffic arriving at a public address and port is rewritten to a private host. Cloud load balancers and Kubernetes <code>NodePort</code> services do this for you.</p>
+<p>NAT has consequences. Inbound connections cannot start unless a rule maps them. The tracking table has a finite size, so a host making huge numbers of connections can exhaust it. Many clients behind one NAT address look like a single client to rate limiters.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Routing, gateways and NAT fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The host routing table</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Changing routes</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Routers and forwarding</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NAT</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The host routing table to Changing routes; 2, Changing routes to Routers and forwarding; 3, Routers and forwarding to NAT.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The host routing table <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> When a host sends a packet it asks one question: do I have a route for this destination?</dd><dd><span class="dg-k">If it fails or is weak:</span> Debugging with ping alone when ICMP is filtered.</dd></div><div class="dg-item"><dt>Changing routes <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Changes made with ip route vanish at reboot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting the return path: a route exists one way but not back.</dd></div><div class="dg-item"><dt>Routers and forwarding <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A Linux host becomes a router when forwarding is enabled and it has interfaces in more than one network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overlapping CIDR ranges between networks you later want to connect.</dd></div><div class="dg-item"><dt>NAT <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Network Address Translation rewrites addresses as packets pass through a device.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not allowing for NAT when an application reports client addresses.</dd></div></dl></figure>
+<h2 id="incident-the-new-subnet-that-cannot-reach-the-internet">Incident: the new subnet that cannot reach the internet</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team creates a private subnet for a new service. Instances there can reach the database but every call to an external API times out. The same code works in the older subnet.</p>
+</aside>
+<p>Check what the route table says for an internet destination:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route get 1.1.1.1</span><span class="ln out">1.1.1.1 via 10.0.9.1 dev eth0 src 10.0.9.14</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sS -m 5 -o /dev/null -w <span class="hljs-string">&quot;%{http_code}\n&quot;</span> https://api.example.com</span><span class="ln out">curl: (28) Connection timed out after 5001 milliseconds</span></code></pre></div>
+<p>The host has a default route to its subnet gateway, so the problem is upstream: the new subnet&#39;s cloud route table has no <code>0.0.0.0/0</code> entry pointing at the NAT gateway. The old subnets had one. Add the route and re-test. Infrastructure as code prevents this class of error: define a subnet and its route table together in one module.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Forgetting the return path: a route exists one way but not back</li>
+<li>Overlapping CIDR ranges between networks you later want to connect</li>
+<li>Assuming <code>ip route add</code> persists across reboots</li>
+<li>Not allowing for NAT when an application reports client addresses</li>
+<li>Debugging with ping alone when ICMP is filtered</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/networking/routing-and-nat">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../http-and-tls/">Previous: HTTP and TLS</a> <a href="../troubleshooting-toolkit/">Next: A layered troubleshooting toolkit</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
