@@ -234,6 +234,7 @@ function mount(slot, getRoot, label) {
     '<label class="v-field" for="' + uid + '-v"><span>Voice</span><select id="' + uid + '-v" data-voice></select></label>' +
     '<label class="v-field" for="' + uid + '-r"><span>Speed</span><select id="' + uid + '-r" data-rate>' +
     [0.75, 1, 1.25, 1.5, 2].map(function (r) { return '<option value="' + r + '"' + (r === rate() ? ' selected' : '') + '>' + r + 'x</option>'; }).join('') + '</select></label>' +
+    '<label class="v-field" for="' + uid + '-s"><span>Sleep timer</span><select id="' + uid + '-s" data-sleep><option value="0">Off</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>' +
     '</div><label class="v-field v-tr" hidden><input type="checkbox" data-tr' + (store.get('ea.vtr', '1') === '1' ? ' checked' : '') + '> <span class="v-trl"></span></label>'
     + '<p class="voice-msg small" role="status">' + esc(voiceMsg()) + '</p>';
   var sel = slot.querySelector('[data-voice]'), spd = slot.querySelector('[data-rate]');
@@ -263,10 +264,17 @@ function mount(slot, getRoot, label) {
       return;
     }
     speakList(list, paint);
-    paint();
+    paint(); armSleep();
   });
+  var slp = slot.querySelector('[data-sleep]'), sleepT = null;
+  function disarmSleep() { if (sleepT) { clearTimeout(sleepT); sleepT = null; } }
+  function armSleep() {
+    disarmSleep(); var m = slp ? parseInt(slp.value, 10) : 0; if (!(m > 0)) return;
+    sleepT = setTimeout(function () { sleepT = null; if (state.onchange === paint && state.playing) { stop(); paint(); var mm = slot.querySelector('.voice-msg'); if (mm) mm.textContent = 'Sleep timer ended. Reading stopped.'; } }, m * 60000);
+  }
+  if (slp) slp.addEventListener('change', function () { if (state.onchange === paint && state.playing) armSleep(); else disarmSleep(); });
   pz.addEventListener('click', pause);
-  st.addEventListener('click', stop);
+  st.addEventListener('click', function () { disarmSleep(); stop(); });
   sel.addEventListener('change', function () { var o = sel.options[sel.selectedIndex]; if (o && o.getAttribute('data-l')) store.set('ea.voice.' + o.getAttribute('data-l'), sel.value); document.querySelectorAll('select[data-voice]').forEach(fillSelect); restartIfMine(); });
   spd.addEventListener('change', function () { store.set('ea.rate', spd.value); restartIfMine(); });
   function restartIfMine() {
