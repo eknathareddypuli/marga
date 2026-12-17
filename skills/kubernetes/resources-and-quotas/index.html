@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resource requests, limits, QoS and quotas | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Size Pods with requests and limits, understand QoS classes and OOM kills, and use LimitRange and ResourceQuota to keep a shared cluster fair. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/resources-and-quotas/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Resource requests, limits, QoS and quotas | Kubernetes">
+<meta property="og:description" content="Size Pods with requests and limits, understand QoS classes and OOM kills, and use LimitRange and ResourceQuota to keep a shared cluster fair. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/resources-and-quotas/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Resource requests, limits, QoS and quotas | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/resources-and-quotas/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Resource requests, limits, QoS and quotas","description":"Size Pods with requests and limits, understand QoS classes and OOM kills, and use LimitRange and ResourceQuota to keep a shared cluster fair.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Resource requests, limits, QoS and quotas</h1><p class="lede">Size Pods with requests and limits, understand QoS classes and OOM kills, and use LimitRange and ResourceQuota to keep a shared cluster fair.</p><p class="small">13 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The scheduler places Pods using what they <strong>request</strong>, and the kernel enforces what they are <strong>limited</strong> to. Misunderstanding the difference causes some of the most common Kubernetes incidents: Pods stuck Pending, CPU throttling, and containers killed with &quot;OOMKilled&quot;.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What requests and limits mean for scheduling and for enforcement</li>
+<li>CPU and memory behave differently when a limit is hit</li>
+<li>QoS classes and eviction order</li>
+<li>Namespace controls: LimitRange and ResourceQuota</li>
+</ul>
+<h2 id="requests-versus-limits">Requests versus limits</h2>
+<p>A <strong>request</strong> is the amount the scheduler reserves for the container. A Pod fits on a node only if the sum of requests fits in the node&#39;s allocatable resources. A <strong>limit</strong> is the maximum the container may use at runtime.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">replicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">metadata:</span>
+      <span class="hljs-attr">labels:</span>
+        <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/shop/api:1.8.2</span>
+          <span class="hljs-attr">resources:</span>
+            <span class="hljs-attr">requests:</span>
+              <span class="hljs-attr">cpu:</span> <span class="hljs-string">250m</span>
+              <span class="hljs-attr">memory:</span> <span class="hljs-string">256Mi</span>
+            <span class="hljs-attr">limits:</span>
+              <span class="hljs-attr">memory:</span> <span class="hljs-string">512Mi</span></code></pre></div>
+<p>CPU is measured in cores: <code>250m</code> is a quarter of a core. Memory is in bytes: <code>256Mi</code> is mebibytes. CPU is <strong>compressible</strong>: if a container tries to use more than its CPU limit, it is throttled and slows down. Memory is <strong>incompressible</strong>: if a container exceeds its memory limit the kernel kills it, and the status shows <code>OOMKilled</code> with exit code 137.</p>
+<p>Many teams set memory requests equal to memory limits, and set CPU requests but omit CPU limits so containers can use idle CPU without throttling. Whatever you choose, measure first and set requests near typical usage.</p>
+<h2 id="seeing-real-usage">Seeing real usage</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top nodes</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -n shop --containers</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node worker-2 | sed -n <span class="hljs-string">&#x27;/Allocated resources/,/Events/p&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod shop-api-7d9c-abcde -n shop -o jsonpath=<span class="hljs-string">&#x27;{.status.containerStatuses[0].lastState.terminated.reason}&#x27;</span></span><span class="ln out">OOMKilled</span></code></pre></div>
+<p><code>kubectl top</code> needs the metrics server. Compare usage over days in Prometheus, not a single moment, before changing requests.</p>
+<h2 id="qos-classes">QoS classes</h2>
+<p>Kubernetes assigns each Pod a Quality of Service class from its requests and limits, which determines who is evicted first under node memory pressure.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Class</th>
+<th>Condition</th>
+<th>Evicted</th>
+</tr>
+</thead><tbody><tr>
+<td>Guaranteed</td>
+<td>Every container has requests equal to limits for CPU and memory</td>
+<td>Last</td>
+</tr>
+<tr>
+<td>Burstable</td>
+<td>At least one request or limit set, but not Guaranteed</td>
+<td>Middle</td>
+</tr>
+<tr>
+<td>BestEffort</td>
+<td>No requests or limits at all</td>
+<td>First</td>
+</tr>
+</tbody></table></div>
+<p>Production workloads should never be BestEffort. Check a Pod&#39;s class with <code>kubectl get pod NAME -o jsonpath=&#39;{.status.qosClass}&#39;</code>.</p>
+<h2 id="limitrange-and-resourcequota">LimitRange and ResourceQuota</h2>
+<p>Without guard rails, one team can consume a whole shared cluster. Two namespace-level objects set boundaries.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">LimitRange</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">defaults</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">limits:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Container</span>
+      <span class="hljs-attr">default:</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">512Mi</span>
+      <span class="hljs-attr">defaultRequest:</span>
+        <span class="hljs-attr">cpu:</span> <span class="hljs-string">100m</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">128Mi</span>
+      <span class="hljs-attr">max:</span>
+        <span class="hljs-attr">memory:</span> <span class="hljs-string">2Gi</span>
+<span class="hljs-meta">---</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ResourceQuota</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-quota</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hard:</span>
+    <span class="hljs-attr">requests.cpu:</span> <span class="hljs-string">&quot;8&quot;</span>
+    <span class="hljs-attr">requests.memory:</span> <span class="hljs-string">16Gi</span>
+    <span class="hljs-attr">limits.memory:</span> <span class="hljs-string">32Gi</span>
+    <span class="hljs-attr">pods:</span> <span class="hljs-string">&quot;40&quot;</span>
+    <span class="hljs-attr">persistentvolumeclaims:</span> <span class="hljs-string">&quot;10&quot;</span></code></pre></div>
+<p>A <strong>LimitRange</strong> supplies defaults for containers that omit them and rejects unreasonable sizes. A <strong>ResourceQuota</strong> caps the total a namespace may request. When a quota covers CPU or memory, every Pod must declare them or it is rejected.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe quota shop-quota -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe limitrange defaults -n shop</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Resource requests, limits, QoS and quotas fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Requests versus limits</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Seeing real usage</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">QoS classes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">LimitRange and ResourceQuota</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Requests versus limits to Seeing real usage; 2, Seeing real usage to QoS classes; 3, QoS classes to LimitRange and ResourceQuota.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Requests versus limits <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> A request is the amount the scheduler reserves for the container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting memory limits far below real peak usage, causing OOM kills.</dd></div><div class="dg-item"><dt>Seeing real usage <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubectl top needs the metrics server. Compare usage over days in Prometheus, not a single moment, before changing requests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Believing kubectl top usage determines scheduling.</dd></div><div class="dg-item"><dt>QoS classes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Kubernetes assigns each Pod a Quality of Service class from its requests and limits, which determines who is evicted first under node memory pressure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving workloads BestEffort.</dd></div><div class="dg-item"><dt>LimitRange and ResourceQuota <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Without guard rails, one team can consume a whole shared cluster.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that a quota forces every Pod to declare resources.</dd></div></dl></figure>
+<h2 id="incident-pending-pods-and-a-cluster-that-looks-empty">Incident: Pending Pods and a cluster that looks empty</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>New Pods stay <code>Pending</code> with <code>0/6 nodes are available: 6 Insufficient cpu</code>. Yet <code>kubectl top nodes</code> shows every node at 15 percent CPU use. A finance meeting is waiting on the new reporting service.</p>
+</aside>
+<p>The scheduler counts <strong>requests</strong>, not usage. Teams had set generous CPU requests years ago, and the nodes are fully reserved while mostly idle.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node worker-1 | sed -n <span class="hljs-string">&#x27;/Allocated resources/,/Events/p&#x27;</span></span><span class="ln out">  cpu                7800m (97%)    0 (0%)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -A --sort-by=cpu | <span class="hljs-built_in">head</span> -5</span></code></pre></div>
+<p>Right-size by lowering requests to match measured usage, using the Vertical Pod Autoscaler in recommendation mode as a guide. Meanwhile add nodes if the service is urgent. Prevent drift with quotas and a periodic review of requested versus used.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Pods keep getting OOMKilled, so remove the memory limit.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># deployment.yaml
+resources: {}</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(pods stop being killed)
+# a week later
+$ kubectl describe node n3 | grep -i pressure
+MemoryPressure True</code></pre><p class="wp-why"><strong>Why it fails.</strong> With no limit one pod can use all the node memory and cause other pods and system processes to be evicted. The killing was the symptom of a limit that was too low, not the disease.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl top pod web-1 --containers
+# set requests near typical use and a limit above peak
+resources:
+  requests: {memory: 512Mi}
+  limits: {memory: 1Gi}</code></pre><p>Measure real usage, set a request and a sensible limit, and look for a leak if usage keeps growing.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting memory limits far below real peak usage, causing OOM kills</li>
+<li>Setting huge CPU requests &quot;to be safe&quot;, wasting capacity</li>
+<li>Leaving workloads BestEffort</li>
+<li>Believing <code>kubectl top</code> usage determines scheduling</li>
+<li>Forgetting that a quota forces every Pod to declare resources</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/resources-and-quotas">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../jobs-cronjobs-daemonsets/">Previous: Jobs, CronJobs, DaemonSets and StatefulSet patterns</a> <a href="../autoscaling/">Next: Autoscaling: HPA, VPA, KEDA and the cluster autoscaler</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

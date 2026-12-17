@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Temporary files, locks and atomic writes | Shell scripting | MARGA by EknathaLabs</title>
+<meta name="description" content="Create temporary files safely, replace files without leaving a half-written copy, and stop two copies of a script running at once. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/bash/temporary-files-and-atomic-writes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Temporary files, locks and atomic writes | Shell scripting">
+<meta property="og:description" content="Create temporary files safely, replace files without leaving a half-written copy, and stop two copies of a script running at once. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/bash/temporary-files-and-atomic-writes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Temporary files, locks and atomic writes | Shell scripting","item":"https://marga.eknathalabs.com/skills/bash/temporary-files-and-atomic-writes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Temporary files, locks and atomic writes","description":"Create temporary files safely, replace files without leaving a half-written copy, and stop two copies of a script running at once.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Shell scripting","url":"https://marga.eknathalabs.com/skills/bash/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Shell scripting</a></p><h1>Temporary files, locks and atomic writes</h1><p class="lede">Create temporary files safely, replace files without leaving a half-written copy, and stop two copies of a script running at once.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A script writes a report straight into the file that a web page serves, and a visitor loads the page halfway through. Another script uses /tmp/work as a scratch file, and two runs overwrite each other. These are the everyday ways shell scripts corrupt data, and each has a small, standard cure.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Create unique temporary files and directories with mktemp</li>
+<li>Clean up with trap, even on failure</li>
+<li>Write a file atomically: write elsewhere, then rename</li>
+<li>Prevent overlapping runs with flock</li>
+</ul>
+<h2 id="never-invent-a-temporary-name">Never invent a temporary name</h2>
+<p>A fixed name such as <code>/tmp/work</code> is shared by every run, and another user can create it first and trick your script. <code>mktemp</code> creates a file or directory with a random name and safe permissions.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">tmp=$(<span class="hljs-built_in">mktemp</span>)            <span class="hljs-comment"># a new empty file, mode 600</span>
+work=$(<span class="hljs-built_in">mktemp</span> -d)        <span class="hljs-comment"># a new private directory</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;scratch&quot;</span> &gt; <span class="hljs-string">&quot;<span class="hljs-variable">$tmp</span>&quot;</span></code></pre></div>
+<p>Store the name in a variable and quote it every time you use it. Prefer a directory when a script needs several files, because one <code>rm -r</code> cleans them all.</p>
+<h2 id="clean-up-with-trap">Clean up with trap</h2>
+<p>Temporary files must disappear even if the script fails or you press Ctrl+C. A <code>trap</code> on <code>EXIT</code> runs a command whenever the script ends, for any reason except a hard kill.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-meta">#!/bin/bash</span>
+<span class="hljs-built_in">set</span> -euo pipefail
+work=$(<span class="hljs-built_in">mktemp</span> -d)
+<span class="hljs-built_in">trap</span> <span class="hljs-string">&#x27;rm -rf &quot;$work&quot;&#x27;</span> EXIT
+
+curl -fsS https://example.com/data.json -o <span class="hljs-string">&quot;<span class="hljs-variable">$work</span>/data.json&quot;</span>
+jq .items <span class="hljs-string">&quot;<span class="hljs-variable">$work</span>/data.json&quot;</span> &gt; <span class="hljs-string">&quot;<span class="hljs-variable">$work</span>/items.json&quot;</span></code></pre></div>
+<p>Set the trap straight after creating the directory so that there is no gap in which a failure leaves it behind. Single quotes make the variable expand when the trap runs, not when it is set.</p>
+<h2 id="write-atomically">Write atomically</h2>
+<p>Writing straight into the final file means readers can see it half finished, and a crash leaves a broken file. The pattern is: write a complete new file in the same directory, then rename it over the old one. A rename within one filesystem is atomic, so readers see either the old file or the new one, never a mix.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">out=/srv/www/report.html
+new=$(<span class="hljs-built_in">mktemp</span> <span class="hljs-string">&quot;<span class="hljs-variable">$out</span>.XXXXXX&quot;</span>)        <span class="hljs-comment"># same directory, same filesystem</span>
+generate_report &gt; <span class="hljs-string">&quot;<span class="hljs-variable">$new</span>&quot;</span>
+<span class="hljs-built_in">chmod</span> 644 <span class="hljs-string">&quot;<span class="hljs-variable">$new</span>&quot;</span>
+<span class="hljs-built_in">mv</span> -f <span class="hljs-string">&quot;<span class="hljs-variable">$new</span>&quot;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$out</span>&quot;</span></code></pre></div>
+<p>The temporary file must be in the same directory (or at least the same filesystem). Across filesystems <code>mv</code> copies and deletes, which is not atomic.</p>
+<h2 id="one-copy-at-a-time-with-flock">One copy at a time with flock</h2>
+<p>If a job runs every minute and sometimes takes two, you get two copies working on the same data. <code>flock</code> takes a lock on a file and releases it automatically when the process ends, even if it crashes.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-meta">#!/bin/bash</span>
+<span class="hljs-built_in">exec</span> 9&gt;/var/lock/report.lock
+<span class="hljs-keyword">if</span> ! flock -n 9; <span class="hljs-keyword">then</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;report already running&quot;</span> &gt;&amp;2
+  <span class="hljs-built_in">exit</span> 0
+<span class="hljs-keyword">fi</span>
+<span class="hljs-comment"># ... the real work runs while the lock is held ...</span></code></pre></div>
+<p>The <code>-n</code> option fails at once instead of waiting. A hand-made lock file (<code>touch lock; ... rm lock</code>) is worse, because a crash leaves it behind and the job never runs again.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A script writes /etc/app.conf directly with `&gt;`, and the power fails halfway. What state may the file be in?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Truncated or half written, so the application may start with a broken configuration. Write a new file next to it and rename it over the old one.</p><p>Redirection with &gt; truncates the file first, then writes. A crash in between leaves partial content.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Temporary files, locks and atomic writes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Never invent a temporary name</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Clean up with trap</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write atomically</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">One copy at a time with flock</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Never invent a temporary name to Clean up with trap; 2, Clean up with trap to Write atomically; 3, Write atomically to One copy at a time with flock.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Never invent a temporary name <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A fixed name such as /tmp/work is shared by every run, and another user can create it first and trick your script.</dd><dd><span class="dg-k">If it fails or is weak:</span> Creating the temporary file and the trap in the wrong order.</dd></div><div class="dg-item"><dt>Clean up with trap <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Temporary files must disappear even if the script fails or you press Ctrl+C.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using a plain lock file that a crash leaves behind.</dd></div><div class="dg-item"><dt>Write atomically <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Writing straight into the final file means readers can see it half finished, and a crash leaves a broken file.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renaming across filesystems and expecting it to be atomic.</dd></div><div class="dg-item"><dt>One copy at a time with flock <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If a job runs every minute and sometimes takes two, you get two copies working on the same data.</dd><dd><span class="dg-k">If it fails or is weak:</span> The -n option fails at once instead of waiting.</dd></div></dl></figure>
+<h2 id="incident-half-a-report">Incident: Half a report</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly job regenerates the status page in place. At 02:00 customers sometimes saw a page that stopped in the middle of a table.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -l /srv/www/status.html</span><span class="ln out">-rw-r--r-- 1 www www 18432 Jan 6 02:00 status.html   # normally 52 KB</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -n <span class="hljs-string">&quot;status.html&quot;</span> /opt/jobs/status.sh</span><span class="ln out">12: render_status &gt; /srv/www/status.html</span></code></pre></div>
+<p>The script truncated the live file and then wrote it over several seconds. Visitors in that window got a partial page. The fix was to render into a temporary file in the same directory, check it was not empty, and rename it over the old file, and to add <code>flock</code> so that a slow run could not overlap the next one.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using fixed names in /tmp</li>
+<li>Creating the temporary file and the trap in the wrong order</li>
+<li>Renaming across filesystems and expecting it to be atomic</li>
+<li>Using a plain lock file that a crash leaves behind</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/bash/temporary-files-and-atomic-writes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/bash">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../building-and-testing-shell-tools/">Previous: Building and testing shell tools</a> <a href="../portable-scripts-and-shellcheck/">Next: Portable scripts, linting and style</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

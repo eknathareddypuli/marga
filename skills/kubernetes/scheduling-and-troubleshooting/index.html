@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduling and troubleshooting | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Control where Pods run with selectors, taints and affinity, and work through the common failure states in a repeatable order. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/scheduling-and-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scheduling and troubleshooting | Kubernetes">
+<meta property="og:description" content="Control where Pods run with selectors, taints and affinity, and work through the common failure states in a repeatable order. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/scheduling-and-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scheduling and troubleshooting | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/scheduling-and-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scheduling and troubleshooting","description":"Control where Pods run with selectors, taints and affinity, and work through the common failure states in a repeatable order.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Scheduling and troubleshooting</h1><p class="lede">Control where Pods run with selectors, taints and affinity, and work through the common failure states in a repeatable order.</p><p class="small">14 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Two skills separate someone who uses Kubernetes from someone who can run it: placing workloads on purpose, and diagnosing a broken Pod quickly without guessing. This lesson gives you a method for the second, and the tools for the first.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>nodeSelector, affinity, taints and tolerations</li>
+<li>Spreading replicas for availability</li>
+<li>A fixed diagnostic order for failing Pods</li>
+<li>What each common Pod status means</li>
+</ul>
+<h2 id="placement">Placement</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Tool</th>
+<th>Purpose</th>
+</tr>
+</thead><tbody><tr>
+<td><code>nodeSelector</code></td>
+<td>Run only on nodes with a given label</td>
+</tr>
+<tr>
+<td><strong>Node affinity</strong></td>
+<td>Same, with richer rules and &quot;preferred&quot; versus &quot;required&quot;</td>
+</tr>
+<tr>
+<td><strong>Taint</strong> (on a node)</td>
+<td>Repel Pods unless they tolerate it</td>
+</tr>
+<tr>
+<td><strong>Toleration</strong> (on a Pod)</td>
+<td>Allows scheduling onto a tainted node</td>
+</tr>
+<tr>
+<td><strong>Pod anti-affinity / topology spread</strong></td>
+<td>Keep replicas on different nodes or zones</td>
+</tr>
+</tbody></table></div>
+<p>Taints and tolerations are for <em>keeping others away</em>: dedicate GPU nodes by tainting them, and only GPU workloads tolerate the taint. Affinity is for <em>attracting</em> Pods.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl label node worker-3 disktype=ssd</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl taint nodes worker-3 dedicated=gpu:NoSchedule</span></code></pre></div>
+<p>Spread replicas so one node or zone failure does not take all of them:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-attr">topologySpreadConstraints:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">maxSkew:</span> <span class="hljs-number">1</span>
+          <span class="hljs-attr">topologyKey:</span> <span class="hljs-string">topology.kubernetes.io/zone</span>
+          <span class="hljs-attr">whenUnsatisfiable:</span> <span class="hljs-string">ScheduleAnyway</span>
+          <span class="hljs-attr">labelSelector:</span>
+            <span class="hljs-attr">matchLabels:</span>
+              <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span></code></pre></div>
+<p>Protect availability during voluntary disruptions such as node drains with a <strong>PodDisruptionBudget</strong>:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">policy/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PodDisruptionBudget</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">minAvailable:</span> <span class="hljs-number">2</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span></code></pre></div>
+<h2 id="the-diagnostic-order">The diagnostic order</h2>
+<p>Do the same steps every time, from broad to specific:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop                      <span class="hljs-comment"># status and restarts</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod NAME -n shop             <span class="hljs-comment"># events at the bottom</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs NAME -n shop --previous          <span class="hljs-comment"># logs of the crashed container</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -n shop --sort-by=.lastTimestamp</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get endpoints,svc -n shop             <span class="hljs-comment"># networking</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pod -n shop                       <span class="hljs-comment"># resource use, if metrics are installed</span></span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Status</th>
+<th>Meaning</th>
+<th>Usual cause and first step</th>
+</tr>
+</thead><tbody><tr>
+<td><code>Pending</code></td>
+<td>Not scheduled yet</td>
+<td>No node fits (requests too big, taints, unbound PVC). <code>describe</code> shows <code>FailedScheduling</code></td>
+</tr>
+<tr>
+<td><code>ImagePullBackOff</code> / <code>ErrImagePull</code></td>
+<td>Cannot fetch the image</td>
+<td>Wrong name or tag, or missing registry credentials</td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code></td>
+<td>Container keeps exiting</td>
+<td>Application error or bad config. Read <code>logs --previous</code></td>
+</tr>
+<tr>
+<td><code>OOMKilled</code> (in last state)</td>
+<td>Exceeded memory limit</td>
+<td>Raise the limit or fix the leak</td>
+</tr>
+<tr>
+<td><code>CreateContainerConfigError</code></td>
+<td>Missing ConfigMap, Secret or key</td>
+<td>Create it or correct the reference</td>
+</tr>
+<tr>
+<td><code>Running</code> but <code>0/1</code> ready</td>
+<td>Readiness probe failing</td>
+<td>Check probe path, port, app start-up</td>
+</tr>
+<tr>
+<td><code>Terminating</code> for long</td>
+<td>Finalizer or stuck process</td>
+<td>Investigate the cause before forcing deletion</td>
+</tr>
+</tbody></table></div>
+<p>For a node that is unhealthy, <code>kubectl describe node</code> shows conditions such as <code>MemoryPressure</code> and <code>DiskPressure</code>. To empty a node for maintenance without downtime, use <code>kubectl drain worker-2 --ignore-daemonsets --delete-emptydir-data</code>, which respects PodDisruptionBudgets, then <code>kubectl uncordon worker-2</code> when finished.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Scheduling and troubleshooting fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Placement</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">The diagnostic order</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Incident: a Pod will not schedule</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Placement to The diagnostic order; 2, The diagnostic order to Incident: a Pod will not schedule.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Placement <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Taints and tolerations are for keeping others away: dedicate GPU nodes by tainting them, and only GPU workloads tolerate the taint.</dd><dd><span class="dg-k">If it fails or is weak:</span> Draining nodes with no PodDisruptionBudget on critical services.</dd></div><div class="dg-item"><dt>The diagnostic order <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Do the same steps every time, from broad to specific.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forcing deletion of Pods without understanding why they are stuck.</dd></div><div class="dg-item"><dt>Incident: a Pod will not schedule <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Read the message literally: of four nodes, one is tainted and the Pod has no toleration, and the other three do not have enough free memory for the request (the...</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading kubectl logs without --previous after a crash.</dd></div></dl></figure>
+<h2 id="incident-a-pod-will-not-schedule">Incident: a Pod will not schedule</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The new <code>batch</code> Deployment shows 0 of 3 Pods running. All three are <code>Pending</code>.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod batch-5f9c7b8d6-abcde -n shop | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">Events:</span><span class="ln out">  Warning  FailedScheduling  default-scheduler  0/4 nodes are available: 1 node(s) had untolerated taint {dedicated: gpu}, 3 Insufficient memory.</span></code></pre></div>
+<p>Read the message literally: of four nodes, one is tainted and the Pod has no toleration, and the other three do not have enough free memory for the <strong>request</strong> (the scheduler places by requests, not by current use). Check what is being asked and what is free:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy batch -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.template.spec.containers[0].resources}&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node worker-1 | grep -A6 <span class="hljs-string">&quot;Allocated resources&quot;</span></span></code></pre></div>
+<p>If the request of 8Gi is far larger than the workload needs, lower it. If it is genuinely needed, add capacity or let a cluster autoscaler add a node. Do not add a toleration for the GPU taint just to get scheduled, since that defeats the reason the taint exists.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A pod is Pending, so delete and recreate it.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>kubectl delete pod api-0 &amp;&amp; kubectl apply -f api.yaml</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>pod/api-0 created
+$ kubectl get pod api-0
+api-0   0/1   Pending</code></pre><p class="wp-why"><strong>Why it fails.</strong> The pod is Pending for a reason the scheduler already recorded, such as no node with enough memory. Recreating it asks the same question and gets the same answer.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl describe pod api-0 | sed -n &quot;/Events/,\$p&quot;
+kubectl describe nodes | grep -A6 Allocated</code></pre><p>Read the event message first, then change the requests, add capacity or fix the taint or selector it names.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading <code>kubectl logs</code> without <code>--previous</code> after a crash</li>
+<li>Skipping <code>describe</code> and its events</li>
+<li>Putting every replica on one node</li>
+<li>Draining nodes with no PodDisruptionBudget on critical services</li>
+<li>Forcing deletion of Pods without understanding why they are stuck</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/scheduling-and-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rbac-and-security/">Previous: RBAC and workload security</a> <a href="../helm-and-kustomize/">Next: Helm and Kustomize</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

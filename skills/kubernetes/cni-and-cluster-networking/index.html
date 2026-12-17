@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNI, Pod networking and network policies | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how Pods get IP addresses and reach each other across nodes, what a CNI plugin does, how kube-proxy implements Services, and how to isolate traffic with NetworkPolicy. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/cni-and-cluster-networking/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CNI, Pod networking and network policies | Kubernetes">
+<meta property="og:description" content="Understand how Pods get IP addresses and reach each other across nodes, what a CNI plugin does, how kube-proxy implements Services, and how to isolate traffic with NetworkPolicy. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/cni-and-cluster-networking/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CNI, Pod networking and network policies | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/cni-and-cluster-networking/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CNI, Pod networking and network policies","description":"Understand how Pods get IP addresses and reach each other across nodes, what a CNI plugin does, how kube-proxy implements Services, and how to isolate traffic with NetworkPolicy.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>CNI, Pod networking and network policies</h1><p class="lede">Understand how Pods get IP addresses and reach each other across nodes, what a CNI plugin does, how kube-proxy implements Services, and how to isolate traffic with NetworkPolicy.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Every Pod gets its own IP address and can talk to every other Pod without NAT. That promise sounds simple, but a plugin has to deliver it on real networks. Knowing how makes the difference between guessing and diagnosing when connections fail.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The Kubernetes network model and its three rules</li>
+<li>What a CNI plugin does and how Calico, Cilium and Flannel differ</li>
+<li>How a Service becomes iptables or IPVS rules via kube-proxy</li>
+<li>Default-deny NetworkPolicy and how to test it</li>
+</ul>
+<h2 id="the-network-model">The network model</h2>
+<ol>
+<li>Every Pod gets a unique, cluster-wide IP address</li>
+<li>Pods can communicate with all other Pods without NAT</li>
+<li>Agents on a node can communicate with all Pods on that node</li>
+</ol>
+<p>Service addresses are <strong>virtual</strong>: no interface owns a ClusterIP. Traffic to it is rewritten to a healthy backend Pod&#39;s IP.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -o wide</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get svc shop-api -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get endpointslices -n shop -l kubernetes.io/service-name=shop-api</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl cluster-info dump | grep -m1 -E <span class="hljs-string">&quot;cluster-cidr|service-cluster-ip-range&quot;</span></span></code></pre></div>
+<h2 id="the-cni-plugin">The CNI plugin</h2>
+<p>The <strong>Container Network Interface (CNI)</strong> is a standard that lets the kubelet ask a plugin to give a new Pod a network interface and an address. Popular plugins differ in how they carry traffic between nodes:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Plugin</th>
+<th>Approach</th>
+<th>Notable features</th>
+</tr>
+</thead><tbody><tr>
+<td>Flannel</td>
+<td>Simple VXLAN overlay</td>
+<td>Minimal, no NetworkPolicy</td>
+</tr>
+<tr>
+<td>Calico</td>
+<td>Routed (BGP) or overlay</td>
+<td>Mature NetworkPolicy, scalable</td>
+</tr>
+<tr>
+<td>Cilium</td>
+<td>eBPF dataplane</td>
+<td>Fast, rich policy, observability, can replace kube-proxy</td>
+</tr>
+<tr>
+<td>Cloud CNIs (AWS VPC CNI, Azure CNI)</td>
+<td>Pods get real VPC or VNet addresses</td>
+<td>Native routing, but consume subnet addresses</td>
+</tr>
+</tbody></table></div>
+<p>An <strong>overlay</strong> wraps Pod traffic in another packet (VXLAN or similar) to cross nodes, which works anywhere but adds overhead. <strong>Routed</strong> designs advertise Pod CIDRs so the underlying network delivers them directly. Choose at cluster creation: switching plugins later is disruptive.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> /etc/cni/net.d/</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n kube-system -o wide | grep -E <span class="hljs-string">&quot;calico|cilium|flannel|aws-node&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -o custom-columns=NAME:.metadata.name,PODCIDR:.spec.podCIDR</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route | grep -E <span class="hljs-string">&quot;cali|cilium|vxlan|flannel&quot;</span></span></code></pre></div>
+<p>If new Pods hang in <code>ContainerCreating</code> with &quot;network plugin not ready&quot; or &quot;failed to set up sandbox&quot;, the CNI plugin on that node is not healthy. Check its DaemonSet Pod.</p>
+<h2 id="how-services-work">How Services work</h2>
+<p><strong>kube-proxy</strong> runs on every node, watches Services and EndpointSlices, and programs the kernel (iptables or IPVS rules, or nothing at all when Cilium replaces it) to rewrite ClusterIP traffic to a backend.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> iptables -t nat -L KUBE-SERVICES -n | <span class="hljs-built_in">head</span> -8</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ipvsadm -Ln | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get cm kube-proxy -n kube-system -o jsonpath=<span class="hljs-string">&#x27;{.data.config\.conf}&#x27;</span> | grep mode</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl run nettest --<span class="hljs-built_in">rm</span> -it --image=busybox:1.36 --restart=Never -- wget -qO- -T 3 http://shop-api.shop.svc.cluster.local</span></code></pre></div>
+<p>A Service with no endpoints usually means its selector does not match any Pod labels or the Pods are not Ready.</p>
+<h2 id="networkpolicy">NetworkPolicy</h2>
+<p>By default every Pod can reach every other Pod. A <strong>NetworkPolicy</strong> restricts that, but only if the CNI enforces it (Flannel alone does not). Start with default deny, then open what is needed.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default-deny</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">podSelector:</span> {}
+  <span class="hljs-attr">policyTypes:</span> [<span class="hljs-string">&quot;Ingress&quot;</span>, <span class="hljs-string">&quot;Egress&quot;</span>]
+<span class="hljs-meta">---</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">allow-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">podSelector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">policyTypes:</span> [<span class="hljs-string">&quot;Ingress&quot;</span>, <span class="hljs-string">&quot;Egress&quot;</span>]
+  <span class="hljs-attr">ingress:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">from:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">namespaceSelector:</span>
+            <span class="hljs-attr">matchLabels:</span>
+              <span class="hljs-attr">kubernetes.io/metadata.name:</span> <span class="hljs-string">ingress</span>
+      <span class="hljs-attr">ports:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span>
+  <span class="hljs-attr">egress:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">to:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">podSelector:</span>
+            <span class="hljs-attr">matchLabels:</span>
+              <span class="hljs-attr">app:</span> <span class="hljs-string">orders-db</span>
+      <span class="hljs-attr">ports:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">5432</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">to:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">namespaceSelector:</span> {}
+          <span class="hljs-attr">podSelector:</span>
+            <span class="hljs-attr">matchLabels:</span>
+              <span class="hljs-attr">k8s-app:</span> <span class="hljs-string">kube-dns</span>
+      <span class="hljs-attr">ports:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">53</span>
+          <span class="hljs-attr">protocol:</span> <span class="hljs-string">UDP</span></code></pre></div>
+<p>Notice the DNS egress rule. After a default-deny on egress, forgetting DNS breaks name resolution for every Pod.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How CNI, Pod networking and network policies fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-edge" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The network model</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The CNI plugin</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">How Services work</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NetworkPolicy</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, The network model to The CNI plugin; 2, The CNI plugin to How Services work; 3, How Services work to NetworkPolicy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The network model <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Every Pod gets a unique, cluster-wide IP address.</dd><dd><span class="dg-k">If it fails or is weak:</span> Pod CIDR that overlaps with VPC or on-premises ranges.</dd></div><div class="dg-item"><dt>The CNI plugin <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The Container Network Interface (CNI) is a standard that lets the kubelet ask a plugin to give a new Pod a network interface and an address.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running out of subnet addresses with a VPC-native CNI.</dd></div><div class="dg-item"><dt>How Services work <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kube-proxy runs on every node, watches Services and EndpointSlices, and programs the kernel (iptables or IPVS rules, or nothing at all when Cilium replaces it) to...</dd><dd><span class="dg-k">If it fails or is weak:</span> Confusing a Service with no endpoints for a network problem.</dd></div><div class="dg-item"><dt>NetworkPolicy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> By default every Pod can reach every other Pod.</dd><dd><span class="dg-k">If it fails or is weak:</span> Default-deny egress without allowing DNS.</dd></div></dl></figure>
+<h2 id="incident-everything-times-out-after-the-security-hardening">Incident: everything times out after the security hardening</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A security sprint adds a default-deny NetworkPolicy to the <code>shop</code> namespace. Minutes later the API reports <code>Temporary failure in name resolution</code> and checkout stops working.</p>
+</aside>
+<p>Egress to CoreDNS was blocked along with everything else.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/shop-api -n shop -- nslookup orders-db</span><span class="ln out">;; connection timed out; no servers could be reached</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get networkpolicy -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe networkpolicy default-deny -n shop | <span class="hljs-built_in">tail</span> -6</span></code></pre></div>
+<p>Add an egress rule allowing UDP and TCP port 53 to the DNS Pods, and then rules for each real dependency. Roll out policies in staging first, watch for denied flows with the CNI&#39;s observability tools, and keep a tested rollback.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Writing NetworkPolicies on a CNI that does not enforce them</li>
+<li>Default-deny egress without allowing DNS</li>
+<li>Pod CIDR that overlaps with VPC or on-premises ranges</li>
+<li>Running out of subnet addresses with a VPC-native CNI</li>
+<li>Confusing a Service with no endpoints for a network problem</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/cni-and-cluster-networking">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../crds-and-operators/">Previous: Custom resources, controllers and operators</a> <a href="../cluster-install-upgrade-etcd/">Next: Building, upgrading and backing up a cluster</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

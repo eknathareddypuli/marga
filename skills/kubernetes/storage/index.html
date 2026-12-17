@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage and StatefulSets | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Persist data with PersistentVolumeClaims and StorageClasses, and know when a StatefulSet is the right controller. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/storage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Storage and StatefulSets | Kubernetes">
+<meta property="og:description" content="Persist data with PersistentVolumeClaims and StorageClasses, and know when a StatefulSet is the right controller. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/storage/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Storage and StatefulSets | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/storage/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Storage and StatefulSets","description":"Persist data with PersistentVolumeClaims and StorageClasses, and know when a StatefulSet is the right controller.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Storage and StatefulSets</h1><p class="lede">Persist data with PersistentVolumeClaims and StorageClasses, and know when a StatefulSet is the right controller.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Containers are disposable, but a database is not. When a Pod running PostgreSQL is rescheduled to another node, its data must follow it. Kubernetes separates the <em>request</em> for storage from the <em>supply</em> of storage, so applications do not need to know where disks come from.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>PersistentVolume, PersistentVolumeClaim and StorageClass</li>
+<li>Access modes and reclaim policies</li>
+<li>When to use a StatefulSet instead of a Deployment</li>
+<li>How to diagnose a Pod stuck waiting for a volume</li>
+</ul>
+<h2 id="the-three-objects">The three objects</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Object</th>
+<th>Role</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>StorageClass</strong></td>
+<td>Describes a kind of storage (fast SSD, cheap HDD) and how to provision it</td>
+</tr>
+<tr>
+<td><strong>PersistentVolumeClaim (PVC)</strong></td>
+<td>An application&#39;s request: &quot;I need 10Gi of this class&quot;</td>
+</tr>
+<tr>
+<td><strong>PersistentVolume (PV)</strong></td>
+<td>The actual disk. Usually created automatically when a claim appears</td>
+</tr>
+</tbody></table></div>
+<p>With dynamic provisioning you only write the claim; the StorageClass creates the disk and the PV for you.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PersistentVolumeClaim</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-uploads</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">accessModes:</span> [<span class="hljs-string">ReadWriteOnce</span>]
+  <span class="hljs-attr">storageClassName:</span> <span class="hljs-string">standard</span>
+  <span class="hljs-attr">resources:</span>
+    <span class="hljs-attr">requests:</span>
+      <span class="hljs-attr">storage:</span> <span class="hljs-string">10Gi</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># In the Pod template</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+          <span class="hljs-attr">volumeMounts:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">uploads</span>
+              <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/var/lib/shop/uploads</span>
+      <span class="hljs-attr">volumes:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">uploads</span>
+          <span class="hljs-attr">persistentVolumeClaim:</span>
+            <span class="hljs-attr">claimName:</span> <span class="hljs-string">shop-uploads</span></code></pre></div>
+<h2 id="access-modes-and-reclaim-policy">Access modes and reclaim policy</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Access mode</th>
+<th>Meaning</th>
+</tr>
+</thead><tbody><tr>
+<td><code>ReadWriteOnce</code> (RWO)</td>
+<td>Mounted read-write by one node at a time</td>
+</tr>
+<tr>
+<td><code>ReadOnlyMany</code> (ROX)</td>
+<td>Mounted read-only by many nodes</td>
+</tr>
+<tr>
+<td><code>ReadWriteMany</code> (RWX)</td>
+<td>Mounted read-write by many nodes; needs a storage system that supports it, such as NFS or a managed file service</td>
+</tr>
+<tr>
+<td><code>ReadWriteOncePod</code></td>
+<td>Mounted read-write by a single Pod</td>
+</tr>
+</tbody></table></div>
+<p>The <strong>reclaim policy</strong> decides what happens to the disk when the claim is deleted. <code>Delete</code> removes the disk and its data; <code>Retain</code> keeps it for manual recovery. Production databases should use a class with <code>Retain</code>, or you should take snapshots, because deleting a claim is one command.</p>
+<h2 id="statefulsets">StatefulSets</h2>
+<p>A Deployment treats Pods as interchangeable. A <strong>StatefulSet</strong> gives each Pod a stable identity (<code>db-0</code>, <code>db-1</code>, <code>db-2</code>), starts and stops them in order, and creates a separate PVC for each through <code>volumeClaimTemplates</code>. Use it for databases and clustered systems where each member has its own data and name. A <strong>headless Service</strong> (<code>clusterIP: None</code>) gives each Pod its own DNS entry such as <code>db-0.db.shop.svc.cluster.local</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc -n shop</span><span class="ln out">NAME            STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS</span><span class="ln out">data-db-0       Bound    pvc-2f1c8d0e-...                           20Gi       RWO            standard</span><span class="ln out">data-db-1       Bound    pvc-7a93b1c4-...                           20Gi       RWO            standard</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get sc</span></code></pre></div>
+<p>If you only need a single database for a small service, a managed database service from your cloud provider is usually safer than operating one yourself on Kubernetes.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Storage and StatefulSets fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">The three objects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Access modes and reclaim policy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">StatefulSets</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, The three objects to Access modes and reclaim policy; 2, Access modes and reclaim policy to StatefulSets.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The three objects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With dynamic provisioning you only write the claim; the StorageClass creates the disk and the PV for you.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a PVC is deleted with its Pod (it is not) or that data survives claim deletion (it may not).</dd></div><div class="dg-item"><dt>Access modes and reclaim policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> The reclaim policy decides what happens to the disk when the claim is deleted.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using ReadWriteOnce volumes for a multi-replica Deployment on different nodes.</dd></div><div class="dg-item"><dt>StatefulSets <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A Deployment treats Pods as interchangeable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running databases on emptyDir, which dies with the Pod.</dd></div></dl></figure>
+<h2 id="incident-the-pod-is-stuck-pending-with-an-unbound-claim">Incident: the Pod is stuck Pending with an unbound claim</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new Pod stays <code>Pending</code> for ten minutes after you added a volume.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc shop-uploads -n shop</span><span class="ln out">NAME           STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS</span><span class="ln out">shop-uploads   Pending                                      fast-ssd</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pvc shop-uploads -n shop | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">Events:</span><span class="ln out">  Warning  ProvisioningFailed  persistentvolume-controller  storageclass.storage.k8s.io &quot;fast-ssd&quot; not found</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get sc</span><span class="ln out">NAME                 PROVISIONER             RECLAIMPOLICY</span><span class="ln out">standard (default)   ebs.csi.aws.com         Delete</span></code></pre></div>
+<p>The claim names a StorageClass that does not exist, so nothing provisions a disk and the Pod cannot be scheduled. Correct <code>storageClassName</code> to a real class (here <code>standard</code>), delete the pending claim and apply it again, since most claim fields cannot be changed after creation. Other frequent causes: the requested access mode is not supported by the class, the zone has no capacity, or the volume exists in a different availability zone than the node the Pod landed on. Always read the events at the bottom of <code>kubectl describe</code>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming a PVC is deleted with its Pod (it is not) or that data survives claim deletion (it may not)</li>
+<li>Using ReadWriteOnce volumes for a multi-replica Deployment on different nodes</li>
+<li>Running databases on <code>emptyDir</code>, which dies with the Pod</li>
+<li>Skipping backups because &quot;the disk is persistent&quot;</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/storage">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../config-and-secrets/">Previous: ConfigMaps and Secrets</a> <a href="../jobs-cronjobs-daemonsets/">Next: Jobs, CronJobs, DaemonSets and StatefulSet patterns</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

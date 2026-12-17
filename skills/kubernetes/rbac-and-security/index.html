@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RBAC and workload security | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Grant least-privilege access with Roles and ServiceAccounts, test it with kubectl auth can-i, and harden Pods with securityContext. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/rbac-and-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="RBAC and workload security | Kubernetes">
+<meta property="og:description" content="Grant least-privilege access with Roles and ServiceAccounts, test it with kubectl auth can-i, and harden Pods with securityContext. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/rbac-and-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"RBAC and workload security | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/rbac-and-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"RBAC and workload security","description":"Grant least-privilege access with Roles and ServiceAccounts, test it with kubectl auth can-i, and harden Pods with securityContext.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>RBAC and workload security</h1><p class="lede">Grant least-privilege access with Roles and ServiceAccounts, test it with kubectl auth can-i, and harden Pods with securityContext.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>By default, an administrator can do anything in a cluster and so can any careless script that borrows their credentials. Role-based access control (RBAC) limits what each person and workload may do, and Pod security settings limit what a compromised container can do. These are the two layers that most security reviews and the CKS exam focus on.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Roles, ClusterRoles and bindings</li>
+<li>ServiceAccounts for workloads</li>
+<li>How to test permissions with <code>kubectl auth can-i</code></li>
+<li>A securityContext that follows least privilege</li>
+</ul>
+<h2 id="rbac-building-blocks">RBAC building blocks</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Object</th>
+<th>Scope</th>
+<th>Purpose</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Role</strong></td>
+<td>One namespace</td>
+<td>A set of allowed verbs on resources</td>
+</tr>
+<tr>
+<td><strong>ClusterRole</strong></td>
+<td>Whole cluster</td>
+<td>Same, for cluster-wide or non-namespaced resources</td>
+</tr>
+<tr>
+<td><strong>RoleBinding</strong></td>
+<td>One namespace</td>
+<td>Grants a Role (or ClusterRole) to users, groups or ServiceAccounts there</td>
+</tr>
+<tr>
+<td><strong>ClusterRoleBinding</strong></td>
+<td>Whole cluster</td>
+<td>Grants a ClusterRole everywhere</td>
+</tr>
+</tbody></table></div>
+<p>RBAC is <strong>additive</strong>: there are no deny rules. A subject can do something only if some binding allows it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ServiceAccount</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deployer</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-meta">---</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">rbac.authorization.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Role</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deployment-manager</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">rules:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">apiGroups:</span> [<span class="hljs-string">&quot;apps&quot;</span>]
+    <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;deployments&quot;</span>]
+    <span class="hljs-attr">verbs:</span> [<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;watch&quot;</span>, <span class="hljs-string">&quot;update&quot;</span>, <span class="hljs-string">&quot;patch&quot;</span>]
+<span class="hljs-meta">---</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">rbac.authorization.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">RoleBinding</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deployer-can-manage-deployments</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">subjects:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">kind:</span> <span class="hljs-string">ServiceAccount</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">deployer</span>
+    <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">roleRef:</span>
+  <span class="hljs-attr">kind:</span> <span class="hljs-string">Role</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deployment-manager</span>
+  <span class="hljs-attr">apiGroup:</span> <span class="hljs-string">rbac.authorization.k8s.io</span></code></pre></div>
+<p>Test rather than assume:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i update deployments -n shop --as=system:serviceaccount:shop:deployer</span><span class="ln out">yes</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i delete secrets -n shop --as=system:serviceaccount:shop:deployer</span><span class="ln out">no</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:deployer</span></code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Avoid granting <code>cluster-admin</code>, wildcard verbs (<code>*</code>), or the ability to read Secrets or create Pods broadly. The right to create Pods can usually be turned into the right to read any Secret in the namespace.</p>
+</aside>
+<h2 id="serviceaccounts-for-pods">ServiceAccounts for Pods</h2>
+<p>Every Pod runs as a ServiceAccount, and its token lets it call the API. Most applications never need to call the API, so turn the token off:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">serviceAccountName:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">automountServiceAccountToken:</span> <span class="hljs-literal">false</span></code></pre></div>
+<h2 id="securitycontext">securityContext</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-attr">securityContext:</span>
+        <span class="hljs-attr">runAsNonRoot:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">runAsUser:</span> <span class="hljs-number">10001</span>
+        <span class="hljs-attr">seccompProfile:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">RuntimeDefault</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+          <span class="hljs-attr">securityContext:</span>
+            <span class="hljs-attr">allowPrivilegeEscalation:</span> <span class="hljs-literal">false</span>
+            <span class="hljs-attr">readOnlyRootFilesystem:</span> <span class="hljs-literal">true</span>
+            <span class="hljs-attr">capabilities:</span>
+              <span class="hljs-attr">drop:</span> [<span class="hljs-string">&quot;ALL&quot;</span>]</code></pre></div>
+<p>These mirror the container hardening you met in the Docker module. <strong>Pod Security Admission</strong> can enforce them per namespace by labelling it, for example <code>pod-security.kubernetes.io/enforce=restricted</code>, so non-compliant Pods are rejected at creation.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How RBAC and workload security fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">RBAC building blocks</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">ServiceAccounts for Pods</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">securityContext</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, RBAC building blocks to ServiceAccounts for Pods; 2, ServiceAccounts for Pods to securityContext.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>RBAC building blocks <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> RBAC is additive: there are no deny rules.</dd><dd><span class="dg-k">If it fails or is weak:</span> Believing a Role denies things; RBAC only allows.</dd></div><div class="dg-item"><dt>ServiceAccounts for Pods <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every Pod runs as a ServiceAccount, and its token lets it call the API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving the default ServiceAccount token mounted in every Pod.</dd></div><div class="dg-item"><dt>securityContext <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> These mirror the container hardening you met in the Docker module.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running containers as root with a writable filesystem.</dd></div></dl></figure>
+<h2 id="incident-a-ci-job-fails-with-forbidden">Incident: a CI job fails with &quot;forbidden&quot;</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The deploy job reports <code>deployments.apps &quot;shop-api&quot; is forbidden: User &quot;system:serviceaccount:shop:deployer&quot; cannot patch resource &quot;deployments&quot; in API group &quot;apps&quot; in the namespace &quot;shop&quot;</code>.</p>
+</aside>
+<p>The message names the user, the verb, the resource and the namespace. Check the effective permissions:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl auth can-i patch deployments -n shop --as=system:serviceaccount:shop:deployer</span><span class="ln out">no</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get rolebinding -n shop -o wide</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe role deployment-manager -n shop</span></code></pre></div>
+<p>Typical causes are a missing verb in the Role, a binding in a different namespace, a typo in the ServiceAccount name, or a Role bound to the wrong subject. Add only the missing verb (<code>patch</code> here), apply, and re-run <code>auth can-i</code>. Resist the urge to bind <code>cluster-admin</code> &quot;to make it work&quot;. The error message gave you exactly what the account was missing.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Granting cluster-admin to pipelines and humans for convenience</li>
+<li>Leaving the default ServiceAccount token mounted in every Pod</li>
+<li>Running containers as root with a writable filesystem</li>
+<li>Believing a Role denies things; RBAC only allows</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/rbac-and-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../autoscaling/">Previous: Autoscaling: HPA, VPA, KEDA and the cluster autoscaler</a> <a href="../scheduling-and-troubleshooting/">Next: Scheduling and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

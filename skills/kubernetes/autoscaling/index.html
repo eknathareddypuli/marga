@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autoscaling: HPA, VPA, KEDA and the cluster autoscaler | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Scale Pods on CPU, memory and custom metrics with HPA, right-size with VPA, scale to zero with event-driven autoscaling, and add nodes when Pods cannot be scheduled. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/autoscaling/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Autoscaling: HPA, VPA, KEDA and the cluster autoscaler | Kubernetes">
+<meta property="og:description" content="Scale Pods on CPU, memory and custom metrics with HPA, right-size with VPA, scale to zero with event-driven autoscaling, and add nodes when Pods cannot be scheduled. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/autoscaling/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Autoscaling: HPA, VPA, KEDA and the cluster autoscaler | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/autoscaling/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Autoscaling: HPA, VPA, KEDA and the cluster autoscaler","description":"Scale Pods on CPU, memory and custom metrics with HPA, right-size with VPA, scale to zero with event-driven autoscaling, and add nodes when Pods cannot be scheduled.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Autoscaling: HPA, VPA, KEDA and the cluster autoscaler</h1><p class="lede">Scale Pods on CPU, memory and custom metrics with HPA, right-size with VPA, scale to zero with event-driven autoscaling, and add nodes when Pods cannot be scheduled.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Traffic is never flat. Autoscaling adds capacity when demand rises and removes it when demand falls, so you neither fail under load nor pay for idle machines. Kubernetes has several autoscalers that work at different levels, and they must be configured to cooperate.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The Horizontal Pod Autoscaler and its formula</li>
+<li>The Vertical Pod Autoscaler and when to use it</li>
+<li>Event-driven scaling and scale-to-zero with KEDA</li>
+<li>The cluster autoscaler or Karpenter for nodes</li>
+</ul>
+<h2 id="horizontal-pod-autoscaler">Horizontal Pod Autoscaler</h2>
+<p>The <strong>HPA</strong> changes the replica count of a Deployment based on observed metrics. The core rule is:</p>
+<p><code>desiredReplicas = ceil(currentReplicas x currentMetric / targetMetric)</code></p>
+<p>If three Pods run at 90 percent CPU against a 60 percent target, the HPA wants ceil(3 x 90 / 60) = 5 replicas.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">autoscaling/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">HorizontalPodAutoscaler</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">20</span>
+  <span class="hljs-attr">metrics:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+      <span class="hljs-attr">resource:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">cpu</span>
+        <span class="hljs-attr">target:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+          <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">60</span>
+  <span class="hljs-attr">behavior:</span>
+    <span class="hljs-attr">scaleDown:</span>
+      <span class="hljs-attr">stabilizationWindowSeconds:</span> <span class="hljs-number">300</span>
+      <span class="hljs-attr">policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Percent</span>
+          <span class="hljs-attr">value:</span> <span class="hljs-number">25</span>
+          <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">60</span></code></pre></div>
+<p>CPU utilisation is measured <strong>relative to the Pod&#39;s CPU request</strong>, so the Deployment must set requests or the HPA reports <code>&lt;unknown&gt;</code>. The <code>behavior</code> block slows scale-down to avoid flapping: here the HPA waits five minutes and removes at most a quarter of the Pods per minute.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get hpa -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe hpa shop-api -n shop | sed -n <span class="hljs-string">&#x27;/Metrics/,/Events/p&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -n shop --field-selector involvedObject.kind=HorizontalPodAutoscaler</span></code></pre></div>
+<p>Requires the metrics server for CPU and memory. For request rate or queue depth, use a custom metrics adapter such as the Prometheus adapter. CPU is a poor signal for many applications; requests per second or latency often predicts load better.</p>
+<h2 id="vertical-pod-autoscaler">Vertical Pod Autoscaler</h2>
+<p>The <strong>VPA</strong> adjusts container requests and limits. In <code>Off</code> mode it only recommends values, which is a safe way to right-size a workload.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get vpa shop-api -n shop -o jsonpath=<span class="hljs-string">&#x27;{.status.recommendation.containerRecommendations[0]}&#x27;</span></span></code></pre></div>
+<p>Do not let HPA and VPA both act on CPU for the same workload, since they fight. A common pattern is VPA in recommendation mode for sizing and HPA for scaling out.</p>
+<h2 id="event-driven-scaling-with-keda">Event-driven scaling with KEDA</h2>
+<p><strong>KEDA</strong> scales workloads from external event sources such as queue length, Kafka lag or a cron schedule, and can scale to <strong>zero</strong>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">keda.sh/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ScaledObject</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">invoice-worker</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">billing</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">invoice-worker</span>
+  <span class="hljs-attr">minReplicaCount:</span> <span class="hljs-number">0</span>
+  <span class="hljs-attr">maxReplicaCount:</span> <span class="hljs-number">30</span>
+  <span class="hljs-attr">triggers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">aws-sqs-queue</span>
+      <span class="hljs-attr">metadata:</span>
+        <span class="hljs-attr">queueURL:</span> <span class="hljs-string">https://sqs.eu-west-1.amazonaws.com/123456789012/invoices</span>
+        <span class="hljs-attr">queueLength:</span> <span class="hljs-string">&quot;20&quot;</span>
+        <span class="hljs-attr">awsRegion:</span> <span class="hljs-string">eu-west-1</span></code></pre></div>
+<p>One worker per twenty queued messages, and none when the queue is empty. Scale-to-zero suits batch consumers; avoid it for services where cold-start latency would hurt users.</p>
+<h2 id="scaling-nodes">Scaling nodes</h2>
+<p>Pod autoscaling only helps if nodes exist to hold the new Pods. The <strong>cluster autoscaler</strong> (or <strong>Karpenter</strong> on AWS) watches for Pods that are <code>Pending</code> because nothing fits and adds nodes, then removes underused nodes.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -A --field-selector=status.phase=Pending</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -L node.kubernetes.io/instance-type</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system logs deploy/cluster-autoscaler | <span class="hljs-built_in">tail</span> -5</span></code></pre></div>
+<p>New nodes take minutes to start, so keep some headroom and use PodDisruptionBudgets so scale-down does not remove too many replicas of one service at once.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Autoscaling: HPA, VPA, KEDA and the cluster... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Horizontal Pod Autoscaler</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Vertical Pod Autoscaler</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Event-driven scaling with KEDA</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Scaling nodes</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Horizontal Pod Autoscaler to Vertical Pod Autoscaler; 2, Vertical Pod Autoscaler to Event-driven scaling with KEDA; 3, Event-driven scaling with KEDA to Scaling nodes.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Horizontal Pod Autoscaler <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The HPA changes the replica count of a Deployment based on observed metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> No scale-down stabilisation, causing flapping.</dd></div><div class="dg-item"><dt>Vertical Pod Autoscaler <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The VPA adjusts container requests and limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> HPA and VPA both controlling CPU on the same workload.</dd></div><div class="dg-item"><dt>Event-driven scaling with KEDA <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> KEDA scales workloads from external event sources such as queue length, Kafka lag or a cron schedule, and can scale to zero.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using the HPA with no CPU request set.</dd></div><div class="dg-item"><dt>Scaling nodes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pod autoscaling only helps if nodes exist to hold the new Pods.</dd><dd><span class="dg-k">If it fails or is weak:</span> A maximum replica count that exceeds node capacity or quota.</dd></div></dl></figure>
+<h2 id="incident-the-hpa-that-could-not-scale">Incident: the HPA that could not scale</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A marketing email triples traffic. Latency climbs, but the HPA stays at 3 replicas. <code>kubectl get hpa</code> shows <code>cpu: &lt;unknown&gt;/60%</code> and the team sees no scaling events.</p>
+</aside>
+<p>The HPA had no metric to act on. Find out why:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe hpa shop-api -n shop | <span class="hljs-built_in">tail</span> -8</span><span class="ln out">Warning  FailedGetResourceMetric  missing request for cpu</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy shop-api -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.template.spec.containers[0].resources}&#x27;</span></span><span class="ln out">{}</span></code></pre></div>
+<p>The Deployment had no CPU request, so utilisation could not be computed. Set a request, confirm <code>kubectl get hpa</code> shows a number, load-test before the next campaign, and alert when an HPA reports unknown metrics or sits at its maximum.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using the HPA with no CPU request set</li>
+<li>HPA and VPA both controlling CPU on the same workload</li>
+<li>A maximum replica count that exceeds node capacity or quota</li>
+<li>Scaling on CPU for an I/O-bound application</li>
+<li>No scale-down stabilisation, causing flapping</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/autoscaling">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../resources-and-quotas/">Previous: Resource requests, limits, QoS and quotas</a> <a href="../rbac-and-security/">Next: RBAC and workload security</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaling, latency and cost | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure what users feel (TTFT and token speed), scale on the right signal, and work out the cost of a token. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/scaling-latency-and-cost/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scaling, latency and cost | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Measure what users feel (TTFT and token speed), scale on the right signal, and work out the cost of a token. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/scaling-latency-and-cost/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scaling, latency and cost | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/scaling-latency-and-cost/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scaling, latency and cost","description":"Measure what users feel (TTFT and token speed), scale on the right signal, and work out the cost of a token.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>Scaling, latency and cost</h1><p class="lede">Measure what users feel (TTFT and token speed), scale on the right signal, and work out the cost of a token.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>GPU inference costs money every minute it runs, whether or not anyone is using it. Good operation means knowing what the users experience, scaling to match demand, and being able to say what a million tokens cost.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The latency numbers: TTFT, inter-token latency and total time</li>
+<li>Why CPU-based autoscaling does not work for GPUs</li>
+<li>Scaling on queue depth and concurrency</li>
+<li>Cost per million tokens and how utilisation changes it</li>
+</ul>
+<h2 id="what-users-feel">What users feel</h2>
+<ul>
+<li><strong>TTFT (time to first token)</strong>: how long before anything appears. It includes queue wait and prefill. Long prompts and busy servers raise it.</li>
+<li><strong>Inter-token latency (ITL)</strong>: the gap between tokens after the first. At about 20 tokens per second per user the text keeps ahead of reading speed.</li>
+<li><strong>Throughput</strong>: tokens per second summed across users, which sets cost.</li>
+<li><strong>p95 and p99</strong>: slow outliers matter more than the average. Track percentiles.</li>
+</ul>
+<p>Latency and throughput pull against each other. A bigger batch raises total throughput and slows each user a little. Set a target, such as &quot;p95 TTFT under 1.5 seconds and 20 tokens/s per user&quot;, and let it decide the batch limits.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:8000/metrics | grep -E <span class="hljs-string">&#x27;vllm:(num_requests_(running|waiting)|gpu_cache_usage_perc)&#x27;</span></span><span class="ln out">vllm:num_requests_running{model_name=&quot;llama-8b&quot;} 64</span><span class="ln out">vllm:num_requests_waiting{model_name=&quot;llama-8b&quot;} 37</span><span class="ln out">vllm:gpu_cache_usage_perc{model_name=&quot;llama-8b&quot;} 0.97</span></code></pre></div>
+<p>Here 64 are running and 37 are waiting, with the cache 97 percent full. Users in the queue see high TTFT. More capacity is needed, or shorter contexts.</p>
+<h2 id="scaling-on-the-right-signal">Scaling on the right signal</h2>
+<p>GPU use percentages are a poor signal. A GPU can read 100 percent &quot;utilized&quot; while only partly busy in terms of throughput, and CPU on the pod says nothing. Better signals:</p>
+<ul>
+<li><strong>Queue length</strong> (requests waiting)</li>
+<li><strong>Concurrent requests</strong> per replica compared with a tested maximum</li>
+<li><strong>KV cache usage</strong></li>
+<li><strong>TTFT or latency percentiles</strong> as a guard</li>
+</ul>
+<p>With KEDA or the Horizontal Pod Autoscaler on custom metrics, add replicas when the waiting count stays above a small number for a minute. Scale down slowly: a new replica needs minutes to schedule a GPU node, pull an image and load weights. Keep a minimum of one or two warm replicas for latency, and consider scaling a batch workload to zero.</p>
+<h2 id="cost">Cost</h2>
+<p>Cost per token = GPU price per hour ÷ tokens generated per hour.</p>
+<p>If a GPU costs 4 USD per hour and serves 2 500 tokens per second at full load, it produces 9 million tokens per hour, so about 0.44 USD per million tokens. If it only runs at 25 percent of that, the cost per million tokens is four times higher, about 1.78 USD. <strong>Utilisation</strong> is the biggest lever. The ways to improve it are:</p>
+<ul>
+<li>Larger batches and continuous batching</li>
+<li>Quantization, so more fits and faster decode</li>
+<li>Smaller models for easy tasks, with routing to bigger ones when needed</li>
+<li>Prefix caching for repeated prompts</li>
+<li>Spot or preemptible GPUs for batch work that can restart, with checkpoints</li>
+<li>Reserved capacity for the stable base load</li>
+</ul>
+<p>Compare against a hosted API price per million tokens at your real volume. Hosted wins at low or spiky use; self-hosting wins at steady high use, or when privacy and control matter.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Scaling, latency and cost fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-client" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">What users feel</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Scaling on the right signal</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cost</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What users feel to Scaling on the right signal; 2, Scaling on the right signal to Cost.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What users feel <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> TTFT (time to first token): how long before anything appears.</dd><dd><span class="dg-k">If it fails or is weak:</span> Comparing GPU cost with API cost at a single quiet hour.</dd></div><div class="dg-item"><dt>Scaling on the right signal <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> GPU use percentages are a poor signal. A GPU can read 100 percent &quot;utilized&quot; while only partly busy in terms of throughput, and CPU on the pod says nothing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Scaling down fast and paying start-up time again.</dd></div><div class="dg-item"><dt>Cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cost per token = GPU price per hour ÷ tokens generated per hour.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-scaling-on-the-wrong-metric">Incident: Scaling on the wrong metric</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A launch-day traffic spike produced timeouts although autoscaling was enabled and CPU was low.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get hpa llm</span><span class="ln out">NAME  REFERENCE         TARGETS   MINPODS  MAXPODS  REPLICAS</span><span class="ln out">llm   Deployment/llm    12%/60%   2        10       2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s llm-0:8000/metrics | grep num_requests_waiting</span><span class="ln out">vllm:num_requests_waiting{model_name=&quot;llama-8b&quot;} 211</span></code></pre></div>
+<p>The autoscaler used CPU, which stays low when the heavy work happens on the GPU, so it saw nothing wrong while 211 requests waited. They switched to scaling on waiting requests per replica, with a rule of 10, and kept four replicas warm for events. New replicas still took six minutes to start, so a model image with weights baked in and a node pool with a spare node cut that to two. The metric that you scale on must move when users suffer.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Autoscale the model service on CPU like any other service.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>metrics:
+- type: Resource
+  resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(CPU stays at 15%)
+$ kubectl get hpa
+replicas 2/2
+time to first token: 11 s</code></pre><p class="wp-why"><strong>Why it fails.</strong> The work is done on the GPU, so CPU says little about load. The queue grows while the autoscaler sees no reason to act.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>metrics:
+- type: Pods
+  pods:
+    metric: {name: vllm:num_requests_waiting}
+    target: {type: AverageValue, averageValue: &quot;4&quot;}</code></pre><p>Scale on waiting requests or time to first token, and keep warm replicas because model loading is slow.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Scaling GPU pods on CPU</li>
+<li>Averaging latency and ignoring p95</li>
+<li>Scaling down fast and paying start-up time again</li>
+<li>Comparing GPU cost with API cost at a single quiet hour</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/scaling-latency-and-cost">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../gpus-on-kubernetes/">Previous: GPUs on Kubernetes</a> <a href="../monitoring-and-debugging-gpu-workloads/">Next: Monitoring and debugging GPU workloads</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

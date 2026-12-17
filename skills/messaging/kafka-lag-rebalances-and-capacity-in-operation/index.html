@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka in operation: lag, rebalances and capacity | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Monitor consumer lag, under-replicated partitions and request latency, size a cluster, and respond to common production problems. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/kafka-lag-rebalances-and-capacity-in-operation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kafka in operation: lag, rebalances and capacity | Messaging and streaming">
+<meta property="og:description" content="Monitor consumer lag, under-replicated partitions and request latency, size a cluster, and respond to common production problems. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/kafka-lag-rebalances-and-capacity-in-operation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kafka in operation: lag, rebalances and capacity | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/kafka-lag-rebalances-and-capacity-in-operation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kafka in operation: lag, rebalances and capacity","description":"Monitor consumer lag, under-replicated partitions and request latency, size a cluster, and respond to common production problems.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>Kafka in operation: lag, rebalances and capacity</h1><p class="lede">Monitor consumer lag, under-replicated partitions and request latency, size a cluster, and respond to common production problems.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Kafka cluster that works on day one needs watching on day 100. The same few signals reveal almost every trouble: consumers behind, replicas out of sync, disks filling, and a controller that keeps changing.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Consumer lag as records and as time</li>
+<li>Broker health metrics that matter</li>
+<li>A decision path for lag and rebalance incidents</li>
+<li>Capacity planning and safe rolling changes</li>
+</ul>
+<h2 id="consumer-lag">Consumer lag</h2>
+<p><strong>Lag</strong> is the difference between the newest offset in a partition and the consumer&#39;s committed offset.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kafka-consumer-groups.sh --bootstrap-server b1:9092 --describe --group invoicer</span><span class="ln out">TOPIC   PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG    CONSUMER-ID</span><span class="ln out">orders  0          1,200,000       1,200,040       40     c-1</span><span class="ln out">orders  1          900,000         1,250,000       350000 c-2</span></code></pre></div>
+<p>One partition far behind points to a slow or stuck consumer or a hot key; all partitions behind points to a consumer group that is too slow overall or a producer burst. Convert lag to time: lag divided by the consumption rate. &quot;12 minutes behind&quot; is easier to alert on than &quot;350,000&quot;.</p>
+<h2 id="broker-signals">Broker signals</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Metric</th>
+<th>Healthy</th>
+<th>Problem when</th>
+</tr>
+</thead><tbody><tr>
+<td>Under-replicated partitions</td>
+<td>0</td>
+<td>Above 0 for minutes</td>
+</tr>
+<tr>
+<td>Offline partitions</td>
+<td>0</td>
+<td>Above 0</td>
+</tr>
+<tr>
+<td>Active controller count</td>
+<td>1</td>
+<td>0 or changing often</td>
+</tr>
+<tr>
+<td>ISR shrinks and expands</td>
+<td>Rare</td>
+<td>Frequent: slow disks or network</td>
+</tr>
+<tr>
+<td>Request latency (produce, fetch)</td>
+<td>Low and steady</td>
+<td>Rising</td>
+</tr>
+<tr>
+<td>Disk used, network utilisation</td>
+<td>Well below limits</td>
+<td>Near limits</td>
+</tr>
+</tbody></table></div>
+<h2 id="deciding-what-to-do">Deciding what to do</h2>
+<ol>
+<li><strong>Consumers alive?</strong> Check the group state and logs. A crashed consumer or a rebalance loop is more common than a cluster problem.</li>
+<li><strong>Processing slow?</strong> Look at the downstream database or API the consumer calls.</li>
+<li><strong>Hot partition?</strong> Check key distribution.</li>
+<li><strong>Under capacity?</strong> Add consumers up to the partition count; add partitions only with a plan for the key change.</li>
+<li><strong>Broker trouble?</strong> Check disks, network and ISR changes.</li>
+</ol>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Lag incident decision path</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Lag alert</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Are consumers alive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Is processing slow</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hot partition or broker</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Scale or fix</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Lag alert to Are consumers alive; 2, Are consumers alive to Is processing slow; 3, Is processing slow to Hot partition or broker; 4, Hot partition or broker to Scale or fix.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Lag alert <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Time behind is above the limit and rising.</dd><dd><span class="dg-k">If it fails or is weak:</span> A static record-count threshold misleads when traffic changes.</dd></div><div class="dg-item"><dt>Are consumers alive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check group state, errors and rebalances.</dd><dd><span class="dg-k">If it fails or is weak:</span> A rebalance loop looks like lag but is a configuration problem.</dd></div><div class="dg-item"><dt>Is processing slow <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Look at downstream calls and per-record time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding consumers does not help if the database is the limit.</dd></div><div class="dg-item"><dt>Hot partition or broker <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Check key spread, disk and network on brokers.</dd><dd><span class="dg-k">If it fails or is weak:</span> One broker with a slow disk drags all its partitions.</dd></div><div class="dg-item"><dt>Scale or fix <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Scale consumers, fix code, rebalance keys or add brokers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing partitions mid-incident can break ordering.</dd></div></dl></figure>
+<h2 id="capacity-and-change">Capacity and change</h2>
+<p>Keep disks below about 70 percent, network below 60, and enough headroom to lose one broker and still serve. Roll changes one broker at a time, waiting for under-replicated partitions to reach zero. Test the full restart procedure in a staging cluster.</p>
+<h2 id="incident-the-rebalance-loop">Incident: The rebalance loop</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A consumer group rebalanced every few minutes and lag grew, though the cluster was healthy.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">consumer: Member c-2 sending LeaveGroup request: consumer poll timeout has expired</span><span class="ln out">coordinator: Preparing to rebalance group invoicer (generation 412)</span><span class="ln out">lag (time behind): 18 minutes and growing</span></code></pre></div>
+<p>Batches had grown and took longer than max.poll.interval.ms, so the coordinator removed the consumer each time. Lowering max.poll.records and raising the interval ended the loop, and the alert now shows minutes behind.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Alerting on a fixed lag number</li>
+<li>Adding partitions before checking whether consumers are alive</li>
+<li>Letting disks run above 80 percent</li>
+<li>Restarting brokers quickly without waiting for replicas to catch up</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/kafka-lag-rebalances-and-capacity-in-operation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../kafka-retention-compaction-and-storage/">Previous: Kafka: retention, compaction and storage</a> <a href="../managed-messaging-on-cloud-sqs-sns-pub-sub-and-event-hubs/">Next: Managed messaging on the cloud</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

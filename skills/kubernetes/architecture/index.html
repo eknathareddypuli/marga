@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes architecture | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn the control plane and node components, the declarative reconcile loop, and how to read cluster state with kubectl. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/architecture/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kubernetes architecture | Kubernetes">
+<meta property="og:description" content="Learn the control plane and node components, the declarative reconcile loop, and how to read cluster state with kubectl. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/architecture/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kubernetes architecture | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/architecture/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kubernetes architecture","description":"Learn the control plane and node components, the declarative reconcile loop, and how to read cluster state with kubectl.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Kubernetes architecture</h1><p class="lede">Learn the control plane and node components, the declarative reconcile loop, and how to read cluster state with kubectl.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>You run one container on one server and it works. Now you need ten copies across five servers, automatic replacement when one dies, and updates without downtime. Doing that by hand does not scale. Kubernetes is the system that does it for you: you describe what you want, and it keeps working until reality matches.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The components of the control plane and of a worker node</li>
+<li>The declarative model and the reconcile loop</li>
+<li>The core objects you will meet in every cluster</li>
+<li>The first kubectl commands to run on an unfamiliar cluster</li>
+</ul>
+<h2 id="the-components">The components</h2>
+<p>A cluster is a set of machines called <strong>nodes</strong>. The <strong>control plane</strong> makes decisions; <strong>worker nodes</strong> run your containers.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Component</th>
+<th>Where</th>
+<th>Job</th>
+</tr>
+</thead><tbody><tr>
+<td><code>kube-apiserver</code></td>
+<td>Control plane</td>
+<td>The front door. Every client and component talks to it. It validates and stores requests</td>
+</tr>
+<tr>
+<td><code>etcd</code></td>
+<td>Control plane</td>
+<td>The database holding all cluster state. Back it up</td>
+</tr>
+<tr>
+<td><code>kube-scheduler</code></td>
+<td>Control plane</td>
+<td>Chooses a node for each new Pod</td>
+</tr>
+<tr>
+<td><code>kube-controller-manager</code></td>
+<td>Control plane</td>
+<td>Runs controllers that drive actual state toward desired state</td>
+</tr>
+<tr>
+<td><code>kubelet</code></td>
+<td>Every node</td>
+<td>Starts and monitors the containers assigned to its node</td>
+</tr>
+<tr>
+<td><code>kube-proxy</code></td>
+<td>Every node</td>
+<td>Maintains network rules so Services reach Pods</td>
+</tr>
+<tr>
+<td>Container runtime</td>
+<td>Every node</td>
+<td>Actually runs containers (containerd or CRI-O)</td>
+</tr>
+</tbody></table></div>
+<h2 id="declarative-and-reconciling">Declarative and reconciling</h2>
+<p>You do not tell Kubernetes <em>how</em> to do something. You submit a <strong>desired state</strong>, for example &quot;run 3 replicas of this image&quot;, and controllers repeatedly compare it with the <strong>actual state</strong> and act on the difference. If a node dies and a replica disappears, the controller notices 2 is not 3 and creates a replacement. This loop is why Kubernetes heals itself, and it is the most important idea in this module.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl create deployment web --image=nginx:1.27 --replicas=3</span><span class="ln out">deployment.apps/web created</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=web</span><span class="ln out">NAME                   READY   STATUS    RESTARTS   AGE</span><span class="ln out">web-7c5ddbdf54-4xk2p   1/1     Running   0          20s</span><span class="ln out">web-7c5ddbdf54-9tq8m   1/1     Running   0          20s</span><span class="ln out">web-7c5ddbdf54-zl6vh   1/1     Running   0          20s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl delete pod web-7c5ddbdf54-4xk2p</span><span class="ln out">pod &quot;web-7c5ddbdf54-4xk2p&quot; deleted</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=web</span></code></pre></div>
+<p>After the delete, run the last command again and you will see three Pods once more, one of them brand new. You asked for 3, so Kubernetes made it so.</p>
+<h2 id="core-objects">Core objects</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Object</th>
+<th>Purpose</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Pod</strong></td>
+<td>One or more containers sharing a network and storage. The smallest unit you deploy</td>
+</tr>
+<tr>
+<td><strong>Deployment</strong></td>
+<td>Manages identical Pods, rolling updates and rollbacks</td>
+</tr>
+<tr>
+<td><strong>Service</strong></td>
+<td>A stable name and IP in front of a changing set of Pods</td>
+</tr>
+<tr>
+<td><strong>ConfigMap / Secret</strong></td>
+<td>Configuration and sensitive data, kept out of images</td>
+</tr>
+<tr>
+<td><strong>Namespace</strong></td>
+<td>A named partition of the cluster for teams or environments</td>
+</tr>
+<tr>
+<td><strong>Node</strong></td>
+<td>A machine in the cluster</td>
+</tr>
+</tbody></table></div>
+<p>Objects are written as YAML with four top-level parts: <code>apiVersion</code>, <code>kind</code>, <code>metadata</code> and <code>spec</code>. You will write many in the coming lessons.</p>
+<h2 id="first-commands-on-any-cluster">First commands on any cluster</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl config current-context</span><span class="ln out">prod-eu-west</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -o wide</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -A</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node worker-2 | <span class="hljs-built_in">tail</span> -15</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl api-resources | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl explain pod.spec.containers</span></code></pre></div>
+<p>Always check <code>current-context</code> first. Running a command against the wrong cluster is a classic and expensive mistake. <code>kubectl explain</code> documents any field from inside the terminal, which is also what you will rely on in an exam.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Kubernetes architecture fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The components</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Declarative and reconciling</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Core objects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">First commands on any cluster</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The components to Declarative and reconciling; 2, Declarative and reconciling to Core objects; 3, Core objects to First commands on any cluster.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The components <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A cluster is a set of machines called nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing Pods directly instead of the Deployment that owns them.</dd></div><div class="dg-item"><dt>Declarative and reconciling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You do not tell Kubernetes how to do something.</dd><dd><span class="dg-k">If it fails or is weak:</span> Declarative and reconciling You do not tell Kubernetes how to do something.</dd></div><div class="dg-item"><dt>Core objects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Objects are written as YAML with four top-level parts: apiVersion, kind, metadata and spec.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting the namespace (-n) and concluding that a resource is missing.</dd></div><div class="dg-item"><dt>First commands on any cluster <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Always check current-context first. Running a command against the wrong cluster is a classic and expensive mistake.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-kubectl-is-pointed-at-the-wrong-cluster">Incident: kubectl is pointed at the wrong cluster</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>You run <code>kubectl delete deployment web</code> to clean up a test, and an alert fires: the production website is down.</p>
+</aside>
+<p>Your shell was still using the production context from earlier. Confirm and prevent:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl config get-contexts</span><span class="ln out">CURRENT   NAME          CLUSTER       NAMESPACE</span><span class="ln out">*         prod-eu-west  prod-eu-west  shop</span><span class="ln out">          dev-sandbox   dev-sandbox   default</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl config use-context dev-sandbox</span></code></pre></div>
+<p>Restore service first by re-applying the Deployment manifest from your records (<code>kubectl apply -f web.yaml</code> on the production context), then fix the habit: show the context in your shell prompt, use a separate kubeconfig file per environment, and add <code>--context</code> explicitly in scripts. Role-based access (a later lesson) should also stop everyday accounts from deleting production workloads at all.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Editing Pods directly instead of the Deployment that owns them</li>
+<li>Forgetting the namespace (<code>-n</code>) and concluding that a resource is missing</li>
+<li>Treating Pod IP addresses as stable</li>
+<li>Not backing up etcd on self-managed clusters</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/architecture">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../pods-and-deployments/">Next: Pods, Deployments and probes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

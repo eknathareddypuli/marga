@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU basics: memory and what limits inference | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Work out how much GPU memory a model needs, and why generating text is limited by memory bandwidth more than by compute. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/gpu-basics-memory-and-what-limits-inference/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="GPU basics: memory and what limits inference | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Work out how much GPU memory a model needs, and why generating text is limited by memory bandwidth more than by compute. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/gpu-basics-memory-and-what-limits-inference/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"GPU basics: memory and what limits inference | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/gpu-basics-memory-and-what-limits-inference/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"GPU basics: memory and what limits inference","description":"Work out how much GPU memory a model needs, and why generating text is limited by memory bandwidth more than by compute.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>GPU basics: memory and what limits inference</h1><p class="lede">Work out how much GPU memory a model needs, and why generating text is limited by memory bandwidth more than by compute.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A large language model is mostly a very big list of numbers that must be read for every word it produces. Whether it runs, how fast, and for how many users depends on a few simple sums. This lesson gives you the sums.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a GPU is good at and what its memory looks like</li>
+<li>How to estimate memory for weights and the KV cache</li>
+<li>Prefill versus decode, and why decode is bound by memory bandwidth</li>
+<li>Quantization and what it trades</li>
+</ul>
+<h2 id="what-a-gpu-offers">What a GPU offers</h2>
+<p>A GPU has thousands of simple cores that do many multiplications at once, which suits the matrix arithmetic in neural networks. It has its own fast memory called <strong>VRAM</strong> (or HBM on data center cards). A model must fit in VRAM to run well. Data centre cards range from 24 GB to 80 GB or more per device, and a model that does not fit must be split across several cards or compressed.</p>
+<h2 id="weights">Weights</h2>
+<p>Memory for the model&#39;s <strong>weights</strong> is the parameter count times the bytes per parameter.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Precision</th>
+<th>Bytes per parameter</th>
+<th>8B model</th>
+<th>70B model</th>
+</tr>
+</thead><tbody><tr>
+<td>FP16 or BF16</td>
+<td>2</td>
+<td>about 16 GB</td>
+<td>about 140 GB</td>
+</tr>
+<tr>
+<td>INT8 / FP8</td>
+<td>1</td>
+<td>about 8 GB</td>
+<td>about 70 GB</td>
+</tr>
+<tr>
+<td>4-bit</td>
+<td>about 0.5</td>
+<td>about 4 to 5 GB</td>
+<td>about 35 to 40 GB</td>
+</tr>
+</tbody></table></div>
+<p>A 70B model in 16-bit needs more than one 80 GB card. In 4-bit it fits on one, with some loss of quality that depends on the method and model.</p>
+<h2 id="the-kv-cache">The KV cache</h2>
+<p>While generating, the model keeps the <strong>key and value</strong> vectors of every token seen so far, so it does not recompute them. This is the <strong>KV cache</strong>, and it grows with each token and each concurrent request.</p>
+<p>Bytes per token = 2 (key and value) × layers × KV heads × head size × bytes per value.</p>
+<p>For a model with 32 layers, 8 KV heads (grouped-query attention) and head size 128 in 16-bit:</p>
+<p>2 × 32 × 8 × 128 × 2 = 131 072 bytes, which is 128 KiB per token.</p>
+<p>A 4 000-token conversation takes about 0.5 GB, and 64 such conversations take about 32 GB. That is why serving many users needs far more memory than the weights alone, and why memory runs out before compute does.</p>
+<h2 id="prefill-and-decode">Prefill and decode</h2>
+<p>Generating a reply has two phases.</p>
+<ul>
+<li><strong>Prefill</strong> reads the whole prompt at once. It is compute-heavy and fast per token, and it sets the <strong>time to first token (TTFT)</strong>.</li>
+<li><strong>Decode</strong> produces one token at a time. For each token, the GPU must read all the weights from memory. The speed is therefore close to memory bandwidth divided by model size.</li>
+</ul>
+<p>A rough ceiling for one stream: a card with 2 000 GB/s of bandwidth and a 16 GB model can read the weights about 125 times per second, so about 125 tokens per second for one user, in theory. In practice you get less. <strong>Batching</strong> serves many users with the same read of the weights, which is how throughput rises. That is why batch size and memory for the cache decide cost per token.</p>
+<h2 id="quantization">Quantization</h2>
+<p><strong>Quantization</strong> stores weights, and sometimes the KV cache, with fewer bits. It reduces memory and increases speed, because less data is read per token. Check quality on your own tasks before using an aggressive setting: small models and tasks needing exact numbers are more sensitive.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv</span><span class="ln out">name, memory.total [MiB], memory.used [MiB]</span><span class="ln out">NVIDIA A100-SXM4-80GB, 81920 MiB, 40213 MiB</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How GPU basics: memory and what limits inference fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">What a GPU offers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Weights</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The KV cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Prefill and decode</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Quantization</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What a GPU offers to Weights; 2, Weights to The KV cache; 3, The KV cache to Prefill and decode; 4, Prefill and decode to Quantization.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What a GPU offers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A GPU has thousands of simple cores that do many multiplications at once, which suits the matrix arithmetic in neural networks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming more GPU cores will fix slow decoding when bandwidth is the limit.</dd></div><div class="dg-item"><dt>Weights <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Memory for the model's weights is the parameter count times the bytes per parameter.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using aggressive quantization with no quality test.</dd></div><div class="dg-item"><dt>The KV cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> While generating, the model keeps the key and value vectors of every token seen so far, so it does not recompute them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing with one request and shipping.</dd></div><div class="dg-item"><dt>Prefill and decode <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Generating a reply has two phases.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sizing a GPU by weights only.</dd></div><div class="dg-item"><dt>Quantization <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Quantization stores weights, and sometimes the KV cache, with fewer bits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-model-that-loaded-and-then-crashed">Incident: The model that loaded and then crashed</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A 13B model loaded fine on a 24 GB card and crashed under the first real traffic.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader</span><span class="ln out">23410 MiB, 24576 MiB</span><span class="ln out">torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.20 GiB.</span><span class="ln out">GPU 0 has a total capacity of 24.00 GiB of which 0.81 GiB is free.</span></code></pre></div>
+<p>The weights in 16-bit took about 26 GB, so the team had loaded an 8-bit version of about 13 GB, which left about 10 GB. That looked like plenty in testing with one request. Under real traffic the KV cache of many long prompts used all of it. They reduced the maximum context length, limited concurrent requests, and moved to a larger card. Memory has to be planned for weights plus cache at peak load, not at the first test.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Sizing a GPU by weights only</li>
+<li>Assuming more GPU cores will fix slow decoding when bandwidth is the limit</li>
+<li>Using aggressive quantization with no quality test</li>
+<li>Testing with one request and shipping</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/gpu-basics-memory-and-what-limits-inference">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../serving-stacks-vllm-tgi-triton/">Next: Serving stacks: vLLM, TGI and Triton</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RabbitMQ: exchanges, queues and routing | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand RabbitMQ's model of producers, exchanges, bindings and queues, and choose direct, topic, fanout and headers exchanges. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/rabbitmq-exchanges-queues-and-routing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="RabbitMQ: exchanges, queues and routing | Messaging and streaming">
+<meta property="og:description" content="Understand RabbitMQ's model of producers, exchanges, bindings and queues, and choose direct, topic, fanout and headers exchanges. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/rabbitmq-exchanges-queues-and-routing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"RabbitMQ: exchanges, queues and routing | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/rabbitmq-exchanges-queues-and-routing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"RabbitMQ: exchanges, queues and routing","description":"Understand RabbitMQ's model of producers, exchanges, bindings and queues, and choose direct, topic, fanout and headers exchanges.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>RabbitMQ: exchanges, queues and routing</h1><p class="lede">Understand RabbitMQ's model of producers, exchanges, bindings and queues, and choose direct, topic, fanout and headers exchanges.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>RabbitMQ is a widely used message broker built on AMQP. Its power is in routing: the producer does not know which queues exist, only the exchange and a routing key. Learning that one layer of indirection makes the rest of RabbitMQ easy to reason about.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Producers, exchanges, bindings and queues</li>
+<li>Direct, topic, fanout and headers exchanges</li>
+<li>Durability and persistence</li>
+<li>Virtual hosts, users and the management interface</li>
+</ul>
+<h2 id="the-model">The model</h2>
+<p>A <strong>producer</strong> publishes a message to an <strong>exchange</strong> with a <strong>routing key</strong>. The exchange applies its rules to <strong>bindings</strong> (links from the exchange to queues) and copies the message into each matching <strong>queue</strong>. <strong>Consumers</strong> read from queues.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Exchange</th>
+<th>Routes by</th>
+</tr>
+</thead><tbody><tr>
+<td>direct</td>
+<td>Exact match of routing key to binding key</td>
+</tr>
+<tr>
+<td>topic</td>
+<td>Pattern match: <code>orders.*.eu</code>, <code>#</code> for everything</td>
+</tr>
+<tr>
+<td>fanout</td>
+<td>Every bound queue, ignoring the key</td>
+</tr>
+<tr>
+<td>headers</td>
+<td>Message header values</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rabbitmqadmin <span class="hljs-built_in">declare</span> exchange name=events <span class="hljs-built_in">type</span>=topic durable=<span class="hljs-literal">true</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rabbitmqadmin <span class="hljs-built_in">declare</span> queue name=billing durable=<span class="hljs-literal">true</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rabbitmqadmin <span class="hljs-built_in">declare</span> binding <span class="hljs-built_in">source</span>=events destination=billing routing_key=<span class="hljs-string">&#x27;order.paid.#&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rabbitmqadmin publish exchange=events routing_key=order.paid.eu payload=<span class="hljs-string">&#x27;{&quot;id&quot;:4411}&#x27;</span></span></code></pre></div>
+<h2 id="durability">Durability</h2>
+<p>Messages survive a broker restart only if the <strong>queue is durable</strong> and the <strong>message is persistent</strong>. For stronger safety use <strong>quorum queues</strong>, which replicate across nodes using a consensus protocol and are the recommended type for important data. Classic non-replicated queues lose messages if their node is lost.</p>
+<h2 id="virtual-hosts-and-access">Virtual hosts and access</h2>
+<p>A <strong>vhost</strong> is an isolated namespace of exchanges, queues and permissions. Use one per environment or application. Give each service its own user with permissions only on its vhost. The management UI (port 15672) and <code>rabbitmqctl list_queues</code> show message counts, consumers and rates.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How RabbitMQ routes a message</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Producer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Exchange</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Billing queue</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-queue" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Search queue</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Consumers</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Producer to Exchange; 2, Exchange to Billing queue; 3, Exchange to Search queue; 4, Billing queue to Consumers.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Producer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Publishes to an exchange with a routing key.</dd><dd><span class="dg-k">If it fails or is weak:</span> Publishing to a missing exchange fails or the message is dropped.</dd></div><div class="dg-item"><dt>Exchange <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Applies routing rules to decide which queues get a copy.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong binding silently drops messages that match nothing.</dd></div><div class="dg-item"><dt>Billing queue <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Bound with order.paid.# and read by billing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not durable means messages vanish on restart.</dd></div><div class="dg-item"><dt>Search queue <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Bound to the same key for another consumer.</dd><dd><span class="dg-k">If it fails or is weak:</span> A slow consumer fills memory and disk.</dd></div><div class="dg-item"><dt>Consumers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read, process and acknowledge messages.</dd><dd><span class="dg-k">If it fails or is weak:</span> No consumer means the queue only grows.</dd></div></dl></figure>
+<h2 id="incident-the-messages-that-matched-nothing">Incident: The messages that matched nothing</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new routing key had a typo and an exchange dropped events with no error.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rabbitmqctl list_exchanges name <span class="hljs-built_in">type</span></span><span class="ln out">events topic</span><span class="ln out">management: events unroutable_dropped 3210</span><span class="ln out">binding: events -&gt; billing  (order.paid.#)</span></code></pre></div>
+<p>The producer published order.payed.eu, which matched no binding, so the exchange dropped the messages. The team turned on the mandatory flag and an alternate exchange for unroutable messages, and added an alert on the dropped count.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Publishing to the default exchange with a queue name everywhere</li>
+<li>Non-durable queues for important work</li>
+<li>One shared user and vhost for every application</li>
+<li>No alert for unroutable messages</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/rabbitmq-exchanges-queues-and-routing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../delivery-guarantees-ordering-and-idempotency/">Previous: Delivery guarantees, ordering and idempotency</a> <a href="../rabbitmq-acknowledgements-prefetch-and-dead-letters/">Next: RabbitMQ: acknowledgements, prefetch and dead letters</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

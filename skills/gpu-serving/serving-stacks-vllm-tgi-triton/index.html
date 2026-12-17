@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serving stacks: vLLM, TGI and Triton | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare the main LLM serving tools, understand continuous batching and paged attention, and read the flags that matter. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/serving-stacks-vllm-tgi-triton/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Serving stacks: vLLM, TGI and Triton | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Compare the main LLM serving tools, understand continuous batching and paged attention, and read the flags that matter. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/serving-stacks-vllm-tgi-triton/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Serving stacks: vLLM, TGI and Triton | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/serving-stacks-vllm-tgi-triton/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Serving stacks: vLLM, TGI and Triton","description":"Compare the main LLM serving tools, understand continuous batching and paged attention, and read the flags that matter.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>Serving stacks: vLLM, TGI and Triton</h1><p class="lede">Compare the main LLM serving tools, understand continuous batching and paged attention, and read the flags that matter.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Running a model in a notebook is easy. Serving it to many people at once, with steady latency and good use of the GPU, needs a serving engine.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why a plain loop wastes the GPU</li>
+<li>Continuous batching and PagedAttention</li>
+<li>The main engines: vLLM, TGI, TensorRT-LLM and Triton</li>
+<li>The vLLM flags you will tune</li>
+</ul>
+<h2 id="why-a-loop-is-not-enough">Why a loop is not enough</h2>
+<p>A simple server handles one request, or a fixed batch of requests, at a time. Replies have different lengths, so a fixed batch waits for the longest one while the GPU idles for the finished ones. New requests wait until the batch ends.</p>
+<p><strong>Continuous batching</strong> (also called in-flight batching) fixes this. After every generated token, the engine can drop finished sequences and add waiting ones, so the GPU stays full and new users start sooner.</p>
+<p><strong>PagedAttention</strong>, used by vLLM, stores the KV cache in small fixed pages instead of one large block per request. This reduces wasted memory from fragmentation, so more requests fit in the same GPU. <strong>Prefix caching</strong> reuses the cache for a shared prompt start, such as a long system prompt.</p>
+<h2 id="the-engines">The engines</h2>
+<ul>
+<li><strong>vLLM</strong>: an open-source engine with continuous batching, PagedAttention and an OpenAI-compatible HTTP API. A popular default for open models.</li>
+<li><strong>Text Generation Inference (TGI)</strong>: Hugging Face&#39;s server with similar features, tied to the Hugging Face ecosystem.</li>
+<li><strong>TensorRT-LLM</strong>: NVIDIA&#39;s library that compiles models into optimised kernels for NVIDIA GPUs. It can be the fastest on those cards, with more setup work.</li>
+<li><strong>Triton Inference Server</strong>: NVIDIA&#39;s general serving platform for many model types, which can host TensorRT-LLM and other backends.</li>
+<li><strong>Hosted APIs</strong>: the provider runs the stack, and you pay per token.</li>
+</ul>
+<p>Choose by model support, hardware, operational skill and how much you want to tune. Many teams start with vLLM and measure.</p>
+<h2 id="a-vllm-example">A vLLM example</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vllm serve meta-llama/Llama-3.1-8B-Instruct \</span><span class="ln cmd cont">    --max-model-len 8192 \</span><span class="ln cmd cont">    --gpu-memory-utilization 0.90 \</span><span class="ln cmd cont">    --max-num-seqs 64</span><span class="ln out">INFO  Loading model weights took 14.99 GiB</span><span class="ln out">INFO  GPU KV cache size: 41,216 tokens</span><span class="ln out">INFO  Maximum concurrency for 8192 tokens per request: 5.03x</span><span class="ln out">INFO  Uvicorn running on http://0.0.0.0:8000</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:8000/v1/chat/completions -H <span class="hljs-string">&#x27;Content-Type: application/json&#x27;</span> \</span><span class="ln cmd cont">    -d <span class="hljs-string">&#x27;{&quot;model&quot;:&quot;meta-llama/Llama-3.1-8B-Instruct&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;hello&quot;}],&quot;max_tokens&quot;:20}&#x27;</span></span></code></pre></div>
+<p>Key settings:</p>
+<ul>
+<li><code>--max-model-len</code>: the longest context accepted. Setting it higher makes the engine reserve for longer requests and reduces how many fit.</li>
+<li><code>--gpu-memory-utilization</code>: the fraction of VRAM the engine may use, including the cache. If other processes share the GPU, lower it.</li>
+<li><code>--max-num-seqs</code>: how many sequences run together.</li>
+<li><code>--tensor-parallel-size N</code>: split each layer across N GPUs, needed when the model is larger than one card. It needs fast links between GPUs.</li>
+</ul>
+<p>The log line &quot;GPU KV cache size&quot; is the most useful number at startup. It says how many tokens of cache the memory can hold, and so how many concurrent users with how long a context.</p>
+<h2 id="operating-notes">Operating notes</h2>
+<ul>
+<li>Model weights are large (tens of GB). Cache them on a persistent volume so a restart does not download them again.</li>
+<li>Start-up takes minutes. Use readiness probes, and do not send traffic until the model is loaded.</li>
+<li>Pin the engine version, and test an upgrade, because behaviour and defaults change.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Serving stacks: vLLM, TGI and Triton fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Why a loop is not enough</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The engines</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A vLLM example</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Operating notes</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Why a loop is not enough to The engines; 2, The engines to A vLLM example; 3, A vLLM example to Operating notes.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Why a loop is not enough <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A simple server handles one request, or a fixed batch of requests, at a time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting a very large max-model-len that nobody uses.</dd></div><div class="dg-item"><dt>The engines <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> vLLM: an open-source engine with continuous batching, PagedAttention and an OpenAI-compatible HTTP API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Comparing engines with prompts that are nothing like real traffic.</dd></div><div class="dg-item"><dt>A vLLM example <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Key settings.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running two engines on one GPU without lowering memory utilization.</dd></div><div class="dg-item"><dt>Operating notes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Model weights are large (tens of GB). Cache them on a persistent volume so a restart does not download them again.</dd><dd><span class="dg-k">If it fails or is weak:</span> Redownloading weights on every restart.</dd></div></dl></figure>
+<h2 id="incident-the-server-that-was-slow-with-one-gpu-idle">Incident: The server that was slow with one GPU idle</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A two-GPU server delivered only the speed of one.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader</span><span class="ln out">0, 98 %, 76210 MiB</span><span class="ln out">1, 0 %, 4 MiB</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps aux | grep vllm | <span class="hljs-built_in">head</span> -1</span><span class="ln out">vllm serve mistralai/Mixtral-8x7B-Instruct-v0.1 --max-model-len 16384</span></code></pre></div>
+<p>The engine had been started without <code>--tensor-parallel-size 2</code>, so it used only the first GPU, squeezed the model and the cache into it, and left the second card empty. After the flag was added the model was split over both cards, the cache became larger and throughput roughly doubled. The monitoring that revealed it was the per-GPU utilization, which had not been on the dashboard.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Process each request alone for predictable latency.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># server runs with a batch size of 1
+vllm serve model --max-num-seqs 1</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ nvidia-smi
+GPU util 18%
+throughput: 2 requests/s, queue growing</code></pre><p class="wp-why"><strong>Why it fails.</strong> A GPU is built to do many things at once. With one request at a time most of its capacity is idle and the queue builds, so latency actually gets worse under load.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>vllm serve model --max-num-seqs 64 --gpu-memory-utilization 0.90</code></pre><p>Use continuous batching with a sensible limit, and measure latency at the load you expect.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting a very large max-model-len that nobody uses</li>
+<li>Running two engines on one GPU without lowering memory utilization</li>
+<li>Redownloading weights on every restart</li>
+<li>Comparing engines with prompts that are nothing like real traffic</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/serving-stacks-vllm-tgi-triton">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../gpu-basics-memory-and-what-limits-inference/">Previous: GPU basics: memory and what limits inference</a> <a href="../gpus-on-kubernetes/">Next: GPUs on Kubernetes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

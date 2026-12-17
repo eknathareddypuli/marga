@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StatefulSets and stateful workloads | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Run workloads that need stable names and their own storage, and decide honestly when not to run a database on Kubernetes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/statefulsets-and-running-databases/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="StatefulSets and stateful workloads | Kubernetes">
+<meta property="og:description" content="Run workloads that need stable names and their own storage, and decide honestly when not to run a database on Kubernetes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/statefulsets-and-running-databases/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"StatefulSets and stateful workloads | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/statefulsets-and-running-databases/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"StatefulSets and stateful workloads","description":"Run workloads that need stable names and their own storage, and decide honestly when not to run a database on Kubernetes.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>StatefulSets and stateful workloads</h1><p class="lede">Run workloads that need stable names and their own storage, and decide honestly when not to run a database on Kubernetes.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Deployment treats pods as interchangeable. A database node is not interchangeable: it has its own data, a name the others know it by, and a role (primary or replica). StatefulSets give pods a stable identity and storage, but they do not make a database safe by themselves. This lesson covers what they provide and what you still have to do.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a StatefulSet guarantees: names, order and storage</li>
+<li>Headless services and stable DNS names</li>
+<li>Volume claim templates and what happens when a pod moves</li>
+<li>When to use an operator or a managed database instead</li>
+</ul>
+<h2 id="stable-identity">Stable identity</h2>
+<p>A StatefulSet creates pods named <code>name-0</code>, <code>name-1</code>, <code>name-2</code>. If <code>db-1</code> is deleted, the replacement is again called <code>db-1</code> and gets the same storage. By default pods start in order (0 first) and stop in reverse order, which suits clusters where the first node bootstraps the others.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">StatefulSet</span>
+<span class="hljs-attr">metadata:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">db</span> }
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">serviceName:</span> <span class="hljs-string">db-headless</span>
+  <span class="hljs-attr">replicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">selector:</span> { <span class="hljs-attr">matchLabels:</span> { <span class="hljs-attr">app:</span> <span class="hljs-string">db</span> } }
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">metadata:</span> { <span class="hljs-attr">labels:</span> { <span class="hljs-attr">app:</span> <span class="hljs-string">db</span> } }
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">db</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-string">postgres:17</span>
+          <span class="hljs-attr">volumeMounts:</span> [{ <span class="hljs-attr">name:</span> <span class="hljs-string">data</span>, <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/var/lib/postgresql/data</span> }]
+  <span class="hljs-attr">volumeClaimTemplates:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">metadata:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">data</span> }
+      <span class="hljs-attr">spec:</span>
+        <span class="hljs-attr">accessModes:</span> [<span class="hljs-string">&quot;ReadWriteOnce&quot;</span>]
+        <span class="hljs-attr">storageClassName:</span> <span class="hljs-string">fast</span>
+        <span class="hljs-attr">resources:</span> { <span class="hljs-attr">requests:</span> { <span class="hljs-attr">storage:</span> <span class="hljs-string">100Gi</span> } }</code></pre></div>
+<h2 id="headless-service-and-dns">Headless service and DNS</h2>
+<p>A <strong>headless service</strong> (<code>clusterIP: None</code>) does not load balance. Instead, DNS returns a record per pod: <code>db-0.db-headless.shop.svc.cluster.local</code>. Peers and clients can therefore reach one specific member, for example the primary at <code>db-0</code>. Use a normal service in front for clients that need any healthy node.</p>
+<h2 id="storage-and-what-happens-on-failure">Storage and what happens on failure</h2>
+<p>Each pod gets its own PersistentVolumeClaim from the <code>volumeClaimTemplates</code>. If the pod is deleted or rescheduled, the new pod attaches the same claim. Note two things:</p>
+<ul>
+<li>Deleting a StatefulSet does <strong>not</strong> delete the claims, so data survives, and you must remove them deliberately. Newer versions allow a retention policy for this.</li>
+<li>A volume is tied to a zone in most clouds. If the zone fails, the pod cannot start elsewhere without that data, so replication across zones is the database&#39;s job, not Kubernetes&#39;.</li>
+</ul>
+<p>A PodDisruptionBudget stops a node drain from taking down too many members at once, for example <code>maxUnavailable: 1</code>.</p>
+<h2 id="be-honest-about-databases">Be honest about databases</h2>
+<p>StatefulSets give identity and storage. They do not give you backups, failover, upgrades, tuning or point-in-time recovery. For databases you have three choices:</p>
+<ol>
+<li>A <strong>managed service</strong> from your cloud: least work, usually the right default for important data.</li>
+<li>A Kubernetes <strong>operator</strong> for that database, which encodes failover, backups and upgrades as automation. Use a well-maintained one, and test restores.</li>
+<li>A hand-written StatefulSet: only for learning or simple, replaceable data such as a cache.</li>
+</ol>
+<p>Whichever you choose, rehearse: kill the primary, restore from backup into a fresh cluster, and measure how long it takes.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You delete a StatefulSet to recreate it with a new setting. What happens to its data volumes by default?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The PersistentVolumeClaims remain, so data is kept, and the recreated pods reattach to them.</p><p>Claims are not deleted with the StatefulSet unless you configure a retention policy.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How StatefulSets and stateful workloads fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stable identity</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Headless service and DNS</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Storage and what happens on failure</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Be honest about databases</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Stable identity to Headless service and DNS; 2, Headless service and DNS to Storage and what happens on failure; 3, Storage and what happens on failure to Be honest about databases.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Stable identity <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A StatefulSet creates pods named name-0, name-1, name-2.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a StatefulSet as a complete database solution.</dd></div><div class="dg-item"><dt>Headless service and DNS <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A headless service (clusterIP: None) does not load balance.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Storage and what happens on failure <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Each pod gets its own PersistentVolumeClaim from the volumeClaimTemplates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming storage can follow a pod to another zone.</dd></div><div class="dg-item"><dt>Be honest about databases <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> StatefulSets give identity and storage. They do not give you backups, failover, upgrades, tuning or point-in-time recovery.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting backups and restore tests.</dd></div></dl></figure>
+<h2 id="incident-the-replica-that-came-back-empty">Incident: The replica that came back empty</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a node failure, a database replica restarted and began a full resync that took six hours and slowed the primary.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc -l app=db</span><span class="ln out">NAME        STATUS   VOLUME     CAPACITY</span><span class="ln out">data-db-0   Bound    pvc-a1     100Gi</span><span class="ln out">data-db-1   Pending  &lt;none&gt;     100Gi</span></code></pre></div>
+<p>The volume for <code>db-1</code> lived in a zone that was down, and the claim could not be bound elsewhere, so the replacement pod started with a new empty volume created by the storage class. The team switched to an operator with zone-aware replicas, added a PodDisruptionBudget, and scheduled a monthly restore drill. They also moved the main production database to a managed service, and kept the StatefulSet for a rebuildable analytics store.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating a StatefulSet as a complete database solution</li>
+<li>Forgetting backups and restore tests</li>
+<li>Assuming storage can follow a pod to another zone</li>
+<li>Deleting claims by accident while cleaning up</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/statefulsets-and-running-databases">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-policies-in-practice/">Previous: Network policies in practice</a> <a href="../debugging-kubernetes-workloads/">Next: Debugging Kubernetes workloads</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

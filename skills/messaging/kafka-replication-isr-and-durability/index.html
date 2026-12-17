@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka: replication, ISR and durability | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand leader election, in-sync replicas, min.insync.replicas and unclean elections so you can reason about what Kafka loses when brokers fail. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/kafka-replication-isr-and-durability/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kafka: replication, ISR and durability | Messaging and streaming">
+<meta property="og:description" content="Understand leader election, in-sync replicas, min.insync.replicas and unclean elections so you can reason about what Kafka loses when brokers fail. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/kafka-replication-isr-and-durability/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kafka: replication, ISR and durability | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/kafka-replication-isr-and-durability/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kafka: replication, ISR and durability","description":"Understand leader election, in-sync replicas, min.insync.replicas and unclean elections so you can reason about what Kafka loses when brokers fail.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>Kafka: replication, ISR and durability</h1><p class="lede">Understand leader election, in-sync replicas, min.insync.replicas and unclean elections so you can reason about what Kafka loses when brokers fail.</p><p class="small">6 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Durability in Kafka is not one switch but a combination of replication factor, acknowledgement level and minimum in-sync replicas. Knowing how they interact tells you exactly what a given failure costs.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Leaders, followers and the in-sync set</li>
+<li>replication.factor, min.insync.replicas and acks together</li>
+<li>Unclean leader election and its trade-off</li>
+<li>Rack awareness and safe maintenance</li>
+</ul>
+<h2 id="leaders-followers-and-the-isr">Leaders, followers and the ISR</h2>
+<p>Producers write to the partition <strong>leader</strong>; followers fetch from it. A follower that keeps up stays in the <strong>ISR</strong>. If the leader fails, the controller picks a new leader from the ISR, so no acknowledged record is lost. A follower that falls behind drops out of the ISR.</p>
+<h2 id="the-three-settings">The three settings</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Setting</th>
+<th>Meaning</th>
+<th>Common value</th>
+</tr>
+</thead><tbody><tr>
+<td><code>replication.factor</code></td>
+<td>Copies of each partition</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>min.insync.replicas</code></td>
+<td>Minimum ISR size to accept <code>acks=all</code> writes</td>
+<td>2</td>
+</tr>
+<tr>
+<td>producer <code>acks</code></td>
+<td>How many acknowledgements to wait for</td>
+<td><code>all</code></td>
+</tr>
+</tbody></table></div>
+<p>With 3 copies, <code>min.insync.replicas=2</code> and <code>acks=all</code>, one broker can fail with no data loss and no downtime. If a second fails, the ISR drops below 2 and writes are refused (the partition favours safety over availability). With <code>acks=1</code> a leader crash before followers copy can lose acknowledged records.</p>
+<h2 id="unclean-election">Unclean election</h2>
+<p>If every ISR member is gone, the choices are to wait for one to return, or enable <code>unclean.leader.election.enable=true</code> and elect an out-of-sync replica. The second restores service quickly but <strong>discards records</strong> the replica never copied. Leave it off for data you cannot lose.</p>
+<h2 id="failure-domains-and-maintenance">Failure domains and maintenance</h2>
+<p>Set <code>broker.rack</code> so replicas land in different racks or zones. For restarts use controlled shutdown, and roll one broker at a time, waiting until under-replicated partitions return to zero before moving on.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">What replication protects</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="75.0"/><line x1="50.0" y1="75.0" x2="50.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Producer acks=all</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Leader</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Follower in ISR</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Follower out of sync</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Controller</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Producer acks=all to Leader; 2, Leader to Follower in ISR; 3, Leader to Follower out of sync; 4, Controller to Leader.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Producer acks=all <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Waits until enough replicas have the record.</dd><dd><span class="dg-k">If it fails or is weak:</span> acks=1 can lose a record if the leader dies at once.</dd></div><div class="dg-item"><dt>Leader <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Accepts writes and serves reads for the partition.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it fails, the controller elects a new one from the ISR.</dd></div><div class="dg-item"><dt>Follower in ISR <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Caught up and eligible to become leader.</dd><dd><span class="dg-k">If it fails or is weak:</span> Falling behind removes it from the ISR.</dd></div><div class="dg-item"><dt>Follower out of sync <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Lagging copy, not safe to elect.</dd><dd><span class="dg-k">If it fails or is weak:</span> Electing it (unclean) loses the missing records.</dd></div><div class="dg-item"><dt>Controller <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Chooses leaders and tracks the ISR.</dd><dd><span class="dg-k">If it fails or is weak:</span> A controller election pauses leadership changes briefly.</dd></div></dl></figure>
+<h2 id="incident-two-brokers-in-one-rack">Incident: Two brokers in one rack</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A rack lost power and took two of three replicas of several partitions.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kafka-topics.sh --describe --under-min-isr-partitions</span><span class="ln out">Topic: orders Partition: 3 Leader: 2 Replicas: 1,2,3 Isr: 2</span><span class="ln out">producer: NotEnoughReplicasException: Messages are rejected since there are fewer in-sync replicas than required</span></code></pre></div>
+<p>The producers stopped rather than lose data, which was the intended behaviour. After power returned the followers caught up. The team added broker.rack so replicas would spread across racks, and tested a rack failure in a game day.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Replication factor 1 on important topics</li>
+<li>acks=1 combined with a belief that data is safe</li>
+<li>Enabling unclean election without understanding the loss</li>
+<li>Restarting several brokers at once</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/kafka-replication-isr-and-durability">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../kafka-producers-consumers-and-consumer-groups/">Previous: Kafka: producers, consumers and consumer groups</a> <a href="../kafka-retention-compaction-and-storage/">Next: Kafka: retention, compaction and storage</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

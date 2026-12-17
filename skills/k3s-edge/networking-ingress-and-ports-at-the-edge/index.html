@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Networking, ingress and ports at the edge | Edge and K3s: small Kubernetes clusters | MARGA by EknathaLabs</title>
+<meta name="description" content="Know the default pod network, the bundled ingress and load balancer, and the ports that must be open between nodes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k3s-edge/networking-ingress-and-ports-at-the-edge/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Networking, ingress and ports at the edge | Edge and K3s: small Kubernetes clusters">
+<meta property="og:description" content="Know the default pod network, the bundled ingress and load balancer, and the ports that must be open between nodes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k3s-edge/networking-ingress-and-ports-at-the-edge/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Networking, ingress and ports at the edge | Edge and K3s: small Kubernetes clusters","item":"https://marga.eknathalabs.com/skills/k3s-edge/networking-ingress-and-ports-at-the-edge/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Networking, ingress and ports at the edge","description":"Know the default pod network, the bundled ingress and load balancer, and the ports that must be open between nodes.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Edge and K3s: small Kubernetes clusters","url":"https://marga.eknathalabs.com/skills/k3s-edge/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Edge and K3s: small Kubernetes clusters</a></p><h1>Networking, ingress and ports at the edge</h1><p class="lede">Know the default pod network, the bundled ingress and load balancer, and the ports that must be open between nodes.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Most K3s outages at the edge are network problems, not Kubernetes problems. A closed firewall port or a clash with another service on the node can look like a broken cluster. The defaults are sensible but you must know them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The default CNI and its port</li>
+<li>Traefik and the service load balancer</li>
+<li>Ports between nodes</li>
+<li>Replacing bundled components</li>
+<li>Checking connectivity quickly</li>
+</ul>
+<h2 id="flannel-by-default">Flannel by default</h2>
+<p>K3s starts with Flannel using VXLAN, which wraps pod traffic in UDP packets on port 8472 between nodes. If that port is blocked, pods on different nodes cannot talk even though every node shows Ready. K3s also supports other options such as the WireGuard backend for encrypted traffic, or you can disable Flannel and install Cilium or Calico.</p>
+<h2 id="ports-to-allow">Ports to allow</h2>
+<p>Between nodes, allow these at minimum:</p>
+<ul>
+<li><strong>6443 TCP</strong>: agents and clients to the API server.</li>
+<li><strong>8472 UDP</strong>: Flannel VXLAN between all nodes.</li>
+<li><strong>10250 TCP</strong>: the kubelet, used for logs and exec.</li>
+<li><strong>2379 and 2380 TCP</strong>: etcd between servers when using embedded etcd.</li>
+</ul>
+<p>A cloud security group or a site firewall that blocks these is the most common cause of a cluster that half works.</p>
+<h2 id="traefik-and-the-service-load-balancer">Traefik and the service load balancer</h2>
+<p>The bundled Traefik controller receives HTTP traffic. A <code>LoadBalancer</code> Service gets an address from the built in service load balancer, which uses host ports on the nodes. That means port 80 or 443 on a node may already be taken. If you run your own ingress, disable Traefik with <code>--disable traefik</code>.</p>
+<h2 id="check-from-the-inside">Check from the inside</h2>
+<p>Test in this order: node to node reachability, then the API port, then a pod to pod ping across two nodes, then a Service by name.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> ss -ulpn | grep 8472
+kubectl run t --<span class="hljs-built_in">rm</span> -it --image=busybox --restart=Never -- wget -qO- http://my-svc.default</code></pre></div>
+<p>Finding the broken layer first saves hours of reading pod logs.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Networking, ingress and ports at the edge</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Firewall</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Flannel</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Traefik</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Service</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Firewall to Flannel; 2, Flannel to Traefik; 3, Traefik to Service.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Firewall <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Ports open.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blocked VXLAN.</dd></div><div class="dg-item"><dt>Flannel <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Pod network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cross node loss.</dd></div><div class="dg-item"><dt>Traefik <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Ingress.</dd><dd><span class="dg-k">If it fails or is weak:</span> Port clash.</dd></div><div class="dg-item"><dt>Service <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Stable name.</dd><dd><span class="dg-k">If it fails or is weak:</span> No endpoints.</dd></div></dl></figure>
+<h2 id="incident-pods-on-different-nodes-could-not-talk">Incident: Pods on different nodes could not talk</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>All nodes were Ready but a web pod on node A could not reach a database pod on node B.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-0 -- nc -zv db 5432</span><span class="ln out">nc: db (10.42.2.9:5432): Connection timed out</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The site firewall allowed 6443 and 10250 but blocked 8472 UDP, so VXLAN packets were dropped. Opening the port restored pod networking. A pod to pod ping across nodes is now part of the install checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Blocking UDP 8472 and assuming Ready means the network works.</li>
+<li>Binding port 80 on the node while Traefik already holds it.</li>
+<li>Opening ports only to the API and forgetting the kubelet.</li>
+<li>Skipping a cross node test after install.</li>
+<li>Disabling Flannel without installing another CNI.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k3s-edge/networking-ingress-and-ports-at-the-edge">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k3s-edge">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../high-availability-with-embedded-etcd/">Previous: High availability with embedded etcd</a> <a href="../storage-backups-and-upgrades/">Next: Storage, backups and upgrades</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

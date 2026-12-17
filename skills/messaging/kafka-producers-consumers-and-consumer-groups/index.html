@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka: producers, consumers and consumer groups | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure producers for durability and throughput, consumers for safe offset commits, and understand how consumer groups share partitions. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/kafka-producers-consumers-and-consumer-groups/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kafka: producers, consumers and consumer groups | Messaging and streaming">
+<meta property="og:description" content="Configure producers for durability and throughput, consumers for safe offset commits, and understand how consumer groups share partitions. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/kafka-producers-consumers-and-consumer-groups/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kafka: producers, consumers and consumer groups | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/kafka-producers-consumers-and-consumer-groups/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kafka: producers, consumers and consumer groups","description":"Configure producers for durability and throughput, consumers for safe offset commits, and understand how consumer groups share partitions.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>Kafka: producers, consumers and consumer groups</h1><p class="lede">Configure producers for durability and throughput, consumers for safe offset commits, and understand how consumer groups share partitions.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kafka clients carry much of the responsibility. A producer decides how durable a write must be; a consumer decides when its progress is saved. Wrong defaults in either quietly lose or repeat data.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Producer acknowledgements, idempotence and batching</li>
+<li>The consumer poll loop and offset commits</li>
+<li>Consumer groups, assignment and rebalances</li>
+<li>Settings that reduce rebalance trouble</li>
+</ul>
+<h2 id="producer-settings">Producer settings</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">acks</span>=<span class="hljs-string">all                    # wait for all in-sync replicas</span>
+<span class="hljs-attr">enable.idempotence</span>=<span class="hljs-string">true     # no duplicates from producer retries</span>
+<span class="hljs-attr">retries</span>=<span class="hljs-string">2147483647</span>
+<span class="hljs-attr">delivery.timeout.ms</span>=<span class="hljs-string">120000</span>
+<span class="hljs-attr">linger.ms</span>=<span class="hljs-string">10                # wait a little to build bigger batches</span>
+<span class="hljs-attr">batch.size</span>=<span class="hljs-string">65536</span>
+<span class="hljs-attr">compression.type</span>=<span class="hljs-string">lz4</span></code></pre></div>
+<p><code>acks=all</code> with <code>min.insync.replicas=2</code> means a record is acknowledged only after at least two replicas have it. <code>enable.idempotence</code> lets the broker discard duplicates caused by retries. Batching and compression raise throughput at the cost of a few milliseconds.</p>
+<h2 id="the-consumer-loop">The consumer loop</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">consumer = KafkaConsumer(<span class="hljs-string">&#x27;orders&#x27;</span>, group_id=<span class="hljs-string">&#x27;invoicer&#x27;</span>, enable_auto_commit=<span class="hljs-literal">False</span>)
+<span class="hljs-keyword">for</span> batch <span class="hljs-keyword">in</span> consumer:
+    handle(batch)            <span class="hljs-comment"># do the work first</span>
+    consumer.commit()        <span class="hljs-comment"># then record progress</span></code></pre></div>
+<p>Auto-commit can commit offsets for records you have not finished. Commit after processing for <strong>at-least-once</strong>; make <code>handle</code> idempotent so a replay after a crash is safe.</p>
+<h2 id="consumer-groups-and-rebalances">Consumer groups and rebalances</h2>
+<p>All consumers with the same <code>group.id</code> share a topic: a <strong>group coordinator</strong> broker assigns each partition to one member. When a member joins, leaves or stops sending heartbeats, the group <strong>rebalances</strong> and partitions move. During a classic rebalance, consumption pauses. Reduce the pain with <code>session.timeout.ms</code> and <code>max.poll.interval.ms</code> set to match real processing time, cooperative rebalancing, and <strong>static membership</strong> (<code>group.instance.id</code>) so a quick restart does not trigger a rebalance.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A consumer group sharing partitions</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="75.0"/><line x1="16.7" y1="75.0" x2="83.3" y2="25.0"/><line x1="16.7" y1="75.0" x2="83.3" y2="75.0"/><line x1="83.3" y1="25.0" x2="50.0" y2="75.0"/></svg><button type="button" class="dg-node k-queue" style="left:16.7%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Topic with 6 partitions</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Group coordinator</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Consumer 1</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Consumer 2</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Committed offsets</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Group coordinator to Consumer 1; 2, Group coordinator to Consumer 2; 3, Topic with 6 partitions to Consumer 1; 4, Topic with 6 partitions to Consumer 2; 5, Consumer 1 to Committed offsets.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Topic with 6 partitions <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The data to be read.</dd><dd><span class="dg-k">If it fails or is weak:</span> A hot partition makes one consumer slower than the rest.</dd></div><div class="dg-item"><dt>Group coordinator <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Assigns partitions and tracks heartbeats.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it is slow, rebalances take longer.</dd></div><div class="dg-item"><dt>Consumer 1 <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Reads partitions 0 to 2.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it stalls, the group sees lag on its partitions.</dd></div><div class="dg-item"><dt>Consumer 2 <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Reads partitions 3 to 5.</dd><dd><span class="dg-k">If it fails or is weak:</span> A crash triggers a rebalance for the whole group.</dd></div><div class="dg-item"><dt>Committed offsets <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The saved position for each partition.</dd><dd><span class="dg-k">If it fails or is weak:</span> Committing early loses records; late repeats them.</dd></div></dl></figure>
+<h2 id="incident-committed-before-it-was-done">Incident: Committed before it was done</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Offsets were auto-committed while a batch was still processing, and a crash lost 800 records.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kafka-consumer-groups.sh --describe --group invoicer</span><span class="ln out">orders 0  CURRENT-OFFSET 5000  LOG-END-OFFSET 5000  LAG 0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;select count(*) from invoices&quot;</span></span><span class="ln out">4200</span></code></pre></div>
+<p>Lag showed zero, which looked healthy, but 800 records had been marked as read and never processed. The team moved to manual commits after the write and added a count check between topic and table.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving enable.auto.commit on with slow processing</li>
+<li>acks=1 for data that must not be lost</li>
+<li>A poll interval shorter than the processing time, causing endless rebalances</li>
+<li>Running more consumers than partitions</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/kafka-producers-consumers-and-consumer-groups">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../kafka-topics-partitions-and-brokers/">Previous: Kafka: topics, partitions and brokers</a> <a href="../kafka-replication-isr-and-durability/">Next: Kafka: replication, ISR and durability</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

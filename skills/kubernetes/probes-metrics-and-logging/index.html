@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probes, metrics and logging on Kubernetes | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure liveness, readiness and startup probes correctly, collect resource and application metrics, and ship logs so a running cluster explains itself. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/probes-metrics-and-logging/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Probes, metrics and logging on Kubernetes | Kubernetes">
+<meta property="og:description" content="Configure liveness, readiness and startup probes correctly, collect resource and application metrics, and ship logs so a running cluster explains itself. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/probes-metrics-and-logging/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Probes, metrics and logging on Kubernetes | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/probes-metrics-and-logging/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Probes, metrics and logging on Kubernetes","description":"Configure liveness, readiness and startup probes correctly, collect resource and application metrics, and ship logs so a running cluster explains itself.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Probes, metrics and logging on Kubernetes</h1><p class="lede">Configure liveness, readiness and startup probes correctly, collect resource and application metrics, and ship logs so a running cluster explains itself.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kubernetes restarts failed containers and removes unready Pods from Services, but only if you tell it what &quot;failed&quot; and &quot;ready&quot; mean. It can also show a lot about what is going on, if you set up metrics and logs. Probes, metrics and logs are the sensory system of a cluster, and wrong settings here cause some of the most confusing outages.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The three probes and what each should check</li>
+<li>Probe settings that avoid restart storms</li>
+<li>Resource metrics, the metrics server and what autoscaling uses</li>
+<li>Application metrics and Prometheus scraping</li>
+<li>Logging patterns and what to collect</li>
+</ul>
+<h2 id="the-three-probes">The three probes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Probe</th>
+<th>Question</th>
+<th>On failure</th>
+</tr>
+</thead><tbody><tr>
+<td>Startup</td>
+<td>Has the app finished starting?</td>
+<td>Keeps other probes off; restarts if it never succeeds</td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>Can it serve traffic now?</td>
+<td>Removes the Pod from Service endpoints, no restart</td>
+</tr>
+<tr>
+<td>Liveness</td>
+<td>Is it stuck for good?</td>
+<td>Restarts the container</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">containers:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+    <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/api:1.8.2</span>
+    <span class="hljs-attr">ports:</span> [{ <span class="hljs-attr">containerPort:</span> <span class="hljs-number">8080</span> }]
+    <span class="hljs-attr">startupProbe:</span>
+      <span class="hljs-attr">httpGet:</span> { <span class="hljs-attr">path:</span> <span class="hljs-string">/healthz</span>, <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span> }
+      <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">failureThreshold:</span> <span class="hljs-number">30</span>        <span class="hljs-comment"># up to 150 seconds to start</span>
+    <span class="hljs-attr">readinessProbe:</span>
+      <span class="hljs-attr">httpGet:</span> { <span class="hljs-attr">path:</span> <span class="hljs-string">/ready</span>, <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span> }
+      <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">failureThreshold:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">livenessProbe:</span>
+      <span class="hljs-attr">httpGet:</span> { <span class="hljs-attr">path:</span> <span class="hljs-string">/healthz</span>, <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span> }
+      <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">10</span>
+      <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">failureThreshold:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">resources:</span>
+      <span class="hljs-attr">requests:</span> { <span class="hljs-attr">cpu:</span> <span class="hljs-string">200m</span>, <span class="hljs-attr">memory:</span> <span class="hljs-string">256Mi</span> }
+      <span class="hljs-attr">limits:</span> { <span class="hljs-attr">memory:</span> <span class="hljs-string">512Mi</span> }</code></pre></div>
+<p>Rules that prevent trouble:</p>
+<ul>
+<li>A liveness probe should check only the process itself (is the event loop alive?), never a dependency. If the database is down and liveness fails, every Pod restarts at once and the outage gets worse.</li>
+<li>Readiness may check dependencies the app cannot work without, but be careful: if all Pods become unready together, the Service has no endpoints.</li>
+<li>Use a startup probe for slow starters instead of a long <code>initialDelaySeconds</code>.</li>
+<li>Set timeouts shorter than the period, and thresholds that tolerate a short delay.</li>
+</ul>
+<h2 id="metrics">Metrics</h2>
+<p>The <strong>metrics server</strong> gives <code>kubectl top</code> and feeds the horizontal Pod autoscaler with CPU and memory use. It is not a monitoring system and keeps no history. For history and alerts, run Prometheus (or a compatible service) that scrapes:</p>
+<ul>
+<li>node and Pod resource use (cAdvisor, kubelet)</li>
+<li>cluster object state (<code>kube-state-metrics</code>: Pod phase, restarts, Deployment replicas)</li>
+<li>your applications, which expose <code>/metrics</code> and are discovered through annotations or <code>ServiceMonitor</code> objects</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pods -n shop --sort-by=memory</span><span class="ln out">NAME           CPU(cores)   MEMORY(bytes)</span><span class="ln out">api-7d9f-abc   180m         410Mi</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes | <span class="hljs-built_in">head</span> -c 200</span></code></pre></div>
+<p>Useful alerts: Pods restarting repeatedly, containers near their memory limit, Deployments with fewer available replicas than desired, nodes not ready, and persistent volumes nearly full.</p>
+<h2 id="logging">Logging</h2>
+<p>Applications write to standard output, and the node keeps the files under <code>/var/log/containers</code>. Those files are rotated and disappear with the Pod, so run a node-level agent (a DaemonSet such as Fluent Bit or Vector) that ships logs to central storage with labels for namespace, Pod and container. Also collect cluster events, because <code>kubectl get events</code> forgets after about an hour.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl logs deploy/api --since=15m --all-containers
+kubectl logs api-7d9f-abc --previous
+kubectl get events -A --sort-by=.lastTimestamp | <span class="hljs-built_in">tail</span> -20</code></pre></div>
+<p>Write structured logs with a request or trace id, and avoid logging secrets and personal data.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A liveness probe calls /health, which checks the database. The database goes down. What happens?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> All Pods fail liveness and are restarted repeatedly, which adds load and delays recovery once the database returns.</p><p>Keep liveness limited to the process. Put dependency checks in readiness, or in alerts.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Probes, metrics and logging on Kubernetes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">The three probes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Metrics</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Logging</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, The three probes to Metrics; 2, Metrics to Logging.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The three probes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rules that prevent trouble.</dd><dd><span class="dg-k">If it fails or is weak:</span> Liveness probes that check dependencies.</dd></div><div class="dg-item"><dt>Metrics <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The metrics server gives kubectl top and feeds the horizontal Pod autoscaler with CPU and memory use.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating the metrics server as monitoring.</dd></div><div class="dg-item"><dt>Logging <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Applications write to standard output, and the node keeps the files under /var/log/containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> No readiness probe, so traffic goes to Pods still starting.</dd></div></dl></figure>
+<h2 id="incident-the-restart-storm">Incident: the restart storm</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A short database failover causes every API Pod to restart, and the service stays down for ten minutes after the database is back.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l app=api</span><span class="ln out">api-7d9f-abc   0/1   Running   9 (20s ago)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod api-7d9f-abc | grep -A2 Liveness</span><span class="ln out">Liveness probe failed: HTTP probe failed with statuscode: 500</span></code></pre></div>
+<p>The liveness endpoint ran a database query. During failover it failed, all Pods were killed, and they then started together and overloaded the database. The team changed liveness to a simple process check, kept the database check in readiness with a lenient threshold, added a startup probe, and alerted on restart rate.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Liveness probes that check dependencies</li>
+<li>No readiness probe, so traffic goes to Pods still starting</li>
+<li>Treating the metrics server as monitoring</li>
+<li>Only collecting logs from Pods that still exist</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/probes-metrics-and-logging">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cka-cks-exam-strategy/">Previous: CKA and CKS exam strategy</a> <a href="../service-mesh-and-mtls/">Next: Service mesh, mutual TLS and traffic control</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantization and sizing a model for a GPU | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Estimate GPU memory for weights and cache, understand quantization formats and choose a precision that fits your quality and cost needs. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/quantization-and-model-sizing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Quantization and sizing a model for a GPU | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Estimate GPU memory for weights and cache, understand quantization formats and choose a precision that fits your quality and cost needs. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/quantization-and-model-sizing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Quantization and sizing a model for a GPU | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/quantization-and-model-sizing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Quantization and sizing a model for a GPU","description":"Estimate GPU memory for weights and cache, understand quantization formats and choose a precision that fits your quality and cost needs.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>Quantization and sizing a model for a GPU</h1><p class="lede">Estimate GPU memory for weights and cache, understand quantization formats and choose a precision that fits your quality and cost needs.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Before choosing a GPU, you need to know how much memory the model will take. Most surprises come from forgetting the cache and overhead. Quantization is the main lever for fitting larger models into smaller, cheaper hardware.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Calculating memory for weights</li>
+<li>Why the KV cache and overhead matter</li>
+<li>Common quantization formats and trade-offs</li>
+<li>Testing quality before you commit</li>
+</ul>
+<h2 id="the-memory-math">The memory math</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">weights_gb</span>(<span class="hljs-params">params_billion, bytes_per_param</span>):
+    <span class="hljs-keyword">return</span> params_billion * bytes_per_param
+
+<span class="hljs-keyword">for</span> name, b <span class="hljs-keyword">in</span> [(<span class="hljs-string">&quot;fp16&quot;</span>, <span class="hljs-number">2.0</span>), (<span class="hljs-string">&quot;int8&quot;</span>, <span class="hljs-number">1.0</span>), (<span class="hljs-string">&quot;int4&quot;</span>, <span class="hljs-number">0.5</span>)]:
+    <span class="hljs-built_in">print</span>(name, weights_gb(<span class="hljs-number">70</span>, b), <span class="hljs-string">&quot;GB for a 70B model&quot;</span>)</code></pre></div>
+<p>Weights for a 70B model are about 140 GB in FP16, 70 GB in INT8 and 35 GB at 4 bits. Add the <strong>KV cache</strong>, which grows with context length and concurrent requests, plus activations and runtime overhead. A rule of thumb is to keep 10 to 20 percent of GPU memory free and to budget the cache explicitly.</p>
+<h2 id="formats">Formats</h2>
+<ul>
+<li><strong>FP16 or BF16:</strong> the usual baseline, best quality, largest size.</li>
+<li><strong>FP8 and INT8:</strong> about half the memory with small quality loss on modern hardware.</li>
+<li><strong>4-bit (AWQ, GPTQ, GGUF variants):</strong> large savings, more quality risk, especially for small models and long reasoning.</li>
+</ul>
+<p>Lower precision also reduces memory traffic, which often improves token rate, because decoding is limited by memory bandwidth.</p>
+<h2 id="test-before-you-ship">Test before you ship</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># serve a quantized model and compare with the baseline on your own prompts</span>
+vllm serve ./llama-70b-awq --quantization awq --max-model-len 8192 --gpu-memory-utilization 0.90
+python eval_prompts.py --endpoint http://localhost:8000/v1 --<span class="hljs-built_in">set</span> support-tickets.jsonl</code></pre></div>
+<p>Use a task-specific evaluation set, not only public benchmarks. Compare accuracy, refusal behavior and formatting, and measure latency and throughput. Record the chosen format with the model version so everyone serves the same thing.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Quantization and sizing a model for a GPU fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">The memory math</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Formats</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Test before you ship</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, The memory math to Formats; 2, Formats to Test before you ship.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The memory math <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Weights for a 70B model are about 140 GB in FP16, 70 GB in INT8 and 35 GB at 4 bits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Counting weights but not the KV cache.</dd></div><div class="dg-item"><dt>Formats <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> FP16 or BF16: the usual baseline, best quality, largest size.</dd><dd><span class="dg-k">If it fails or is weak:</span> Filling GPU memory to 100 percent.</dd></div><div class="dg-item"><dt>Test before you ship <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Use a task-specific evaluation set, not only public benchmarks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Choosing a format using only public benchmarks.</dd></div></dl></figure>
+<h2 id="incident-out-of-memory-on-load">Incident: Out of memory on load</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A 70B model in FP16 could not load on one 80 GB GPU.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">torch.cuda.OutOfMemoryError: CUDA out of memory.</span><span class="ln out">Tried to allocate 1.88 GiB</span><span class="ln out">GPU 0 capacity 79.2 GiB, 1.1 GiB free</span></code></pre></div>
+<p>The team had counted only parameters and assumed it would fit. In FP16 the weights alone needed about 140 GB. They moved to a 4-bit format, reserved cache memory in the plan and verified quality on their ticket dataset before rollout.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Counting weights but not the KV cache</li>
+<li>Choosing a format using only public benchmarks</li>
+<li>Filling GPU memory to 100 percent</li>
+<li>Not recording which quantization is deployed</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/quantization-and-model-sizing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../monitoring-and-debugging-gpu-workloads/">Previous: Monitoring and debugging GPU workloads</a> <a href="../batching-kv-cache-and-throughput/">Next: Batching, KV cache and throughput</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

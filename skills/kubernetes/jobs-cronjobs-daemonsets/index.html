@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs, CronJobs, DaemonSets and StatefulSet patterns | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose the right workload controller for batch work, scheduled tasks and per-node agents, and configure retries, concurrency, history and cleanup. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/jobs-cronjobs-daemonsets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Jobs, CronJobs, DaemonSets and StatefulSet patterns | Kubernetes">
+<meta property="og:description" content="Choose the right workload controller for batch work, scheduled tasks and per-node agents, and configure retries, concurrency, history and cleanup. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/jobs-cronjobs-daemonsets/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Jobs, CronJobs, DaemonSets and StatefulSet patterns | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/jobs-cronjobs-daemonsets/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Jobs, CronJobs, DaemonSets and StatefulSet patterns","description":"Choose the right workload controller for batch work, scheduled tasks and per-node agents, and configure retries, concurrency, history and cleanup.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Jobs, CronJobs, DaemonSets and StatefulSet patterns</h1><p class="lede">Choose the right workload controller for batch work, scheduled tasks and per-node agents, and configure retries, concurrency, history and cleanup.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Not every workload is a web server that runs forever. Database migrations run once, reports run nightly, and log collectors must run on every node. Kubernetes has a controller for each pattern, and picking the wrong one produces duplicated work, missed runs or Pods that never finish.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Jobs for run-to-completion work, with retries and parallelism</li>
+<li>CronJobs for scheduled work, and their concurrency and history settings</li>
+<li>DaemonSets for one Pod per node</li>
+<li>How to pick between Deployment, StatefulSet, Job and DaemonSet</li>
+</ul>
+<h2 id="jobs">Jobs</h2>
+<p>A <strong>Job</strong> creates Pods and keeps retrying until a set number complete successfully. The Pod&#39;s restart policy must be <code>Never</code> or <code>OnFailure</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">batch/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Job</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">db-migrate</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">backoffLimit:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">activeDeadlineSeconds:</span> <span class="hljs-number">600</span>
+  <span class="hljs-attr">ttlSecondsAfterFinished:</span> <span class="hljs-number">3600</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">restartPolicy:</span> <span class="hljs-string">Never</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">migrate</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/shop/api:1.8.2</span>
+          <span class="hljs-attr">command:</span> [<span class="hljs-string">&quot;python&quot;</span>, <span class="hljs-string">&quot;manage.py&quot;</span>, <span class="hljs-string">&quot;migrate&quot;</span>]
+          <span class="hljs-attr">envFrom:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">secretRef:</span>
+                <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span></code></pre></div>
+<p><code>backoffLimit</code> caps retries before the Job is marked failed. <code>activeDeadlineSeconds</code> kills a Job that runs too long. <code>ttlSecondsAfterFinished</code> deletes the finished Job and its Pods automatically, so completed objects do not accumulate. For parallel work, set <code>completions</code> and <code>parallelism</code>, for example 10 completions with 3 running at a time.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl apply -f job.yaml</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get <span class="hljs-built_in">jobs</span> -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs job/db-migrate -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe job db-migrate -n shop | <span class="hljs-built_in">tail</span> -8</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">wait</span> --<span class="hljs-keyword">for</span>=condition=complete job/db-migrate -n shop --<span class="hljs-built_in">timeout</span>=300s</span></code></pre></div>
+<h2 id="cronjobs">CronJobs</h2>
+<p>A <strong>CronJob</strong> creates a Job on a schedule, using the same five-field syntax as cron.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">batch/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">CronJob</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">nightly-report</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;30 2 * * *&quot;</span>
+  <span class="hljs-attr">timeZone:</span> <span class="hljs-string">&quot;Etc/UTC&quot;</span>
+  <span class="hljs-attr">concurrencyPolicy:</span> <span class="hljs-string">Forbid</span>
+  <span class="hljs-attr">startingDeadlineSeconds:</span> <span class="hljs-number">600</span>
+  <span class="hljs-attr">successfulJobsHistoryLimit:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">failedJobsHistoryLimit:</span> <span class="hljs-number">5</span>
+  <span class="hljs-attr">jobTemplate:</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">backoffLimit:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">template:</span>
+        <span class="hljs-attr">spec:</span>
+          <span class="hljs-attr">restartPolicy:</span> <span class="hljs-string">OnFailure</span>
+          <span class="hljs-attr">containers:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">report</span>
+              <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/shop/report:2.4.0</span>
+              <span class="hljs-attr">args:</span> [<span class="hljs-string">&quot;--date&quot;</span>, <span class="hljs-string">&quot;yesterday&quot;</span>]</code></pre></div>
+<p><code>concurrencyPolicy</code> decides what happens if the previous run is still going: <code>Allow</code> runs them together, <code>Forbid</code> skips the new one, and <code>Replace</code> kills the old one. Use <code>Forbid</code> for most jobs. <code>startingDeadlineSeconds</code> lets a missed run start late within the window. History limits keep recent Jobs around so you can read their logs.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get cronjob -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl create job manual-report --from=cronjob/nightly-report -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl patch cronjob nightly-report -n shop -p <span class="hljs-string">&#x27;{&quot;spec&quot;:{&quot;suspend&quot;:true}}&#x27;</span></span></code></pre></div>
+<h2 id="daemonsets">DaemonSets</h2>
+<p>A <strong>DaemonSet</strong> runs one Pod on every node, or on every node that matches a selector. New nodes get the Pod automatically, and removed nodes lose it. Typical uses are log shippers, metric exporters, storage drivers and network plugins.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">DaemonSet</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">node-exporter</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">monitoring</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">node-exporter</span>
+  <span class="hljs-attr">updateStrategy:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">RollingUpdate</span>
+    <span class="hljs-attr">rollingUpdate:</span>
+      <span class="hljs-attr">maxUnavailable:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">metadata:</span>
+      <span class="hljs-attr">labels:</span>
+        <span class="hljs-attr">app:</span> <span class="hljs-string">node-exporter</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">tolerations:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">operator:</span> <span class="hljs-string">Exists</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">exporter</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-string">prom/node-exporter:v1.8.2</span>
+          <span class="hljs-attr">ports:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">containerPort:</span> <span class="hljs-number">9100</span>
+              <span class="hljs-attr">hostPort:</span> <span class="hljs-number">9100</span></code></pre></div>
+<p>Because control-plane nodes and special nodes carry taints, a DaemonSet needs <code>tolerations</code> to run there. Use resource requests so an agent cannot starve the workloads it monitors.</p>
+<h2 id="picking-the-right-controller">Picking the right controller</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Need</th>
+<th>Use</th>
+</tr>
+</thead><tbody><tr>
+<td>Stateless service, interchangeable replicas</td>
+<td>Deployment</td>
+</tr>
+<tr>
+<td>Stable identity and storage per replica</td>
+<td>StatefulSet</td>
+</tr>
+<tr>
+<td>Run to completion once</td>
+<td>Job</td>
+</tr>
+<tr>
+<td>Run on a schedule</td>
+<td>CronJob</td>
+</tr>
+<tr>
+<td>One copy per node</td>
+<td>DaemonSet</td>
+</tr>
+</tbody></table></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Jobs, CronJobs, DaemonSets and StatefulSet... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Jobs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CronJobs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DaemonSets</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Picking the right controller</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Jobs to CronJobs; 2, CronJobs to DaemonSets; 3, DaemonSets to Picking the right controller.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Jobs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A Job creates Pods and keeps retrying until a set number complete successfully.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using restartPolicy: Always in a Job template, which is invalid.</dd></div><div class="dg-item"><dt>CronJobs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A CronJob creates a Job on a schedule, using the same five-field syntax as cron.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming CronJob times are in your local timezone.</dd></div><div class="dg-item"><dt>DaemonSets <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A DaemonSet runs one Pod on every node, or on every node that matches a selector.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting tolerations so a DaemonSet misses tainted nodes.</dd></div><div class="dg-item"><dt>Picking the right controller <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-report-that-ran-twice-and-doubled-the-invoices">Incident: the report that ran twice and doubled the invoices</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly invoicing CronJob takes longer than usual because of a slow database. At the next scheduled time the controller starts a second Job while the first is still running. Both read the same unprocessed invoices and customers are billed twice.</p>
+</aside>
+<p>The default <code>concurrencyPolicy: Allow</code> permits overlap, and the job was not idempotent. Inspect and fix:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get <span class="hljs-built_in">jobs</span> -n billing --sort-by=.metadata.creationTimestamp | <span class="hljs-built_in">tail</span> -3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get cronjob invoicing -n billing -o jsonpath=<span class="hljs-string">&#x27;{.spec.concurrencyPolicy}&#x27;</span></span><span class="ln out">Allow</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl patch cronjob invoicing -n billing -p <span class="hljs-string">&#x27;{&quot;spec&quot;:{&quot;concurrencyPolicy&quot;:&quot;Forbid&quot;}}&#x27;</span></span></code></pre></div>
+<p>Set <code>Forbid</code>, make the work idempotent by marking each invoice as claimed in a transaction, add an <code>activeDeadlineSeconds</code>, and alert if a run takes longer than expected.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using <code>restartPolicy: Always</code> in a Job template, which is invalid</li>
+<li>Leaving finished Jobs forever instead of setting a TTL</li>
+<li>Allowing overlap on jobs that are not idempotent</li>
+<li>Forgetting tolerations so a DaemonSet misses tainted nodes</li>
+<li>Assuming CronJob times are in your local timezone</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/jobs-cronjobs-daemonsets">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../storage/">Previous: Storage and StatefulSets</a> <a href="../resources-and-quotas/">Next: Resource requests, limits, QoS and quotas</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

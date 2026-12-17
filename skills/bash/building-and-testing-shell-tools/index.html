@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building and testing shell tools | Shell scripting | MARGA by EknathaLabs</title>
+<meta name="description" content="Turn a script into a small tool with options, help text, exit codes and tests using getopts, shellcheck and bats, and run them automatically. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/bash/building-and-testing-shell-tools/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Building and testing shell tools | Shell scripting">
+<meta property="og:description" content="Turn a script into a small tool with options, help text, exit codes and tests using getopts, shellcheck and bats, and run them automatically. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/bash/building-and-testing-shell-tools/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Building and testing shell tools | Shell scripting","item":"https://marga.eknathalabs.com/skills/bash/building-and-testing-shell-tools/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Building and testing shell tools","description":"Turn a script into a small tool with options, help text, exit codes and tests using getopts, shellcheck and bats, and run them automatically.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Shell scripting","url":"https://marga.eknathalabs.com/skills/bash/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Shell scripting</a></p><h1>Building and testing shell tools</h1><p class="lede">Turn a script into a small tool with options, help text, exit codes and tests using getopts, shellcheck and bats, and run them automatically.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A script that only its author understands becomes a risk the day that person is away. A small tool has a clear interface: options, a help message, meaningful exit codes, and tests. Bash is not the best language for large programs, but a few good habits make shell tools reliable enough to share with a team.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Parsing options with <code>getopts</code></li>
+<li>A standard script layout with functions and a <code>main</code></li>
+<li>Exit codes and error messages</li>
+<li>Testing with <code>bats</code> and checking with <code>shellcheck</code></li>
+<li>Making scripts safe to source and to run twice</li>
+</ul>
+<h2 id="layout">Layout</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-meta">#!/usr/bin/env bash</span>
+<span class="hljs-built_in">set</span> -Eeuo pipefail
+
+<span class="hljs-function"><span class="hljs-title">usage</span></span>() { <span class="hljs-built_in">cat</span> &lt;&lt;<span class="hljs-string">&#x27;EOF&#x27;</span>
+Usage: rotate.sh [-d DIR] [-k DAYS] [-n]
+  -d DIR   directory to clean (required)
+  -k DAYS  keep files newer than DAYS (default 14)
+  -n       dry run, only <span class="hljs-built_in">print</span> what would be removed
+EOF
+}
+
+<span class="hljs-function"><span class="hljs-title">main</span></span>() {
+  <span class="hljs-built_in">local</span> <span class="hljs-built_in">dir</span>=<span class="hljs-string">&quot;&quot;</span> keep=14 dry=0 opt
+  <span class="hljs-keyword">while</span> <span class="hljs-built_in">getopts</span> <span class="hljs-string">&quot;:d:k:nh&quot;</span> opt; <span class="hljs-keyword">do</span>
+    <span class="hljs-keyword">case</span> <span class="hljs-variable">$opt</span> <span class="hljs-keyword">in</span>
+      d) <span class="hljs-built_in">dir</span>=<span class="hljs-variable">$OPTARG</span> ;;
+      k) keep=<span class="hljs-variable">$OPTARG</span> ;;
+      n) dry=1 ;;
+      h) usage; <span class="hljs-built_in">return</span> 0 ;;
+      :) <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;option -<span class="hljs-variable">$OPTARG</span> needs a value&quot;</span> &gt;&amp;2; <span class="hljs-built_in">return</span> 64 ;;
+      *) usage &gt;&amp;2; <span class="hljs-built_in">return</span> 64 ;;
+    <span class="hljs-keyword">esac</span>
+  <span class="hljs-keyword">done</span>
+  [[ -n <span class="hljs-variable">$dir</span> &amp;&amp; -d <span class="hljs-variable">$dir</span> ]] || { <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;error: -d must be an existing directory&quot;</span> &gt;&amp;2; <span class="hljs-built_in">return</span> 64; }
+  [[ <span class="hljs-variable">$keep</span> =~ ^[0-9]+$ ]] || { <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;error: -k must be a number&quot;</span> &gt;&amp;2; <span class="hljs-built_in">return</span> 64; }
+  <span class="hljs-keyword">if</span> (( dry )); <span class="hljs-keyword">then</span>
+    find <span class="hljs-string">&quot;<span class="hljs-variable">$dir</span>&quot;</span> -<span class="hljs-built_in">type</span> f -mtime <span class="hljs-string">&quot;+<span class="hljs-variable">$keep</span>&quot;</span> -<span class="hljs-built_in">print</span>
+  <span class="hljs-keyword">else</span>
+    find <span class="hljs-string">&quot;<span class="hljs-variable">$dir</span>&quot;</span> -<span class="hljs-built_in">type</span> f -mtime <span class="hljs-string">&quot;+<span class="hljs-variable">$keep</span>&quot;</span> -delete
+  <span class="hljs-keyword">fi</span>
+}
+
+<span class="hljs-keyword">if</span> [[ <span class="hljs-variable">${BASH_SOURCE[0]}</span> == <span class="hljs-string">&quot;<span class="hljs-variable">$0</span>&quot;</span> ]]; <span class="hljs-keyword">then</span> main <span class="hljs-string">&quot;<span class="hljs-variable">$@</span>&quot;</span>; <span class="hljs-keyword">fi</span></code></pre></div>
+<p>Putting logic in functions and calling <code>main</code> only when the file is run (not sourced) lets tests load the functions without running the tool.</p>
+<h2 id="exit-codes-and-messages">Exit codes and messages</h2>
+<p>Use 0 for success, 1 for a general failure and 64 for a usage error (the convention from <code>sysexits</code>). Send errors to standard error (<code>&gt;&amp;2</code>) and normal output to standard output, so pipelines keep working. Make the message say what was wrong and what the user can do.</p>
+<h2 id="tests-with-bats">Tests with bats</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">#!/usr/bin/env bats
+
+setup() { TMP=$(mktemp -d); touch -d &#x27;30 days ago&#x27; &quot;$TMP/old.log&quot;; touch &quot;$TMP/new.log&quot;; }
+teardown() { rm -rf &quot;$TMP&quot;; }
+
+@test &quot;dry run lists old files and keeps them&quot; {
+  run ./rotate.sh -d &quot;$TMP&quot; -k 14 -n
+  [ &quot;$status&quot; -eq 0 ]
+  [[ &quot;$output&quot; == *old.log* ]]
+  [ -e &quot;$TMP/old.log&quot; ]
+}
+
+@test &quot;missing directory is a usage error&quot; {
+  run ./rotate.sh -d /nope
+  [ &quot;$status&quot; -eq 64 ]
+}</code></pre></div>
+<p>Run <code>shellcheck rotate.sh</code> and <code>bats tests/</code> in your pipeline. Use a temporary directory for test data and never point tests at real paths.</p>
+<h2 id="idempotence-and-safety">Idempotence and safety</h2>
+<p>A tool you may run twice should give the same result the second time. Prefer <code>mkdir -p</code>, <code>ln -sfn</code>, and checks such as &quot;does it exist&quot; before changes. Provide a dry-run option for anything destructive, and print what you are about to do.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A script is run with an option it does not know. What should it do?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Print a usage message to standard error and exit with a non-zero code such as 64.</p><p>Silent success hides mistakes. A clear message and a non-zero exit let callers and pipelines react.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Building and testing shell tools fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Layout</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Exit codes and messages</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tests with bats</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Idempotence and safety</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Layout to Exit codes and messages; 2, Exit codes and messages to Tests with bats; 3, Tests with bats to Idempotence and safety.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Layout <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Putting logic in functions and calling main only when the file is run (not sourced) lets tests load the functions without running the tool.</dd><dd><span class="dg-k">If it fails or is weak:</span> No validation of required options.</dd></div><div class="dg-item"><dt>Exit codes and messages <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Use 0 for success, 1 for a general failure and 64 for a usage error (the convention from sysexits).</dd><dd><span class="dg-k">If it fails or is weak:</span> Mixing messages and results on standard output.</dd></div><div class="dg-item"><dt>Tests with bats <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Run shellcheck rotate.sh and bats tests/ in your pipeline.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tests that touch real directories.</dd></div><div class="dg-item"><dt>Idempotence and safety <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A tool you may run twice should give the same result the second time.</dd><dd><span class="dg-k">If it fails or is weak:</span> No dry-run mode for destructive tools.</dd></div></dl></figure>
+<h2 id="incident-the-cleanup-that-ran-with-the-wrong-variable">Incident: the cleanup that ran with the wrong variable</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cleanup script deletes the wrong directory because a path variable was empty after a typo in an option name.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>./clean.sh --dri /data/tmp</span><span class="ln out">removing files under /</span></code></pre></div>
+<p>The tool ignored unknown options and fell back to an empty directory value. The rewrite validated every option, required <code>-d</code> to be an existing directory, refused to run on <code>/</code>, offered a dry run, and had tests for each of these cases.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No validation of required options</li>
+<li>Mixing messages and results on standard output</li>
+<li>Tests that touch real directories</li>
+<li>No dry-run mode for destructive tools</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/bash/building-and-testing-shell-tools">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/bash">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../arrays-and-parameter-expansion/">Previous: Arrays, associative arrays and parameter expansion</a> <a href="../temporary-files-and-atomic-writes/">Next: Temporary files, locks and atomic writes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

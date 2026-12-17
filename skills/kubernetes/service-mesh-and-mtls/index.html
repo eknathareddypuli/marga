@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service mesh, mutual TLS and traffic control | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand what a service mesh adds to a cluster, how sidecar and sidecarless data planes work, how mutual TLS and traffic policies are applied, and when a mesh is not worth its cost. Free lesson.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/service-mesh-and-mtls/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Service mesh, mutual TLS and traffic control | Kubernetes">
+<meta property="og:description" content="Understand what a service mesh adds to a cluster, how sidecar and sidecarless data planes work, how mutual TLS and traffic policies are applied, and when a mesh is not worth its cost. Free lesson.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/service-mesh-and-mtls/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Service mesh, mutual TLS and traffic control | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/service-mesh-and-mtls/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Service mesh, mutual TLS and traffic control","description":"Understand what a service mesh adds to a cluster, how sidecar and sidecarless data planes work, how mutual TLS and traffic policies are applied, and when a mesh is not worth its cost.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Service mesh, mutual TLS and traffic control</h1><p class="lede">Understand what a service mesh adds to a cluster, how sidecar and sidecarless data planes work, how mutual TLS and traffic policies are applied, and when a mesh is not worth its cost.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>As services multiply, the same needs appear in all of them: encrypt traffic between services, know who is calling whom, retry failed calls sensibly, and shift traffic gradually between versions. A service mesh moves these concerns out of application code and into the platform. It is powerful and it is costly, so you should know both sides.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a mesh adds: identity, encryption, traffic control and telemetry</li>
+<li>Data plane and control plane</li>
+<li>Mutual TLS and authorization policy</li>
+<li>Traffic splitting, retries and timeouts</li>
+<li>The cost: complexity, resources and debugging</li>
+</ul>
+<h2 id="parts-of-a-mesh">Parts of a mesh</h2>
+<p>The <strong>data plane</strong> is a set of proxies that handle service-to-service traffic. In the sidecar model each Pod gets a proxy container (often Envoy); newer designs use a per-node proxy or an eBPF-based approach to avoid a sidecar in every Pod. The <strong>control plane</strong> (Istio, Linkerd, Cilium service mesh and others) configures the proxies, issues certificates and collects telemetry.</p>
+<p>Applications keep making plain calls to <code>http://payments</code>; the proxy intercepts and adds behaviour.</p>
+<h2 id="mutual-tls-and-identity">Mutual TLS and identity</h2>
+<p>With mutual TLS (mTLS) both sides present certificates, so each service knows who is calling and the traffic is encrypted. The mesh gives each workload an identity (for example, based on its Kubernetes service account) and rotates short-lived certificates automatically. You get encryption between services without changing code.</p>
+<p>On top of identity you can write authorization rules: only the <code>checkout</code> workload may call <code>POST /charge</code> on <code>payments</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">security.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">AuthorizationPolicy</span>
+<span class="hljs-attr">metadata:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">payments-allow-checkout</span>, <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span> }
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span> { <span class="hljs-attr">matchLabels:</span> { <span class="hljs-attr">app:</span> <span class="hljs-string">payments</span> } }
+  <span class="hljs-attr">action:</span> <span class="hljs-string">ALLOW</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">from:</span> [{ <span class="hljs-attr">source:</span> { <span class="hljs-attr">principals:</span> [<span class="hljs-string">&quot;cluster.local/ns/shop/sa/checkout&quot;</span>] } }]
+      <span class="hljs-attr">to:</span>   [{ <span class="hljs-attr">operation:</span> { <span class="hljs-attr">methods:</span> [<span class="hljs-string">&quot;POST&quot;</span>], <span class="hljs-attr">paths:</span> [<span class="hljs-string">&quot;/charge&quot;</span>] } }]</code></pre></div>
+<p>Roll out mTLS in permissive mode first (accept both plain and mTLS), check that nothing still sends plain traffic, then switch to strict.</p>
+<h2 id="traffic-control">Traffic control</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.istio.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualService</span>
+<span class="hljs-attr">metadata:</span> { <span class="hljs-attr">name:</span> <span class="hljs-string">reviews</span> }
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">hosts:</span> [<span class="hljs-string">reviews</span>]
+  <span class="hljs-attr">http:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">route:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span> { <span class="hljs-attr">host:</span> <span class="hljs-string">reviews</span>, <span class="hljs-attr">subset:</span> <span class="hljs-string">v1</span> }
+          <span class="hljs-attr">weight:</span> <span class="hljs-number">90</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">destination:</span> { <span class="hljs-attr">host:</span> <span class="hljs-string">reviews</span>, <span class="hljs-attr">subset:</span> <span class="hljs-string">v2</span> }
+          <span class="hljs-attr">weight:</span> <span class="hljs-number">10</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-string">2s</span>
+      <span class="hljs-attr">retries:</span> { <span class="hljs-attr">attempts:</span> <span class="hljs-number">2</span>, <span class="hljs-attr">perTryTimeout:</span> <span class="hljs-string">500ms</span>, <span class="hljs-attr">retryOn:</span> <span class="hljs-string">&quot;5xx,connect-failure&quot;</span> }</code></pre></div>
+<p>This sends 10 percent of traffic to version 2, with a timeout and limited retries. Be careful with retries: they multiply load during an outage (a retry storm) and are only safe for requests that can be repeated. Circuit breaking and outlier detection remove failing instances from rotation.</p>
+<h2 id="telemetry">Telemetry</h2>
+<p>Because proxies see every call, the mesh can report request rate, errors and latency per service pair without code changes, and can create trace spans. Applications must still pass trace headers along for full traces.</p>
+<h2 id="the-cost">The cost</h2>
+<ul>
+<li>Extra resources: each sidecar uses CPU and memory, and adds a little latency.</li>
+<li>More moving parts to upgrade, and a new class of failures (certificate expiry, proxy misconfiguration).</li>
+<li>Debugging has another layer: a 503 may come from the proxy, not the app.</li>
+<li>Skills: the team must understand the mesh.</li>
+</ul>
+<p>A mesh pays off with many services, strict security needs (mTLS everywhere, fine-grained policy) or frequent progressive delivery. For a handful of services, simpler tools may be enough: network policies, an ingress controller, and application-level TLS.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You switch a namespace to strict mTLS and a legacy job outside the mesh can no longer reach a service. Why?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The job sends plain traffic and has no mesh certificate, and strict mode rejects connections that are not mutual TLS.</p><p>Use permissive mode while migrating, find non-mesh clients from telemetry, then enable strict.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Service mesh, mutual TLS and traffic control fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Parts of a mesh</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Mutual TLS and identity</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Traffic control</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Telemetry</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The cost</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Parts of a mesh to Mutual TLS and identity; 2, Mutual TLS and identity to Traffic control; 3, Traffic control to Telemetry; 4, Telemetry to The cost.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Parts of a mesh <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The data plane is a set of proxies that handle service-to-service traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert on mesh certificate expiry.</dd></div><div class="dg-item"><dt>Mutual TLS and identity <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> With mutual TLS (mTLS) both sides present certificates, so each service knows who is calling and the traffic is encrypted.</dd><dd><span class="dg-k">If it fails or is weak:</span> Enabling strict mTLS without migration.</dd></div><div class="dg-item"><dt>Traffic control <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> This sends 10 percent of traffic to version 2, with a timeout and limited retries.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unlimited retries.</dd></div><div class="dg-item"><dt>Telemetry <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Because proxies see every call, the mesh can report request rate, errors and latency per service pair without code changes, and can create trace spans.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adopting a mesh for two services.</dd></div><div class="dg-item"><dt>The cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Extra resources: each sidecar uses CPU and memory, and adds a little latency.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-certificate-that-expired-inside-the-mesh">Incident: the certificate that expired inside the mesh</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At 02:10 many internal calls fail with 503 and &quot;upstream connect error&quot;, but applications look healthy.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>istioctl proxy-status | <span class="hljs-built_in">head</span> -3</span><span class="ln out">NAME                CLUSTER  CDS     LDS     EDS     RDS</span><span class="ln out">api-7d9f.shop       prod     STALE   STALE   STALE   STALE</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/istiod -n istio-system --since=1h | grep -i cert</span><span class="ln out">x509: certificate has expired</span></code></pre></div>
+<p>The mesh&#39;s root certificate had expired because rotation had been left manual. Proxies could not get new configuration or certificates. The team issued a new root, rolled the control plane and proxies, and then automated rotation with an alert on certificate expiry 30 days ahead.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enabling strict mTLS without migration</li>
+<li>Unlimited retries</li>
+<li>No alert on mesh certificate expiry</li>
+<li>Adopting a mesh for two services</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/service-mesh-and-mtls">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../probes-metrics-and-logging/">Previous: Probes, metrics and logging on Kubernetes</a> <a href="../network-policies-in-practice/">Next: Network policies in practice</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pods, Deployments and probes | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Write a production-shaped Deployment with resource requests, health probes and a safe rolling update, and roll it back when it fails. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/pods-and-deployments/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Pods, Deployments and probes | Kubernetes">
+<meta property="og:description" content="Write a production-shaped Deployment with resource requests, health probes and a safe rolling update, and roll it back when it fails. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/pods-and-deployments/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Pods, Deployments and probes | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/pods-and-deployments/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Pods, Deployments and probes","description":"Write a production-shaped Deployment with resource requests, health probes and a safe rolling update, and roll it back when it fails.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Pods, Deployments and probes</h1><p class="lede">Write a production-shaped Deployment with resource requests, health probes and a safe rolling update, and roll it back when it fails.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Deployment that merely &quot;runs the container&quot; is a Deployment that will hurt you. It will receive traffic before it is ready, hog or starve its neighbours, and roll out a broken version to every replica. Resource settings, probes and an update strategy turn a demo into something you can operate.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The anatomy of a Pod and a Deployment</li>
+<li>Requests and limits, and what each does</li>
+<li>Readiness, liveness and startup probes</li>
+<li>Rolling updates, rollbacks and rollout status</li>
+</ul>
+<h2 id="a-production-shaped-deployment">A production-shaped Deployment</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">replicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">strategy:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">RollingUpdate</span>
+    <span class="hljs-attr">rollingUpdate:</span>
+      <span class="hljs-attr">maxUnavailable:</span> <span class="hljs-number">0</span>
+      <span class="hljs-attr">maxSurge:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">metadata:</span>
+      <span class="hljs-attr">labels:</span>
+        <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/shop-api:1.8.2</span>
+          <span class="hljs-attr">ports:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">containerPort:</span> <span class="hljs-number">8080</span>
+          <span class="hljs-attr">resources:</span>
+            <span class="hljs-attr">requests:</span>
+              <span class="hljs-attr">cpu:</span> <span class="hljs-string">100m</span>
+              <span class="hljs-attr">memory:</span> <span class="hljs-string">128Mi</span>
+            <span class="hljs-attr">limits:</span>
+              <span class="hljs-attr">memory:</span> <span class="hljs-string">256Mi</span>
+          <span class="hljs-attr">readinessProbe:</span>
+            <span class="hljs-attr">httpGet:</span>
+              <span class="hljs-attr">path:</span> <span class="hljs-string">/healthz/ready</span>
+              <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span>
+            <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">5</span>
+            <span class="hljs-attr">failureThreshold:</span> <span class="hljs-number">3</span>
+          <span class="hljs-attr">livenessProbe:</span>
+            <span class="hljs-attr">httpGet:</span>
+              <span class="hljs-attr">path:</span> <span class="hljs-string">/healthz/live</span>
+              <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span>
+            <span class="hljs-attr">initialDelaySeconds:</span> <span class="hljs-number">10</span>
+            <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">10</span></code></pre></div>
+<p>The <code>selector</code> must match the Pod template&#39;s labels; that link is how the Deployment knows which Pods it owns. Apply it with <code>kubectl apply -f shop-api.yaml</code>.</p>
+<h2 id="requests-and-limits">Requests and limits</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Setting</th>
+<th>Meaning</th>
+<th>Effect</th>
+</tr>
+</thead><tbody><tr>
+<td><code>requests</code></td>
+<td>What the container is guaranteed</td>
+<td>The scheduler uses it to place the Pod</td>
+</tr>
+<tr>
+<td><code>limits.memory</code></td>
+<td>A hard ceiling</td>
+<td>Exceeding it gets the container killed (OOMKilled)</td>
+</tr>
+<tr>
+<td><code>limits.cpu</code></td>
+<td>A throttle</td>
+<td>Exceeding it slows the container; it is not killed</td>
+</tr>
+</tbody></table></div>
+<p>Set a memory request near typical use and a memory limit with headroom. Many teams omit CPU limits to avoid throttling while still setting CPU requests. Without requests the scheduler is guessing, and nodes become overcommitted.</p>
+<h2 id="probes">Probes</h2>
+<p>Probes let Kubernetes ask your application how it is doing. They answer three different questions:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Probe</th>
+<th>Question</th>
+<th>Failure action</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Readiness</strong></td>
+<td>Can you take traffic right now?</td>
+<td>Pod removed from Service endpoints, not restarted</td>
+</tr>
+<tr>
+<td><strong>Liveness</strong></td>
+<td>Are you stuck beyond recovery?</td>
+<td>Container restarted</td>
+</tr>
+<tr>
+<td><strong>Startup</strong></td>
+<td>Have you finished starting?</td>
+<td>Holds off the other probes until it passes</td>
+</tr>
+</tbody></table></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Do not make a liveness probe depend on a database or another service. If the database is slow, every Pod fails its liveness check, all restart together, and a partial slowdown becomes a full outage. Liveness should only check the process itself.</p>
+</aside>
+<h2 id="rolling-updates-and-rollbacks">Rolling updates and rollbacks</h2>
+<p>With <code>maxUnavailable: 0</code> and <code>maxSurge: 1</code>, Kubernetes starts one new Pod, waits until it is <strong>ready</strong>, then removes one old Pod, and repeats. Readiness probes are therefore what stop a broken version from replacing a working one.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">set</span> image deployment/shop-api api=registry.example.com/shop-api:1.9.0 -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout status deployment/shop-api -n shop</span><span class="ln out">Waiting for deployment &quot;shop-api&quot; rollout to finish: 1 out of 3 new replicas have been updated...</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout <span class="hljs-built_in">history</span> deployment/shop-api -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout undo deployment/shop-api -n shop</span><span class="ln out">deployment.apps/shop-api rolled back</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Pods, Deployments and probes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A production-shaped Deployment</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Requests and limits</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Probes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rolling updates and rollbacks</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A production-shaped Deployment to Requests and limits; 2, Requests and limits to Probes; 3, Probes to Rolling updates and rollbacks.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A production-shaped Deployment <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The selector must match the Pod template's labels; that link is how the Deployment knows which Pods it owns.</dd><dd><span class="dg-k">If it fails or is weak:</span> Selector and template labels that do not match.</dd></div><div class="dg-item"><dt>Requests and limits <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Set a memory request near typical use and a memory limit with headroom.</dd><dd><span class="dg-k">If it fails or is weak:</span> No memory limit, or a limit equal to average use.</dd></div><div class="dg-item"><dt>Probes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Probes let Kubernetes ask your application how it is doing.</dd><dd><span class="dg-k">If it fails or is weak:</span> No readiness probe, so traffic arrives before the app can handle it.</dd></div><div class="dg-item"><dt>Rolling updates and rollbacks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With maxUnavailable: 0 and maxSurge: 1, Kubernetes starts one new Pod, waits until it is ready, then removes one old Pod, and repeats.</dd><dd><span class="dg-k">If it fails or is weak:</span> Liveness probes that check dependencies.</dd></div></dl></figure>
+<h2 id="incident-a-bad-release-stalls-halfway">Incident: a bad release stalls halfway</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After deploying 1.9.0, <code>rollout status</code> hangs. Users are fine, but the release never finishes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -l app=shop-api</span><span class="ln out">NAME                        READY   STATUS    RESTARTS   AGE</span><span class="ln out">shop-api-6d8f7c9b5-aaaaa    1/1     Running   0          2d</span><span class="ln out">shop-api-6d8f7c9b5-bbbbb    1/1     Running   0          2d</span><span class="ln out">shop-api-6d8f7c9b5-ccccc    1/1     Running   0          2d</span><span class="ln out">shop-api-84c6b7d4f-ddddd    0/1     Running   0          4m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod shop-api-84c6b7d4f-ddddd -n shop | <span class="hljs-built_in">tail</span> -5</span><span class="ln out">  Warning  Unhealthy  3m  kubelet  Readiness probe failed: HTTP probe failed with statuscode: 503</span></code></pre></div>
+<p>The new Pod runs but never becomes ready, so the rollout cannot continue. This is the strategy working as designed: the three healthy old Pods keep serving and users noticed nothing. Look at its logs (<code>kubectl logs shop-api-84c6b7d4f-ddddd -n shop</code>), find the cause, then either ship a fix or abandon the release with <code>kubectl rollout undo</code>. After a failed attempt, <code>kubectl rollout status</code> returns an error once the progress deadline passes, which your pipeline can use to fail the deploy automatically.</p>
+<h2 id="predict-the-rollout">Predict the rollout</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A Deployment has 3 replicas, maxUnavailable 1 and maxSurge 1. You update the image. How many pods can be unavailable at one time?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> At most one.</p><p>maxUnavailable caps pods that are not ready during the rollout. maxSurge allows one extra pod, so up to four can exist.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A pod's readiness probe fails. Is the pod restarted?</p><pre class="predict-code" tabindex="0"><code>readinessProbe:
+  httpGet: {path: /ready, port: 8080}</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. It is removed from Service endpoints until it passes.</p><p>A failing readiness probe stops traffic. A failing liveness probe is what causes a restart.</p></div></div>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A pod is misbehaving, so fix it by editing the pod.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>kubectl edit pod web-7d9f -n shop</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>pod/web-7d9f edited
+# 10 minutes later the pod is replaced
+$ kubectl get pod web-7d9f
+Error from server (NotFound)</code></pre><p class="wp-why"><strong>Why it fails.</strong> A pod managed by a Deployment is disposable. The controller creates a new one from the template, so a manual edit is lost the next time the pod restarts or is rescheduled.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl get deploy web -n shop -o yaml &gt; web.yaml
+# edit the template in web.yaml
+kubectl apply -f web.yaml -n shop
+kubectl rollout status deploy/web -n shop</code></pre><p>Change the Deployment so every replica follows, and keep the file in version control.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No readiness probe, so traffic arrives before the app can handle it</li>
+<li>Liveness probes that check dependencies</li>
+<li>No memory limit, or a limit equal to average use</li>
+<li>Using <code>latest</code> tags so a rollback cannot go back to anything</li>
+<li>Selector and template labels that do not match</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/pods-and-deployments">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../architecture/">Previous: Kubernetes architecture</a> <a href="../services-and-ingress/">Next: Services, DNS and Ingress</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

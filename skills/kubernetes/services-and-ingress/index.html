@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Services, DNS and Ingress | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Give changing Pods a stable address with Services, understand cluster DNS, expose apps with Ingress and restrict traffic with NetworkPolicy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/services-and-ingress/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Services, DNS and Ingress | Kubernetes">
+<meta property="og:description" content="Give changing Pods a stable address with Services, understand cluster DNS, expose apps with Ingress and restrict traffic with NetworkPolicy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/services-and-ingress/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Services, DNS and Ingress | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/services-and-ingress/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Services, DNS and Ingress","description":"Give changing Pods a stable address with Services, understand cluster DNS, expose apps with Ingress and restrict traffic with NetworkPolicy.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Services, DNS and Ingress</h1><p class="lede">Give changing Pods a stable address with Services, understand cluster DNS, expose apps with Ingress and restrict traffic with NetworkPolicy.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Pods are disposable. Each replacement gets a new IP address, so nothing can rely on one. A <strong>Service</strong> solves that by providing a stable name and virtual IP in front of whichever Pods currently match. Most &quot;it cannot connect&quot; problems in Kubernetes come down to Services that select nothing.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The Service types and when to use each</li>
+<li>How labels connect a Service to Pods</li>
+<li>Cluster DNS names</li>
+<li>Ingress for HTTP routing, and NetworkPolicy for restriction</li>
+</ul>
+<h2 id="services">Services</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Service</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+  <span class="hljs-attr">ports:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">80</span>
+      <span class="hljs-attr">targetPort:</span> <span class="hljs-number">8080</span></code></pre></div>
+<p>The Service sends traffic arriving on port 80 to port 8080 of every <strong>ready</strong> Pod that has the label <code>app: shop-api</code>. The list of those Pod addresses is called the Service&#39;s <strong>endpoints</strong>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Type</th>
+<th>Reachable from</th>
+<th>Typical use</th>
+</tr>
+</thead><tbody><tr>
+<td><code>ClusterIP</code> (default)</td>
+<td>Inside the cluster</td>
+<td>Internal service-to-service calls</td>
+</tr>
+<tr>
+<td><code>NodePort</code></td>
+<td>Any node&#39;s IP on a high port</td>
+<td>Simple tests, on-premises setups</td>
+</tr>
+<tr>
+<td><code>LoadBalancer</code></td>
+<td>A cloud load balancer&#39;s address</td>
+<td>Exposing one service directly</td>
+</tr>
+<tr>
+<td><code>ExternalName</code></td>
+<td>Inside the cluster, as a DNS alias</td>
+<td>Pointing at an external hostname</td>
+</tr>
+</tbody></table></div>
+<h2 id="cluster-dns">Cluster DNS</h2>
+<p>Every Service gets a DNS name: <code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code>. Within the same namespace the short name <code>shop-api</code> works; from another namespace use <code>shop-api.shop</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl run tmp --<span class="hljs-built_in">rm</span> -it --image=busybox:1.36 --restart=Never -n shop -- nslookup shop-api</span><span class="ln out">Name:      shop-api.shop.svc.cluster.local</span><span class="ln out">Address 1: 10.96.142.7</span></code></pre></div>
+<p>This throwaway Pod is the standard way to test connectivity from inside the cluster.</p>
+<h2 id="ingress">Ingress</h2>
+<p>Creating a <code>LoadBalancer</code> per service gets expensive. An <strong>Ingress</strong> routes HTTP and HTTPS traffic from one entry point to many Services by host or path. It needs an <strong>Ingress controller</strong> (for example Traefik, HAProxy or your cloud provider&#39;s controller) running in the cluster; the Ingress object alone does nothing. The community <strong>ingress-nginx</strong> controller was retired in March 2026 and no longer gets fixes or security patches, so plan new clusters on the Gateway API or another maintained controller.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Ingress</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">ingressClassName:</span> <span class="hljs-string">nginx</span>
+  <span class="hljs-attr">tls:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">hosts:</span> [<span class="hljs-string">shop.example.com</span>]
+      <span class="hljs-attr">secretName:</span> <span class="hljs-string">shop-tls</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">host:</span> <span class="hljs-string">shop.example.com</span>
+      <span class="hljs-attr">http:</span>
+        <span class="hljs-attr">paths:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">path:</span> <span class="hljs-string">/api</span>
+            <span class="hljs-attr">pathType:</span> <span class="hljs-string">Prefix</span>
+            <span class="hljs-attr">backend:</span>
+              <span class="hljs-attr">service:</span>
+                <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+                <span class="hljs-attr">port:</span>
+                  <span class="hljs-attr">number:</span> <span class="hljs-number">80</span></code></pre></div>
+<h2 id="networkpolicy">NetworkPolicy</h2>
+<p>By default every Pod can talk to every other Pod. A NetworkPolicy restricts that, but only if your network plugin enforces policies. A common pattern is to deny everything and then allow what is needed:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NetworkPolicy</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">db-allow-api-only</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">podSelector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">postgres</span>
+  <span class="hljs-attr">policyTypes:</span> [<span class="hljs-string">Ingress</span>]
+  <span class="hljs-attr">ingress:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">from:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">podSelector:</span>
+            <span class="hljs-attr">matchLabels:</span>
+              <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+      <span class="hljs-attr">ports:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">5432</span></code></pre></div>
+<h2 id="incident-the-service-has-no-endpoints">Incident: the Service has no endpoints</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p><code>curl http://shop-api</code> from another Pod times out or is refused, yet <code>kubectl get pods</code> shows all three Pods running.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get endpoints shop-api -n shop</span><span class="ln out">NAME       ENDPOINTS   AGE</span><span class="ln out">shop-api   &lt;none&gt;      9m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get svc shop-api -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.selector}&#x27;</span></span><span class="ln out">{&quot;app&quot;:&quot;shop-api&quot;}</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop --show-labels</span><span class="ln out">NAME                       READY   STATUS    LABELS</span><span class="ln out">shop-api-84c6b7d4f-ddddd   1/1     Running   app=shop-backend,pod-template-hash=84c6b7d4f</span></code></pre></div>
+<p><code>&lt;none&gt;</code> is the clue. The Service selects <code>app=shop-api</code>, but the Pods carry <code>app=shop-backend</code>, so nothing matches. Fix the label in the Deployment template or the selector in the Service so they agree, apply, and check that the endpoints list appears. A second cause of empty endpoints is Pods that are running but not <strong>ready</strong>, so always look at both labels and the READY column. A third is the wrong <code>targetPort</code>, which gives you endpoints but connection refused.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">How a request reaches a pod</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="62.5" y2="83.3"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Client</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Load balancer</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Ingress</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Service</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Client to Load balancer; 2, Load balancer to Ingress; 3, Ingress to Service; 4, Service to Pod.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Sends HTTPS to the public name.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong DNS record sends it elsewhere.</dd></div><div class="dg-item"><dt>Load balancer <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Forwards to the ingress controller.</dd><dd><span class="dg-k">If it fails or is weak:</span> If its health check fails, no traffic passes.</dd></div><div class="dg-item"><dt>Ingress <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Matches host and path and picks a Service.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong path rule returns 404 from the controller.</dd></div><div class="dg-item"><dt>Service <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Gives a stable address and selects pods by label.</dd><dd><span class="dg-k">If it fails or is weak:</span> A selector that matches no pods gives empty endpoints.</dd></div><div class="dg-item"><dt>Pod <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Receives the request on the container port.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong targetPort gives connection refused.</dd></div></dl></figure>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The Service has no endpoints, so create endpoints by hand.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>kubectl apply -f endpoints.yaml  # lists the pod IPs</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>service/web unchanged
+# a pod restarts and gets a new IP
+$ curl web
+curl: (7) Failed to connect</code></pre><p class="wp-why"><strong>Why it fails.</strong> Pod IPs change every time a pod is replaced. A hand-written Endpoints object cannot follow them. The real problem is that the Service selector does not match any ready pod.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl get svc web -o yaml | grep -A3 selector
+kubectl get pods --show-labels
+kubectl get endpoints web</code></pre><p>Make the selector match the pod labels and make the pods ready, and Kubernetes keeps the endpoints current.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Mismatched labels between Service selector and Pods</li>
+<li>Using the Pod port as <code>port</code> and the Service port as <code>targetPort</code> the wrong way round</li>
+<li>Creating an Ingress without an Ingress controller</li>
+<li>Writing NetworkPolicies on a network plugin that does not enforce them</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/services-and-ingress">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pods-and-deployments/">Previous: Pods, Deployments and probes</a> <a href="../config-and-secrets/">Next: ConfigMaps and Secrets</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

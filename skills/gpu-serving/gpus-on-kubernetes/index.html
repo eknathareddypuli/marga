@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPUs on Kubernetes | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Schedule GPU workloads with the device plugin, understand why GPUs are whole units, and read the Pending-pod messages. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/gpus-on-kubernetes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="GPUs on Kubernetes | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Schedule GPU workloads with the device plugin, understand why GPUs are whole units, and read the Pending-pod messages. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/gpus-on-kubernetes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"GPUs on Kubernetes | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/gpus-on-kubernetes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"GPUs on Kubernetes","description":"Schedule GPU workloads with the device plugin, understand why GPUs are whole units, and read the Pending-pod messages.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>GPUs on Kubernetes</h1><p class="lede">Schedule GPU workloads with the device plugin, understand why GPUs are whole units, and read the Pending-pod messages.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes does not know what a GPU is until you tell it. Once you do, GPUs are scheduled like other resources, with a few differences that cause most of the trouble.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The NVIDIA device plugin and GPU Operator</li>
+<li>Requesting GPUs, and why they are whole numbers</li>
+<li>Taints, node pools and cost</li>
+<li>Sharing GPUs with MIG and time-slicing</li>
+</ul>
+<h2 id="how-gpus-reach-pods">How GPUs reach pods</h2>
+<p>A GPU node needs three things: the NVIDIA driver, a container runtime hook that exposes devices to containers, and the <strong>device plugin</strong>, a daemonset that tells the kubelet how many GPUs the node has. The <strong>NVIDIA GPU Operator</strong> installs and manages these together. When it works, the node reports an extra resource:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe node gpu-node-1 | grep -A2 <span class="hljs-string">&#x27;nvidia.com/gpu&#x27;</span></span><span class="ln out">  nvidia.com/gpu:     2</span><span class="ln out">...</span><span class="ln out">  nvidia.com/gpu     0           0</span></code></pre></div>
+<p>A pod asks for GPUs in its container limits:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">resources:
+  limits:
+    nvidia.com/gpu: 1</code></pre></div>
+<p>Extended resources such as this one must be set in <code>limits</code> (the request, if given, must equal it), and they are <strong>integers</strong>: you cannot ask for half a GPU, and they are not overcommitted. One pod holds its GPU even if it is idle.</p>
+<h2 id="keeping-other-pods-away">Keeping other pods away</h2>
+<p>GPU nodes are expensive. Taint them so that ordinary pods do not land there and keep the node busy:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl taint nodes gpu-node-1 nvidia.com/gpu=present:NoSchedule</code></pre></div>
+<p>GPU pods then need a matching <strong>toleration</strong>. A <strong>node pool</strong> or node group of GPU machines that scales from zero lets you pay only while jobs run, with some start-up delay.</p>
+<h2 id="when-a-pod-stays-pending">When a pod stays Pending</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod llm-0 | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">Events:</span><span class="ln out">  Warning  FailedScheduling  default-scheduler  0/6 nodes are available: 2 Insufficient nvidia.com/gpu, 4 node(s) had untolerated taint {nvidia.com/gpu: present}.</span></code></pre></div>
+<p>Read this as: two nodes have GPUs but all are in use, and the other four have a taint the pod does not tolerate. The fix is to free a GPU, add capacity, or fix the toleration, depending on which line matches your intent. If no node shows <code>nvidia.com/gpu</code> in its capacity at all, the device plugin or driver is not working: check the daemonset pods and the node logs.</p>
+<h2 id="sharing-a-gpu">Sharing a GPU</h2>
+<p>A whole GPU for a small model wastes money. Options:</p>
+<ul>
+<li><strong>MIG (Multi-Instance GPU)</strong>: on some NVIDIA data centre cards, one GPU is split into isolated slices with their own memory and compute. Pods request a slice, such as <code>nvidia.com/mig-1g.10gb</code>.</li>
+<li><strong>Time-slicing</strong>: several pods take turns on one GPU. There is no memory isolation, so one pod can exhaust memory and crash others, and latency becomes uneven.</li>
+<li><strong>MPS</strong> and other sharing modes exist for specific cases.</li>
+</ul>
+<p>MIG gives predictable performance and isolation. Time-slicing is for development and light, tolerant workloads.</p>
+<h2 id="multi-gpu-and-multi-node">Multi-GPU and multi-node</h2>
+<p>A large model needs several GPUs on <strong>the same node</strong> where possible, since links between GPUs inside a node (NVLink) are much faster than the network. A pod that asks for 4 GPUs needs a node with 4 free ones, and a cluster full of 2-GPU nodes can never schedule it. Distributed training across nodes needs fast networking and a scheduler that starts all pieces together (gang scheduling), or the job can deadlock with half its pods running.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How GPUs on Kubernetes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">How GPUs reach pods</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Keeping other pods away</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">When a pod stays Pending</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Sharing a GPU</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Multi-GPU and multi-node</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, How GPUs reach pods to Keeping other pods away; 2, Keeping other pods away to When a pod stays Pending; 3, When a pod stays Pending to Sharing a GPU; 4, Sharing a GPU to Multi-GPU and multi-node.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>How GPUs reach pods <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A GPU node needs three things: the NVIDIA driver, a container runtime hook that exposes devices to containers, and the device plugin, a daemonset that tells the kubelet...</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that drivers and the operator version must match the node image.</dd></div><div class="dg-item"><dt>Keeping other pods away <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> GPU nodes are expensive.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving GPU nodes untainted so system pods consume capacity.</dd></div><div class="dg-item"><dt>When a pod stays Pending <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read this as: two nodes have GPUs but all are in use, and the other four have a taint the pod does not tolerate.</dd><dd><span class="dg-k">If it fails or is weak:</span> Requesting GPUs only in requests, or asking for fractions.</dd></div><div class="dg-item"><dt>Sharing a GPU <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A whole GPU for a small model wastes money.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using time-slicing for production with strict latency.</dd></div><div class="dg-item"><dt>Multi-GPU and multi-node <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A large model needs several GPUs on the same node where possible, since links between GPUs inside a node (NVLink) are much faster than the network.</dd><dd><span class="dg-k">If it fails or is weak:</span> A pod that asks for 4 GPUs needs a node with 4 free ones, and a cluster full of 2-GPU nodes can never schedule it.</dd></div></dl></figure>
+<h2 id="incident-eight-gpus-and-a-pending-pod">Incident: Eight GPUs and a Pending pod</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team had eight free GPUs in the cluster and their four-GPU job stayed Pending.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -l accelerator=nvidia -o custom-columns=NAME:.metadata.name,GPU:.status.allocatable.nvidia\.com/gpu</span><span class="ln out">NAME          GPU</span><span class="ln out">gpu-node-1    2</span><span class="ln out">gpu-node-2    2</span><span class="ln out">gpu-node-3    2</span><span class="ln out">gpu-node-4    2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod trainer-0 | grep FailedScheduling</span><span class="ln out">0/4 nodes are available: 4 Insufficient nvidia.com/gpu.</span></code></pre></div>
+<p>The cluster did have eight free GPUs, but spread across four nodes with two each, and a pod must fit on one node. The team created a node pool of 8-GPU machines for large jobs and kept the 2-GPU nodes for small ones. The aggregate number of free GPUs was not the number that mattered.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving GPU nodes untainted so system pods consume capacity</li>
+<li>Requesting GPUs only in requests, or asking for fractions</li>
+<li>Using time-slicing for production with strict latency</li>
+<li>Forgetting that drivers and the operator version must match the node image</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/gpus-on-kubernetes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../serving-stacks-vllm-tgi-triton/">Previous: Serving stacks: vLLM, TGI and Triton</a> <a href="../scaling-latency-and-cost/">Next: Scaling, latency and cost</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

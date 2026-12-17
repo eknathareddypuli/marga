@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka: retention, compaction and storage | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Decide how long Kafka keeps data, when to use log compaction, and how segments, disks and tiered storage affect cost and recovery time. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/kafka-retention-compaction-and-storage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kafka: retention, compaction and storage | Messaging and streaming">
+<meta property="og:description" content="Decide how long Kafka keeps data, when to use log compaction, and how segments, disks and tiered storage affect cost and recovery time. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/kafka-retention-compaction-and-storage/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kafka: retention, compaction and storage | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/kafka-retention-compaction-and-storage/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kafka: retention, compaction and storage","description":"Decide how long Kafka keeps data, when to use log compaction, and how segments, disks and tiered storage affect cost and recovery time.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>Kafka: retention, compaction and storage</h1><p class="lede">Decide how long Kafka keeps data, when to use log compaction, and how segments, disks and tiered storage affect cost and recovery time.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kafka&#39;s cost is mostly disk. Retention is the lever: how many days of history, or how many bytes, to keep. Compaction is a different mode that turns a topic into a table of latest values. Choosing well saves money and avoids a full disk.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Time and size retention, and how segments are deleted</li>
+<li>Log compaction, keys and tombstones</li>
+<li>Estimating disk needs</li>
+<li>Tiered storage and long-term data</li>
+</ul>
+<h2 id="deletion-retention">Deletion retention</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kafka-configs.sh --bootstrap-server b1:9092 --alter --entity-type topics --entity-name orders \</span><span class="ln cmd cont">    --add-config retention.ms=604800000,retention.bytes=107374182400</span></code></pre></div>
+<p>Kafka deletes data a <strong>segment</strong> at a time, not record by record. A segment is closed when it reaches <code>segment.bytes</code> or <code>segment.ms</code>; it becomes eligible for deletion when its newest record is older than <code>retention.ms</code>. The active segment is never deleted, so data can live longer than the setting suggests. <code>retention.bytes</code> applies per partition, not per topic.</p>
+<h2 id="compaction">Compaction</h2>
+<p>With <code>cleanup.policy=compact</code>, Kafka keeps at least the latest record for every key and removes older ones in the background. The topic becomes a changelog of current state: user profiles, configuration, the latest price per product. A record with a key and a null value is a <strong>tombstone</strong> that deletes that key after <code>delete.retention.ms</code>. Compaction does not remove records from the active segment or guarantee a time, and consumers can still see older duplicates until cleaning runs.</p>
+<h2 id="estimating-disk">Estimating disk</h2>
+<p>Disk per broker is roughly: write rate × retention × replication factor ÷ number of brokers, plus 30 percent or more headroom. For 20 MB/s, 7 days and RF 3 across 6 brokers: 20 × 604,800 × 3 ÷ 6 ≈ 6 TB per broker before headroom.</p>
+<h2 id="tiered-storage">Tiered storage</h2>
+<p>Newer Kafka versions can move old segments to cheaper object storage while keeping recent data on local disks, so you can keep long history without huge broker disks. Reads of old data are slower.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Kafka frees disk</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="75.0"/><line x1="50.0" y1="25.0" x2="50.0" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Producers write</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Closed segments</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Retention check</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Compaction</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Disk alert</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Producers write to Closed segments; 2, Closed segments to Retention check; 3, Closed segments to Compaction; 4, Closed segments to Disk alert.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Producers write <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Records append to the active segment.</dd><dd><span class="dg-k">If it fails or is weak:</span> A bug that doubles traffic doubles disk growth.</dd></div><div class="dg-item"><dt>Closed segments <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A segment closes at its size or age limit.</dd><dd><span class="dg-k">If it fails or is weak:</span> The active segment is never deleted.</dd></div><div class="dg-item"><dt>Retention check <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Deletes segments older than retention.ms or beyond retention.bytes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Size limit above the free disk allows a full disk.</dd></div><div class="dg-item"><dt>Compaction <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keeps the latest record per key for compact topics.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tombstones delete a key; do not use null for other things.</dd></div><div class="dg-item"><dt>Disk alert <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Fires when free space is low.</dd><dd><span class="dg-k">If it fails or is weak:</span> Alerting at 95 percent leaves no time to react.</dd></div></dl></figure>
+<h2 id="incident-the-full-disk-on-sunday">Incident: The full disk on Sunday</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A producer bug doubled traffic, and retention kept more than the disks could hold.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var/lib/kafka</span><span class="ln out">/dev/nvme1n1  4.0T  4.0T  0  100%</span><span class="ln out">kafka: java.io.IOException: No space left on device</span><span class="ln out">kafka: Shutting down because log directory failed</span></code></pre></div>
+<p>After they freed space by lowering retention on the noisy topic, brokers recovered. The team set retention from real rates, added a disk alert at 70 percent and a quota on the misbehaving producer.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting retention.bytes without noticing it is per partition</li>
+<li>Expecting compaction to run immediately</li>
+<li>No disk alert or producer quota</li>
+<li>Using a compacted topic for events that should all be kept</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/kafka-retention-compaction-and-storage">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../kafka-replication-isr-and-durability/">Previous: Kafka: replication, ISR and durability</a> <a href="../kafka-lag-rebalances-and-capacity-in-operation/">Next: Kafka in operation: lag, rebalances and capacity</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

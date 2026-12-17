@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConfigMaps and Secrets | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Separate configuration from images with ConfigMaps and Secrets, choose between environment variables and mounted files, and handle secrets honestly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/config-and-secrets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="ConfigMaps and Secrets | Kubernetes">
+<meta property="og:description" content="Separate configuration from images with ConfigMaps and Secrets, choose between environment variables and mounted files, and handle secrets honestly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/config-and-secrets/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"ConfigMaps and Secrets | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/config-and-secrets/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"ConfigMaps and Secrets","description":"Separate configuration from images with ConfigMaps and Secrets, choose between environment variables and mounted files, and handle secrets honestly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>ConfigMaps and Secrets</h1><p class="lede">Separate configuration from images with ConfigMaps and Secrets, choose between environment variables and mounted files, and handle secrets honestly.</p><p class="small">13 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>One image should run unchanged in development, staging and production. What changes between them is configuration: database hostnames, feature flags, credentials. Kubernetes keeps that configuration in separate objects and injects it when the Pod starts.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>ConfigMaps for non-sensitive settings</li>
+<li>Secrets for sensitive values, and their real limits</li>
+<li>Injecting as environment variables versus mounted files</li>
+<li>What happens when configuration changes</li>
+</ul>
+<h2 id="configmap">ConfigMap</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ConfigMap</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-config</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">data:</span>
+  <span class="hljs-attr">LOG_LEVEL:</span> <span class="hljs-string">info</span>
+  <span class="hljs-attr">FEATURE_NEW_CHECKOUT:</span> <span class="hljs-string">&quot;true&quot;</span>
+  <span class="hljs-attr">app.properties:</span> <span class="hljs-string">|
+    cache.ttl=300
+    region=eu-west</span></code></pre></div>
+<p>Values are strings, so booleans and numbers are quoted. Keys can hold single values or whole files.</p>
+<h2 id="secret">Secret</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Secret</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">type:</span> <span class="hljs-string">Opaque</span>
+<span class="hljs-attr">stringData:</span>
+  <span class="hljs-attr">username:</span> <span class="hljs-string">app</span>
+  <span class="hljs-attr">password:</span> <span class="hljs-string">change-me</span></code></pre></div>
+<p><code>stringData</code> accepts plain text and Kubernetes stores it Base64-encoded in <code>data</code>. </p>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Base64 is an encoding, not encryption. Anyone who can read the Secret object can decode it with <code>base64 -d</code>. Real protection comes from three things: RBAC that limits who can read Secrets, encryption at rest for etcd, and ideally an external secret manager that syncs values in. Never commit Secret manifests containing real values to a shared repository.</p>
+</aside>
+<h2 id="using-them-in-a-pod">Using them in a Pod</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">containers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+      <span class="hljs-attr">image:</span> <span class="hljs-string">registry.example.com/shop-api:1.8.2</span>
+      <span class="hljs-attr">env:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">LOG_LEVEL</span>
+          <span class="hljs-attr">valueFrom:</span>
+            <span class="hljs-attr">configMapKeyRef:</span>
+              <span class="hljs-attr">name:</span> <span class="hljs-string">shop-config</span>
+              <span class="hljs-attr">key:</span> <span class="hljs-string">LOG_LEVEL</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">DB_PASSWORD</span>
+          <span class="hljs-attr">valueFrom:</span>
+            <span class="hljs-attr">secretKeyRef:</span>
+              <span class="hljs-attr">name:</span> <span class="hljs-string">shop-db</span>
+              <span class="hljs-attr">key:</span> <span class="hljs-string">password</span>
+      <span class="hljs-attr">volumeMounts:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">config</span>
+          <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/etc/shop</span>
+          <span class="hljs-attr">readOnly:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">volumes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">config</span>
+      <span class="hljs-attr">configMap:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">shop-config</span>
+        <span class="hljs-attr">items:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">app.properties</span>
+            <span class="hljs-attr">path:</span> <span class="hljs-string">app.properties</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Method</th>
+<th>Updates when the object changes?</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>Environment variable</td>
+<td>No, only at Pod start</td>
+<td>Simple; values appear in process environment</td>
+</tr>
+<tr>
+<td>Mounted volume</td>
+<td>Yes, files refresh after a short delay</td>
+<td>The application must re-read the file</td>
+</tr>
+</tbody></table></div>
+<p>Mounted files are usually the better choice for secrets, because environment variables leak easily into crash dumps and debug output.</p>
+<h2 id="verifying-what-a-pod-sees">Verifying what a Pod sees</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/shop-api -n shop -- <span class="hljs-built_in">printenv</span> LOG_LEVEL</span><span class="ln out">info</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/shop-api -n shop -- <span class="hljs-built_in">cat</span> /etc/shop/app.properties</span><span class="ln out">cache.ttl=300</span><span class="ln out">region=eu-west</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get secret shop-db -n shop -o jsonpath=<span class="hljs-string">&#x27;{.data.password}&#x27;</span> | <span class="hljs-built_in">base64</span> -d</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How ConfigMaps and Secrets fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ConfigMap</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Secret</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Using them in a Pod</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Verifying what a Pod sees</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, ConfigMap to Secret; 2, Secret to Using them in a Pod; 3, Using them in a Pod to Verifying what a Pod sees.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>ConfigMap <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Values are strings, so booleans and numbers are quoted.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Secret <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> stringData accepts plain text and Kubernetes stores it Base64-encoded in data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting secrets in images, ConfigMaps or Deployment manifests.</dd></div><div class="dg-item"><dt>Using them in a Pod <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mounted files are usually the better choice for secrets, because environment variables leak easily into crash dumps and debug output.</dd><dd><span class="dg-k">If it fails or is weak:</span> Expecting environment variables to refresh without a restart.</dd></div><div class="dg-item"><dt>Verifying what a Pod sees <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating Base64 as secure.</dd></div></dl></figure>
+<h2 id="incident-changing-the-configmap-did-nothing">Incident: changing the ConfigMap did nothing</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>You change <code>LOG_LEVEL</code> from <code>info</code> to <code>debug</code> in the ConfigMap and apply it. The application keeps logging at <code>info</code>.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get configmap shop-config -n shop -o jsonpath=<span class="hljs-string">&#x27;{.data.LOG_LEVEL}&#x27;</span></span><span class="ln out">debug</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/shop-api -n shop -- <span class="hljs-built_in">printenv</span> LOG_LEVEL</span><span class="ln out">info</span></code></pre></div>
+<p>The object is updated, but the running Pods still hold the old value. Environment variables are read once when the container starts. Restart the Pods to pick up the change:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout restart deployment/shop-api -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout status deployment/shop-api -n shop</span></code></pre></div>
+<p>For a durable approach, many teams include a hash of the config in the Pod template (Helm and Kustomize can do this), so any config change automatically triggers a rolling update and the change is recorded as a new revision you can roll back.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Put the database password into the deployment manifest.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>env:
+- name: DB_PASSWORD
+  value: &quot;S3cr3t!&quot;</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(deploys fine)
+$ git log -p | grep S3cr3t
++ value: &quot;S3cr3t!&quot;</code></pre><p class="wp-why"><strong>Why it fails.</strong> The password is now in the repository, in every clone and in the history. Rotating it means rewriting history, and anyone with read access to the manifest has the secret.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>kubectl create secret generic db --from-literal=password=&quot;$DB_PASSWORD&quot;
+# in the manifest
+env:
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef: {name: db, key: password}</code></pre><p>Reference a Secret, ideally filled by an external secret manager, and keep values out of Git.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating Base64 as secure</li>
+<li>Expecting environment variables to refresh without a restart</li>
+<li>Putting secrets in images, ConfigMaps or Deployment manifests</li>
+<li>Naming a key wrongly, which leaves the Pod stuck in <code>CreateContainerConfigError</code></li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/config-and-secrets">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../services-and-ingress/">Previous: Services, DNS and Ingress</a> <a href="../storage/">Next: Storage and StatefulSets</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

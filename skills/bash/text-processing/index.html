@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text processing with grep, sed and awk | Shell scripting | MARGA by EknathaLabs</title>
+<meta name="description" content="Slice logs and command output with pipes, grep, cut, sort, uniq, sed and awk to answer questions in one line. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/bash/text-processing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Text processing with grep, sed and awk | Shell scripting">
+<meta property="og:description" content="Slice logs and command output with pipes, grep, cut, sort, uniq, sed and awk to answer questions in one line. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/bash/text-processing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Text processing with grep, sed and awk | Shell scripting","item":"https://marga.eknathalabs.com/skills/bash/text-processing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Text processing with grep, sed and awk","description":"Slice logs and command output with pipes, grep, cut, sort, uniq, sed and awk to answer questions in one line.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Shell scripting","url":"https://marga.eknathalabs.com/skills/bash/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Shell scripting</a></p><h1>Text processing with grep, sed and awk</h1><p class="lede">Slice logs and command output with pipes, grep, cut, sort, uniq, sed and awk to answer questions in one line.</p><p class="small">12 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A 2 GB access log contains the answer to &quot;which clients hit us hardest at 14:03?&quot; You do not need a dashboard or a script file. A pipeline of small tools can answer it in seconds. This is one of the highest-value skills for operations work, because most data on a server is text.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How pipes connect small tools</li>
+<li><code>grep</code>, <code>cut</code>, <code>sort</code>, <code>uniq</code> for counting and filtering</li>
+<li><code>sed</code> for substitutions and <code>awk</code> for columns and sums</li>
+<li>How to build a pipeline step by step</li>
+</ul>
+<h2 id="the-pipeline-idea">The pipeline idea</h2>
+<p>Each Unix tool does one job and reads stdin and writes stdout. The pipe <code>|</code> sends one program&#39;s output to the next program&#39;s input.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> access.log | <span class="hljs-built_in">head</span> -2</span><span class="ln out">203.0.113.7 - - [24/Oct/2026:14:03:11 +0000] &quot;GET /cart HTTP/1.1&quot; 502 157 &quot;-&quot; &quot;Mozilla/5.0&quot;</span><span class="ln out">198.51.100.4 - - [24/Oct/2026:14:03:12 +0000] &quot;GET /health HTTP/1.1&quot; 200 2 &quot;-&quot; &quot;kube-probe/1.33&quot;</span></code></pre></div>
+<p>This is sample data in the common web server log format. Fields are separated by spaces, so field 1 is the client address, <code>$7</code> is the path and <code>$9</code> is the status code.</p>
+<h2 id="filter-and-count">Filter and count</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&#x27; 502 &#x27;</span> access.log</span><span class="ln out">41</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -v <span class="hljs-string">&#x27;kube-probe&#x27;</span> access.log | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">18420</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;{print $1}&#x27;</span> access.log | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span> -3</span><span class="ln out">   9402 203.0.113.7</span><span class="ln out">   5120 198.51.100.22</span><span class="ln out">    977 192.0.2.88</span></code></pre></div>
+<p>The last line is a classic: extract the client address, <code>sort</code> so identical values are adjacent, <code>uniq -c</code> counts runs, and <code>sort -rn</code> puts the largest first. <code>uniq</code> only collapses <em>adjacent</em> duplicates, which is why the first <code>sort</code> matters.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Tool</th>
+<th>Use it for</th>
+<th>Example</th>
+</tr>
+</thead><tbody><tr>
+<td><code>grep</code></td>
+<td>Keep or drop lines</td>
+<td>`grep -E &#39;ERROR</td>
+</tr>
+<tr>
+<td><code>cut</code></td>
+<td>Take fixed delimiters</td>
+<td><code>cut -d: -f1 /etc/passwd</code></td>
+</tr>
+<tr>
+<td><code>sort</code>, <code>uniq</code></td>
+<td>Order and count</td>
+<td><code>sort -u</code>, <code>uniq -c</code></td>
+</tr>
+<tr>
+<td><code>sed</code></td>
+<td>Edit text in a stream</td>
+<td><code>sed &#39;s/old/new/g&#39;</code></td>
+</tr>
+<tr>
+<td><code>awk</code></td>
+<td>Columns, conditions, math</td>
+<td><code>awk &#39;$9==502 {n++} END {print n}&#39;</code></td>
+</tr>
+<tr>
+<td><code>tr</code>, <code>wc</code>, <code>head</code>, <code>tail</code></td>
+<td>Small helpers</td>
+<td><code>wc -l</code>, <code>tail -n 100</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="sed-substitute-and-delete">sed: substitute and delete</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">sed <span class="hljs-string">&#x27;s/DEBUG/INFO/g&#x27;</span> app.log               <span class="hljs-comment"># replace in the output only</span>
+sed -i.bak <span class="hljs-string">&#x27;s/^port=.*/port=8081/&#x27;</span> app.conf <span class="hljs-comment"># edit in place, keeping app.conf.bak</span>
+sed -n <span class="hljs-string">&#x27;10,20p&#x27;</span> app.log                    <span class="hljs-comment"># print lines 10 to 20</span>
+sed <span class="hljs-string">&#x27;/^#/d;/^$/d&#x27;</span> app.conf                 <span class="hljs-comment"># drop comments and blank lines</span></code></pre></div>
+<p><code>-i.bak</code> edits the file in place and keeps a backup, which makes risky edits reversible. Without <code>-i</code>, <code>sed</code> prints the result and leaves the file alone, so test that way first.</p>
+<h2 id="awk-columns-conditions-and-sums">awk: columns, conditions and sums</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;$9 &gt;= 500 {print $9}&#x27;</span> access.log | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c</span><span class="ln out">     41 502</span><span class="ln out">      3 503</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;{bytes += $10} END {printf &quot;%.1f MB\n&quot;, bytes/1024/1024}&#x27;</span> access.log</span><span class="ln out">38.4 MB</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk -F: <span class="hljs-string">&#x27;$3 &gt;= 1000 {print $1}&#x27;</span> /etc/passwd</span><span class="ln out">deploy</span></code></pre></div>
+<p><code>awk</code> runs a rule for each line: <code>pattern {action}</code>. <code>END</code> runs after the last line, which is how you print totals. <code>-F:</code> changes the field separator to a colon.</p>
+<h2 id="build-pipelines-step-by-step">Build pipelines step by step</h2>
+<p>Never write a long pipeline in one go. Run the first stage, look at the output, then add the next stage.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">grep <span class="hljs-string">&#x27; 502 &#x27;</span> access.log                          <span class="hljs-comment"># 1. are these the lines I want?</span>
+grep <span class="hljs-string">&#x27; 502 &#x27;</span> access.log | awk <span class="hljs-string">&#x27;{print $4}&#x27;</span>       <span class="hljs-comment"># 2. is field 4 the timestamp?</span>
+grep <span class="hljs-string">&#x27; 502 &#x27;</span> access.log | awk <span class="hljs-string">&#x27;{print $4}&#x27;</span> | <span class="hljs-built_in">cut</span> -c2-18 | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c   <span class="hljs-comment"># 3. per minute</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Text processing with grep, sed and awk fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-queue" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The pipeline idea</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Filter and count</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">sed: substitute and delete</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">awk: columns, conditions and sums</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Build pipelines step by step</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, The pipeline idea to Filter and count; 2, Filter and count to sed: substitute and delete; 3, sed: substitute and delete to awk: columns, conditions and sums; 4, awk: columns, conditions and sums to Build pipelines step by step.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The pipeline idea <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Each Unix tool does one job and reads stdin and writes stdout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that field numbers depend on the log format.</dd></div><div class="dg-item"><dt>Filter and count <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The last line is a classic: extract the client address, sort so identical values are adjacent, uniq -c counts runs, and sort -rn puts the largest first.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using uniq -c without sorting first.</dd></div><div class="dg-item"><dt>sed: substitute and delete <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> -i.bak edits the file in place and keeps a backup, which makes risky edits reversible.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing a file with sed -i without a backup.</dd></div><div class="dg-item"><dt>awk: columns, conditions and sums <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> awk runs a rule for each line: pattern {action}.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Build pipelines step by step <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Never write a long pipeline in one go. Run the first stage, look at the output, then add the next stage.</dd><dd><span class="dg-k">If it fails or is weak:</span> Parsing structured data such as JSON with grep; use jq for that.</dd></div></dl></figure>
+<h2 id="incident-which-endpoint-is-failing">Incident: which endpoint is failing?</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The 502 count jumped. You need to know whether one path or the whole site is failing.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;$9 == 502 {print $7}&#x27;</span> access.log | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span> -3</span><span class="ln out">     38 /cart</span><span class="ln out">      3 /checkout</span></code></pre></div>
+<p>Almost all failures hit <code>/cart</code>, so the problem is likely in the service behind that path rather than in nginx or the network. Next, check whether the failures cluster in time:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;$9 == 502 {print substr($4, 2, 17)}&#x27;</span> access.log | <span class="hljs-built_in">uniq</span> -c</span><span class="ln out">     41 24/Oct/2026:14:03</span></code></pre></div>
+<p>All 41 happened in one minute, which points to a short event such as a restart, not a steady fault. In two commands you narrowed &quot;502s&quot; to &quot;the cart service, one minute, 14:03&quot;, which tells you where to read the next log.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using <code>uniq -c</code> without sorting first</li>
+<li>Editing a file with <code>sed -i</code> without a backup</li>
+<li>Parsing structured data such as JSON with <code>grep</code>; use <code>jq</code> for that</li>
+<li>Forgetting that field numbers depend on the log format</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/bash/text-processing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/bash">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../control-flow-and-functions/">Previous: Control flow and functions</a> <a href="../advanced-patterns/">Next: Advanced Bash: arguments, arrays and here-documents</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

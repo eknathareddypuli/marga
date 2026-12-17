@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom resources, controllers and operators | Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Extend the Kubernetes API with CustomResourceDefinitions, understand the controller reconcile loop, and run production software with operators. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubernetes/crds-and-operators/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Custom resources, controllers and operators | Kubernetes">
+<meta property="og:description" content="Extend the Kubernetes API with CustomResourceDefinitions, understand the controller reconcile loop, and run production software with operators. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubernetes/crds-and-operators/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Custom resources, controllers and operators | Kubernetes","item":"https://marga.eknathalabs.com/skills/kubernetes/crds-and-operators/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Custom resources, controllers and operators","description":"Extend the Kubernetes API with CustomResourceDefinitions, understand the controller reconcile loop, and run production software with operators.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Kubernetes","url":"https://marga.eknathalabs.com/skills/kubernetes/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes</a></p><h1>Custom resources, controllers and operators</h1><p class="lede">Extend the Kubernetes API with CustomResourceDefinitions, understand the controller reconcile loop, and run production software with operators.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kubernetes ships with Deployments, Services and Pods, but its API is extensible. Databases, certificate managers, service meshes and delivery tools all add their own resource kinds. Understanding this model explains how most of the cloud-native ecosystem works.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a CustomResourceDefinition (CRD) is</li>
+<li>The reconcile loop that powers every controller</li>
+<li>How operators automate running complex software</li>
+<li>Inspecting and troubleshooting custom resources</li>
+</ul>
+<h2 id="customresourcedefinitions">CustomResourceDefinitions</h2>
+<p>A <strong>CRD</strong> registers a new resource type with the API server. After that, you can create, list, watch and delete objects of that type with <code>kubectl</code>, and they get RBAC, validation and storage like built-in kinds.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apiextensions.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">CustomResourceDefinition</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">backups.ops.example.com</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">group:</span> <span class="hljs-string">ops.example.com</span>
+  <span class="hljs-attr">scope:</span> <span class="hljs-string">Namespaced</span>
+  <span class="hljs-attr">names:</span>
+    <span class="hljs-attr">plural:</span> <span class="hljs-string">backups</span>
+    <span class="hljs-attr">singular:</span> <span class="hljs-string">backup</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Backup</span>
+  <span class="hljs-attr">versions:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">v1</span>
+      <span class="hljs-attr">served:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">storage:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">schema:</span>
+        <span class="hljs-attr">openAPIV3Schema:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">object</span>
+          <span class="hljs-attr">properties:</span>
+            <span class="hljs-attr">spec:</span>
+              <span class="hljs-attr">type:</span> <span class="hljs-string">object</span>
+              <span class="hljs-attr">required:</span> [<span class="hljs-string">&quot;schedule&quot;</span>, <span class="hljs-string">&quot;target&quot;</span>]
+              <span class="hljs-attr">properties:</span>
+                <span class="hljs-attr">schedule:</span>
+                  <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+                <span class="hljs-attr">target:</span>
+                  <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+                <span class="hljs-attr">retentionDays:</span>
+                  <span class="hljs-attr">type:</span> <span class="hljs-string">integer</span>
+                  <span class="hljs-attr">minimum:</span> <span class="hljs-number">1</span></code></pre></div>
+<p>The schema gives validation: a Backup without a <code>schedule</code> is rejected at creation. A custom resource is only data until something acts on it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">ops.example.com/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Backup</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">orders-db</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 2 * * *&quot;</span>
+  <span class="hljs-attr">target:</span> <span class="hljs-string">orders-db</span>
+  <span class="hljs-attr">retentionDays:</span> <span class="hljs-number">14</span></code></pre></div>
+<h2 id="the-controller-pattern">The controller pattern</h2>
+<p>A <strong>controller</strong> is a program that runs a loop: observe the actual state, compare it with the desired state in the object&#39;s <code>spec</code>, and act to close the gap. This is <strong>reconciliation</strong>, and it is level-based: the controller does not need to know what changed, only what is wanted now.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">watch Backup objects
+for each Backup:
+    desired = spec (schedule, target, retention)
+    actual  = existing CronJob, storage, last status
+    if actual != desired: create or patch resources
+    write result to status</code></pre></div>
+<p>Built-in controllers work the same way. The Deployment controller sees <code>replicas: 3</code>, finds two Pods and creates a third. Because the loop repeats continuously, the system heals itself after failures. Controllers report progress in <code>status</code> and <code>conditions</code>, which is where you look first when something is wrong.</p>
+<h2 id="operators">Operators</h2>
+<p>An <strong>operator</strong> is a controller plus a CRD that encodes human operational knowledge for a specific application: how to install it, back it up, scale it, upgrade it and recover it. A PostgreSQL operator might turn this into a running, replicated, backed-up cluster:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">postgresql.cnpg.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Cluster</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">orders-db</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">instances:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">storage:</span>
+    <span class="hljs-attr">size:</span> <span class="hljs-string">50Gi</span>
+  <span class="hljs-attr">backup:</span>
+    <span class="hljs-attr">retentionPolicy:</span> <span class="hljs-string">&quot;14d&quot;</span></code></pre></div>
+<p>Operators exist for databases, message queues, certificate management (cert-manager), monitoring (Prometheus Operator) and many other systems. They are the usual way to run stateful software on Kubernetes, because they capture failure handling you would otherwise do by hand.</p>
+<h2 id="working-with-custom-resources">Working with custom resources</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get crd | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get crd backups.ops.example.com -o jsonpath=<span class="hljs-string">&#x27;{.spec.versions[*].name}&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl api-resources --api-group=ops.example.com</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl explain backup.spec</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get backups -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe backup orders-db -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get backup orders-db -n shop -o jsonpath=<span class="hljs-string">&#x27;{.status.conditions}&#x27;</span></span></code></pre></div>
+<p><code>kubectl explain</code> documents the schema of any resource, including custom ones. When an object misbehaves, read its <code>status</code>, then the events, then the <strong>controller&#39;s logs</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -A | grep -i operator</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/backup-operator -n ops-system --<span class="hljs-built_in">tail</span>=50</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -n shop --sort-by=.lastTimestamp | <span class="hljs-built_in">tail</span></span></code></pre></div>
+<h2 id="running-operators-responsibly">Running operators responsibly</h2>
+<ul>
+<li>Pin operator and CRD versions and test upgrades in staging</li>
+<li>Upgrade CRDs before the operator that uses them</li>
+<li>Deleting a CRD <strong>deletes every object of that kind</strong>, and sometimes their managed resources</li>
+<li>Give operators only the RBAC they need; they are powerful controllers</li>
+<li>Back up the data operators manage, not just their YAML</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Custom resources, controllers and operators fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">CustomResourceDefinitions</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The controller pattern</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Operators</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Working with custom resources</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Running operators responsibly</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, CustomResourceDefinitions to The controller pattern; 2, The controller pattern to Operators; 3, Operators to Working with custom resources; 4, Working with custom resources to Running operators responsibly.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>CustomResourceDefinitions <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A CRD registers a new resource type with the API server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Debugging only the custom resource and never the operator's logs.</dd></div><div class="dg-item"><dt>The controller pattern <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A controller is a program that runs a loop: observe the actual state, compare it with the desired state in the object's spec, and act to close the gap.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a custom resource as if it had no controller behind it.</dd></div><div class="dg-item"><dt>Operators <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An operator is a controller plus a CRD that encodes human operational knowledge for a specific application: how to install it, back it up, scale it, upgrade it and...</dd><dd><span class="dg-k">If it fails or is weak:</span> Installing operators from unreviewed manifests with cluster-admin rights.</dd></div><div class="dg-item"><dt>Working with custom resources <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubectl explain documents the schema of any resource, including custom ones.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Running operators responsibly <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pin operator and CRD versions and test upgrades in staging.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting CRDs without understanding the cascade.</dd></div></dl></figure>
+<h2 id="incident-the-crd-that-took-the-database-with-it">Incident: the CRD that took the database with it</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During a clean-up an engineer deletes the PostgreSQL operator&#39;s CRDs with <code>kubectl delete crd</code> to &quot;reinstall them fresh&quot;. Every database custom resource disappears, and the operator, seeing them removed, begins deleting the managed clusters.</p>
+</aside>
+<p>Deleting a CRD cascades to all its objects. Stop the damage and recover:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl scale deploy/cnpg-controller-manager -n cnpg-system --replicas=0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get volumesnapshot -n shop</span></code></pre></div>
+<p>Stop the operator first so it cannot delete more, check whether the PersistentVolumes survived (reclaim policy <code>Retain</code> saves them), and restore from backup or snapshots. Afterwards protect against it: use RBAC so only a few people can delete CRDs, set PV reclaim policy to <code>Retain</code> for databases, take backups outside the cluster and rehearse the restore.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Deleting CRDs without understanding the cascade</li>
+<li>Treating a custom resource as if it had no controller behind it</li>
+<li>Installing operators from unreviewed manifests with cluster-admin rights</li>
+<li>Skipping CRD upgrades documented in the release notes</li>
+<li>Debugging only the custom resource and never the operator&#39;s logs</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubernetes/crds-and-operators">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubernetes">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../helm-and-kustomize/">Previous: Helm and Kustomize</a> <a href="../cni-and-cluster-networking/">Next: CNI, Pod networking and network policies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

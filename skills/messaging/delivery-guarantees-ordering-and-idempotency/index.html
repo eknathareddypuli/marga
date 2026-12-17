@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery guarantees, ordering and idempotency | Messaging and streaming | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand at-most-once, at-least-once and effectively-once delivery, when ordering holds, and how idempotent consumers make duplicates harmless. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/messaging/delivery-guarantees-ordering-and-idempotency/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Delivery guarantees, ordering and idempotency | Messaging and streaming">
+<meta property="og:description" content="Understand at-most-once, at-least-once and effectively-once delivery, when ordering holds, and how idempotent consumers make duplicates harmless. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/messaging/delivery-guarantees-ordering-and-idempotency/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Delivery guarantees, ordering and idempotency | Messaging and streaming","item":"https://marga.eknathalabs.com/skills/messaging/delivery-guarantees-ordering-and-idempotency/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Delivery guarantees, ordering and idempotency","description":"Understand at-most-once, at-least-once and effectively-once delivery, when ordering holds, and how idempotent consumers make duplicates harmless.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Messaging and streaming","url":"https://marga.eknathalabs.com/skills/messaging/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Messaging and streaming</a></p><h1>Delivery guarantees, ordering and idempotency</h1><p class="lede">Understand at-most-once, at-least-once and effectively-once delivery, when ordering holds, and how idempotent consumers make duplicates harmless.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The hardest promises in messaging are about what happens on failure. A sender cannot know whether a message arrived if the acknowledgement was lost, so it must choose between sending again and risking a duplicate, or not sending and risking a loss.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>At-most-once, at-least-once and exactly-once</li>
+<li>Where ordering is guaranteed and where it is not</li>
+<li>Idempotent consumers and idempotency keys</li>
+<li>The outbox pattern for sending messages reliably</li>
+</ul>
+<h2 id="the-three-promises">The three promises</h2>
+<ul>
+<li><strong>At-most-once:</strong> send and forget. No duplicates, but a lost message is gone.</li>
+<li><strong>At-least-once:</strong> retry until acknowledged. No loss, but duplicates happen after a lost acknowledgement or a consumer crash.</li>
+<li><strong>Exactly-once:</strong> each message has one effect. Brokers can offer it within their own system (Kafka transactions), but across a database and a broker it is achieved by making the <strong>effect</strong> idempotent.</li>
+</ul>
+<p>Most production systems run at-least-once and make handlers safe to repeat.</p>
+<h2 id="ordering">Ordering</h2>
+<p>Messages are ordered only within a single queue or <strong>partition</strong>. Two consumers on one queue may finish out of order, and retries reorder messages. To keep related messages in order, send them with the same <strong>key</strong> (an order id) so they land in the same partition, and process each partition sequentially.</p>
+<h2 id="idempotent-consumers">Idempotent consumers</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">-- processed_messages(message_id primary key)</span>
+<span class="hljs-keyword">begin</span>;
+<span class="hljs-keyword">insert into</span> processed_messages(message_id) <span class="hljs-keyword">values</span> (<span class="hljs-string">&#x27;evt-7f3a&#x27;</span>)
+  <span class="hljs-keyword">on</span> conflict do nothing;
+<span class="hljs-comment">-- if 0 rows were inserted, the message was already handled: skip</span>
+<span class="hljs-keyword">update</span> accounts <span class="hljs-keyword">set</span> balance <span class="hljs-operator">=</span> balance <span class="hljs-operator">-</span> <span class="hljs-number">20</span> <span class="hljs-keyword">where</span> id <span class="hljs-operator">=</span> <span class="hljs-number">42</span>;
+<span class="hljs-keyword">commit</span>;</code></pre></div>
+<p>Store the message id and the effect in one transaction. Or use naturally idempotent operations: <code>set status = &#39;shipped&#39;</code> is safe to repeat, <code>balance = balance - 20</code> is not without a guard.</p>
+<h2 id="the-outbox-pattern">The outbox pattern</h2>
+<p>Writing to the database and publishing to a broker are two actions that can half-fail. Write the event to an <strong>outbox table</strong> in the same transaction as the data change; a separate relay reads the table and publishes, retrying until the broker confirms.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Safe sending and receiving</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Service</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Outbox table</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Relay</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Broker</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Idempotent consumer</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Service to Outbox table; 2, Outbox table to Relay; 3, Relay to Broker; 4, Broker to Idempotent consumer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Service <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Changes data and writes an outbox row in one transaction.</dd><dd><span class="dg-k">If it fails or is weak:</span> Publishing directly can lose the event if the process dies between steps.</dd></div><div class="dg-item"><dt>Outbox table <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Holds events until they are published.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without cleanup it grows forever.</dd></div><div class="dg-item"><dt>Relay <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Publishes outbox rows to the broker and retries.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retries cause duplicates, which the consumer must handle.</dd></div><div class="dg-item"><dt>Broker <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Delivers at least once to consumers.</dd><dd><span class="dg-k">If it fails or is weak:</span> An acknowledgement lost on the way causes redelivery.</dd></div><div class="dg-item"><dt>Idempotent consumer <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Checks the message id before applying the effect.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without the check a redelivery repeats the effect.</dd></div></dl></figure>
+<h2 id="incident-charged-twice">Incident: Charged twice</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A payment consumer crashed after charging but before it acknowledged the message, so the broker redelivered it.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">payments.log: charge ok order=4411 amount=49.00</span><span class="ln out">payments.log: consumer restarted</span><span class="ln out">payments.log: charge ok order=4411 amount=49.00</span><span class="ln out">support: 1 customer charged twice</span></code></pre></div>
+<p>The consumer had no record of what it had handled. The team added an idempotency key (the order id) to the payment call and a processed table, then refunded the duplicates found by a one-off query.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming exactly-once because the broker advertises it</li>
+<li>Acknowledging a message before the work is saved</li>
+<li>Relying on global ordering across partitions</li>
+<li>Publishing straight after a database commit with no outbox</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/messaging/delivery-guarantees-ordering-and-idempotency">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/messaging">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../queues-logs-and-pub-sub-choosing-a-model/">Previous: Queues, logs and pub/sub: choosing a model</a> <a href="../rabbitmq-exchanges-queues-and-routing/">Next: RabbitMQ: exchanges, queues and routing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

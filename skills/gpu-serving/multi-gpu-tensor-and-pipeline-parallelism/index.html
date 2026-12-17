@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-GPU serving: tensor and pipeline parallelism | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Split a model across GPUs with tensor and pipeline parallelism, understand interconnect needs and decide when replicas are better. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/multi-gpu-tensor-and-pipeline-parallelism/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Multi-GPU serving: tensor and pipeline parallelism | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Split a model across GPUs with tensor and pipeline parallelism, understand interconnect needs and decide when replicas are better. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/multi-gpu-tensor-and-pipeline-parallelism/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Multi-GPU serving: tensor and pipeline parallelism | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/multi-gpu-tensor-and-pipeline-parallelism/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Multi-GPU serving: tensor and pipeline parallelism","description":"Split a model across GPUs with tensor and pipeline parallelism, understand interconnect needs and decide when replicas are better.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>Multi-GPU serving: tensor and pipeline parallelism</h1><p class="lede">Split a model across GPUs with tensor and pipeline parallelism, understand interconnect needs and decide when replicas are better.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Large models need more memory than one GPU has. Splitting them works, but every split adds communication, so how and where you split changes speed dramatically.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Tensor versus pipeline parallelism</li>
+<li>Why interconnect bandwidth matters</li>
+<li>Reading the GPU topology</li>
+<li>When to scale with replicas instead</li>
+</ul>
+<h2 id="two-ways-to-split">Two ways to split</h2>
+<ul>
+<li><strong>Tensor parallelism (TP):</strong> every layer&#39;s weights are divided across GPUs, and GPUs exchange results at each layer. It reduces latency for a single request but needs very fast links.</li>
+<li><strong>Pipeline parallelism (PP):</strong> each GPU holds a block of layers, and activations flow from stage to stage. Communication is lighter, but stages can sit idle without enough concurrent requests.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">nvidia-smi topo -m
+vllm serve meta/model-70b \
+  --tensor-parallel-size 4 \
+  --max-model-len 8192</code></pre></div>
+<h2 id="topology">Topology</h2>
+<p><code>nvidia-smi topo -m</code> shows how GPUs connect. <strong>NV#</strong> entries mean NVLink, which is fast. <strong>PIX</strong> or <strong>PHB</strong> mean paths through PCIe, which is slower. <strong>SYS</strong> crosses CPU sockets and is slowest. Choose GPUs that share fast links for the tensor-parallel group, and keep the group inside one node when possible.</p>
+<h2 id="replicas-versus-splitting">Replicas versus splitting</h2>
+<p>If a model fits on one GPU, run several independent replicas behind a load balancer. This gives near-linear throughput, no communication overhead and isolated failures. Split only when memory requires it, and then replicate the split group.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pods -l app=llm -o wide
+kubectl describe node gpu-node-3 | grep -A5 <span class="hljs-string">&quot;nvidia.com/gpu&quot;</span></code></pre></div>
+<p>Check that all pods of one tensor-parallel group are scheduled on the same node, using node affinity or a multi-GPU resource request.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Multi-GPU serving: tensor and pipeline parallelism fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Two ways to split</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Topology</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Replicas versus splitting</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Two ways to split to Topology; 2, Topology to Replicas versus splitting.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Two ways to split <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Tensor parallelism (TP): every layer's weights are divided across GPUs, and GPUs exchange results at each layer.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tensor parallelism across slow links.</dd></div><div class="dg-item"><dt>Topology <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> nvidia-smi topo -m shows how GPUs connect.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring topology when placing pods.</dd></div><div class="dg-item"><dt>Replicas versus splitting <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If a model fits on one GPU, run several independent replicas behind a load balancer.</dd><dd><span class="dg-k">If it fails or is weak:</span> Splitting a model that fits on one GPU.</dd></div></dl></figure>
+<h2 id="incident-slower-with-more-gpus">Incident: Slower with more GPUs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Adding GPUs across nodes made serving slower.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">NCCL INFO Channel 00 via NET/Socket</span><span class="ln out">tokens/s: 21 (single GPU: 34)</span><span class="ln out">allreduce latency: high</span></code></pre></div>
+<p>The tensor-parallel group spanned two machines connected by regular Ethernet, so each layer waited on the network. The team kept tensor parallelism within a node with NVLink, used replicas to scale out and added a scheduling rule that keeps each group on one node.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Tensor parallelism across slow links</li>
+<li>Splitting a model that fits on one GPU</li>
+<li>Ignoring topology when placing pods</li>
+<li>Using an odd GPU count that does not divide the model heads</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/multi-gpu-tensor-and-pipeline-parallelism">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../batching-kv-cache-and-throughput/">Previous: Batching, KV cache and throughput</a> <a href="../autoscaling-llm-inference/">Next: Autoscaling LLM inference</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

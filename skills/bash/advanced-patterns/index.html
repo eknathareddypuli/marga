@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advanced Bash: arguments, arrays and here-documents | Shell scripting | MARGA by EknathaLabs</title>
+<meta name="description" content="Parse options with getopts, use arrays and associative arrays correctly, write here-documents, and combine commands with process substitution. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/bash/advanced-patterns/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Advanced Bash: arguments, arrays and here-documents | Shell scripting">
+<meta property="og:description" content="Parse options with getopts, use arrays and associative arrays correctly, write here-documents, and combine commands with process substitution. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/bash/advanced-patterns/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Advanced Bash: arguments, arrays and here-documents | Shell scripting","item":"https://marga.eknathalabs.com/skills/bash/advanced-patterns/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Advanced Bash: arguments, arrays and here-documents","description":"Parse options with getopts, use arrays and associative arrays correctly, write here-documents, and combine commands with process substitution.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Shell scripting","url":"https://marga.eknathalabs.com/skills/bash/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Shell scripting</a></p><h1>Advanced Bash: arguments, arrays and here-documents</h1><p class="lede">Parse options with getopts, use arrays and associative arrays correctly, write here-documents, and combine commands with process substitution.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Once a script is more than a dozen lines, you need real argument handling, data structures and ways to generate files. Bash has all of these, with a few sharp edges you should know about.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Parsing flags with <code>getopts</code> and writing a usage message</li>
+<li>Indexed and associative arrays, and quoting them correctly</li>
+<li>Here-documents for config files and messages</li>
+<li>Process substitution, <code>mapfile</code> and parameter expansion</li>
+</ul>
+<h2 id="options-with-getopts">Options with getopts</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-meta">#!/usr/bin/env bash</span>
+<span class="hljs-built_in">set</span> -euo pipefail
+
+<span class="hljs-function"><span class="hljs-title">usage</span></span>() { <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;usage: <span class="hljs-variable">$0</span> [-e env] [-n] [-v] service...&quot;</span> &gt;&amp;2; <span class="hljs-built_in">exit</span> 2; }
+
+<span class="hljs-built_in">env</span>=<span class="hljs-string">&quot;staging&quot;</span>; dry_run=0; verbose=0
+<span class="hljs-keyword">while</span> <span class="hljs-built_in">getopts</span> <span class="hljs-string">&quot;:e:nvh&quot;</span> opt; <span class="hljs-keyword">do</span>
+  <span class="hljs-keyword">case</span> <span class="hljs-string">&quot;<span class="hljs-variable">$opt</span>&quot;</span> <span class="hljs-keyword">in</span>
+    e) <span class="hljs-built_in">env</span>=<span class="hljs-string">&quot;<span class="hljs-variable">$OPTARG</span>&quot;</span> ;;
+    n) dry_run=1 ;;
+    v) verbose=1 ;;
+    h) usage ;;
+    :) <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;option -<span class="hljs-variable">$OPTARG</span> needs a value&quot;</span> &gt;&amp;2; usage ;;
+    \?) <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;unknown option -<span class="hljs-variable">$OPTARG</span>&quot;</span> &gt;&amp;2; usage ;;
+  <span class="hljs-keyword">esac</span>
+<span class="hljs-keyword">done</span>
+<span class="hljs-built_in">shift</span> $((OPTIND - <span class="hljs-number">1</span>))
+[ <span class="hljs-string">&quot;<span class="hljs-variable">$#</span>&quot;</span> -ge 1 ] || usage
+
+<span class="hljs-keyword">for</span> svc <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;<span class="hljs-variable">$@</span>&quot;</span>; <span class="hljs-keyword">do</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;deploying <span class="hljs-variable">$svc</span> to <span class="hljs-variable">$env</span> (dry-run=<span class="hljs-variable">$dry_run</span>)&quot;</span>
+<span class="hljs-keyword">done</span></code></pre></div>
+<p>A trailing colon after a letter in the option string means the option takes a value, and a leading colon turns on silent error handling so you print your own messages. After the loop, <code>shift</code> removes the parsed options so <code>&quot;$@&quot;</code> holds only the remaining arguments.</p>
+<h2 id="arrays">Arrays</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">hosts=(web-1 web-2 <span class="hljs-string">&quot;db 1&quot;</span>)
+hosts+=(cache-1)
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">${#hosts[@]}</span> hosts, first is <span class="hljs-variable">${hosts[0]}</span>&quot;</span>
+<span class="hljs-keyword">for</span> h <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;<span class="hljs-variable">${hosts[@]}</span>&quot;</span>; <span class="hljs-keyword">do</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;checking: <span class="hljs-variable">$h</span>&quot;</span>
+<span class="hljs-keyword">done</span>
+
+<span class="hljs-built_in">declare</span> -A port=([web]=8080 [api]=9000)
+port[metrics]=9100
+<span class="hljs-keyword">for</span> name <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;<span class="hljs-variable">${!port[@]}</span>&quot;</span>; <span class="hljs-keyword">do</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">$name</span> uses port <span class="hljs-variable">${port[$name]}</span>&quot;</span>
+<span class="hljs-keyword">done</span></code></pre></div>
+<p>The quoting is the whole point: <code>&quot;${hosts[@]}&quot;</code> expands to one word per element and preserves the element with a space in it, while an unquoted <code>${hosts[@]}</code> splits it. Associative arrays need <code>declare -A</code> and Bash 4 or newer, which excludes the default Bash on macOS.</p>
+<h2 id="reading-data-safely">Reading data safely</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">mapfile</span> -t lines &lt; &lt;(grep -v <span class="hljs-string">&#x27;^#&#x27;</span> servers.txt)
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;read <span class="hljs-variable">${#lines[@]}</span> lines&quot;</span>
+
+<span class="hljs-keyword">while</span> IFS=, <span class="hljs-built_in">read</span> -r name ip role; <span class="hljs-keyword">do</span>
+  <span class="hljs-built_in">printf</span> <span class="hljs-string">&#x27;%s has %s (%s)\n&#x27;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$name</span>&quot;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$ip</span>&quot;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$role</span>&quot;</span>
+<span class="hljs-keyword">done</span> &lt; inventory.csv
+
+diff &lt;(<span class="hljs-built_in">sort</span> old.txt) &lt;(<span class="hljs-built_in">sort</span> new.txt)</code></pre></div>
+<p><code>&lt;(command)</code> is <strong>process substitution</strong>: it makes a command&#39;s output look like a file. <code>while read</code> with <code>IFS=</code> and <code>-r</code> preserves leading whitespace and backslashes. Reading with <code>for line in $(cat file)</code> splits on every space and is almost always a bug.</p>
+<h2 id="here-documents">Here-documents</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">cat</span> &gt; /etc/myapp/app.conf &lt;&lt;<span class="hljs-string">EOF
+listen = ${PORT:-8080}
+environment = ${ENVIRONMENT:?ENVIRONMENT must be set}
+EOF</span>
+
+<span class="hljs-built_in">cat</span> &lt;&lt;<span class="hljs-string">&#x27;EOF&#x27;</span>
+The quotes around the delimiter stop expansion, so <span class="hljs-variable">$HOME</span> prints literally.
+EOF</code></pre></div>
+<p>An unquoted delimiter allows variable expansion. Quoting the delimiter prints the text as written, which is what you want when generating scripts or Kubernetes manifests that contain dollar signs.</p>
+<h2 id="parameter-expansion-you-will-use-daily">Parameter expansion you will use daily</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">file=<span class="hljs-string">&quot;/var/log/app/server.log.gz&quot;</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">${file##*/}</span>&quot;</span>        <span class="hljs-comment"># server.log.gz  (basename)</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">${file%/*}</span>&quot;</span>         <span class="hljs-comment"># /var/log/app   (dirname)</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">${file%.gz}</span>&quot;</span>        <span class="hljs-comment"># strip suffix</span>
+name=<span class="hljs-string">&quot;<span class="hljs-variable">${1:-world}</span>&quot;</span>        <span class="hljs-comment"># default value</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;<span class="hljs-variable">${name^^}</span>&quot;</span>          <span class="hljs-comment"># uppercase</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Advanced Bash: arguments, arrays and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Options with getopts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Arrays</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Reading data safely</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Here-documents</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Parameter expansion you will use</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Options with getopts to Arrays; 2, Arrays to Reading data safely; 3, Reading data safely to Here-documents; 4, Here-documents to Parameter expansion you will use.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Options with getopts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A trailing colon after a letter in the option string means the option takes a value, and a leading colon turns on silent error handling so you print your own messages.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting shift after getopts.</dd></div><div class="dg-item"><dt>Arrays <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The quoting is the whole point: &quot;${hosts[@]}&quot; expands to one word per element and preserves the element with a space in it, while an unquoted ${hosts[@]} splits it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using associative arrays on systems with Bash 3.</dd></div><div class="dg-item"><dt>Reading data safely <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> &lt;(command) is process substitution: it makes a command's output look like a file.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trusting echo with data that starts with a dash; prefer printf.</dd></div><div class="dg-item"><dt>Here-documents <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An unquoted delimiter allows variable expansion.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unquoted $var and ${array[@]}.</dd></div><div class="dg-item"><dt>Parameter expansion you will use <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Looping over $(ls) or $(cat file).</dd></div></dl></figure>
+<h2 id="incident-the-filename-with-a-space">Incident: the filename with a space</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cleanup script loops <code>for f in $(ls /data/uploads)</code> and runs <code>rm $f</code>. A customer uploads a file named <code>report 2024.pdf</code>. The loop deletes <code>report</code> and <code>2024.pdf</code> as two separate names, and in another run an empty variable turns <code>rm $f</code> into a command with no operand.</p>
+</aside>
+<p>Word splitting is the cause. Use globs, quote every expansion and guard with a test:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> /data/uploads/*; <span class="hljs-keyword">do</span>
+  [ -e <span class="hljs-string">&quot;<span class="hljs-variable">$f</span>&quot;</span> ] || <span class="hljs-built_in">continue</span>
+  <span class="hljs-keyword">if</span> [ <span class="hljs-string">&quot;<span class="hljs-subst">$(find <span class="hljs-string">&quot;<span class="hljs-variable">$f</span>&quot;</span> -mtime +30 | wc -l)</span>&quot;</span> -gt 0 ]; <span class="hljs-keyword">then</span>
+    <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;removing: <span class="hljs-variable">$f</span>&quot;</span>
+    <span class="hljs-built_in">rm</span> -- <span class="hljs-string">&quot;<span class="hljs-variable">$f</span>&quot;</span>
+  <span class="hljs-keyword">fi</span>
+<span class="hljs-keyword">done</span></code></pre></div>
+<p><code>rm --</code> stops option parsing so a file named <code>-rf</code> is treated as a name. Run <code>shellcheck script.sh</code> as part of your pipeline; it catches unquoted variables like this automatically.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looping over <code>$(ls)</code> or <code>$(cat file)</code></li>
+<li>Unquoted <code>$var</code> and <code>${array[@]}</code></li>
+<li>Using associative arrays on systems with Bash 3</li>
+<li>Forgetting <code>shift</code> after getopts</li>
+<li>Trusting <code>echo</code> with data that starts with a dash; prefer <code>printf</code></li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/bash/advanced-patterns">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/bash">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../text-processing/">Previous: Text processing with grep, sed and awk</a> <a href="../apis-and-json/">Next: Working with APIs and JSON using curl and jq</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

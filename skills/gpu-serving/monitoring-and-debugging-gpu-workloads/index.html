@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoring and debugging GPU workloads | GPU, AI infrastructure and LLM serving | MARGA by EknathaLabs</title>
+<meta name="description" content="Read nvidia-smi, use DCGM metrics, and diagnose out-of-memory errors, throttling, hung multi-GPU jobs and failed cards. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/gpu-serving/monitoring-and-debugging-gpu-workloads/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Monitoring and debugging GPU workloads | GPU, AI infrastructure and LLM serving">
+<meta property="og:description" content="Read nvidia-smi, use DCGM metrics, and diagnose out-of-memory errors, throttling, hung multi-GPU jobs and failed cards. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/gpu-serving/monitoring-and-debugging-gpu-workloads/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Monitoring and debugging GPU workloads | GPU, AI infrastructure and LLM serving","item":"https://marga.eknathalabs.com/skills/gpu-serving/monitoring-and-debugging-gpu-workloads/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Monitoring and debugging GPU workloads","description":"Read nvidia-smi, use DCGM metrics, and diagnose out-of-memory errors, throttling, hung multi-GPU jobs and failed cards.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"GPU, AI infrastructure and LLM serving","url":"https://marga.eknathalabs.com/skills/gpu-serving/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">GPU, AI infrastructure and LLM serving</a></p><h1>Monitoring and debugging GPU workloads</h1><p class="lede">Read nvidia-smi, use DCGM metrics, and diagnose out-of-memory errors, throttling, hung multi-GPU jobs and failed cards.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>GPU problems look like application problems until you look at the GPU. A few tools and patterns find most of them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading nvidia-smi</li>
+<li>DCGM and the metrics worth alerting on</li>
+<li>The usual faults: out of memory, throttling, XID errors, hangs</li>
+<li>A debugging order</li>
+</ul>
+<h2 id="nvidia-smi">nvidia-smi</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nvidia-smi</span><span class="ln out">| GPU  Name              Persistence-M | Bus-Id       Disp.A | Volatile Uncorr. ECC |</span><span class="ln out">| Fan  Temp   Perf       Pwr:Usage/Cap |         Memory-Usage | GPU-Util  Compute M. |</span><span class="ln out">|   0  NVIDIA A100-SXM4-80GB        Off | 00000000:07:00.0 Off |                    0 |</span><span class="ln out">| N/A   71C    P0     392W / 400W |  78410MiB / 81920MiB |     99%      Default |</span><span class="ln out">| Processes:</span><span class="ln out">|  GPU  PID    Type  Process name                              GPU Memory Usage |</span><span class="ln out">|    0  18211  C     /usr/bin/python3                                  78120MiB |</span></code></pre></div>
+<ul>
+<li><strong>Memory-Usage</strong> is the first thing to check for out-of-memory problems. The <strong>Processes</strong> list says which program holds it.</li>
+<li><strong>GPU-Util</strong> is the share of time at least one kernel was running. It is not a measure of how efficient the work is.</li>
+<li><strong>Temp</strong> and <strong>Pwr</strong> near the cap can lead to throttling.</li>
+<li><strong>ECC errors</strong> (the &quot;Volatile Uncorr. ECC&quot; column) above zero point to a failing memory.</li>
+<li><code>nvidia-smi dmon</code> streams utilization, and <code>nvidia-smi -q</code> prints everything.</li>
+</ul>
+<h2 id="dcgm-and-metrics">DCGM and metrics</h2>
+<p>In Kubernetes, the <strong>DCGM exporter</strong> publishes GPU metrics for Prometheus. Useful ones include GPU utilization, framebuffer memory used, temperature, power, SM clock and XID errors. Alert on:</p>
+<ul>
+<li>Memory used close to total for several minutes</li>
+<li>Temperature or power at limits with clocks dropping (throttling)</li>
+<li>Any XID error or growing ECC error count</li>
+<li>Utilization near zero on a pod that holds a GPU (an idle reservation that costs money)</li>
+</ul>
+<h2 id="common-faults">Common faults</h2>
+<p><strong>Out of memory (OOM).</strong> The message names the sizes:</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB.</span><span class="ln out">GPU 0 has a total capacity of 79.15 GiB of which 1.12 GiB is free.</span></code></pre></div>
+<p>Check which process holds the memory (another model on the same card is common), reduce the batch size or context length, lower <code>--gpu-memory-utilization</code>, quantize, or split across GPUs. A leftover process from a crashed job can hold memory: find it in <code>nvidia-smi</code> and stop it.</p>
+<p><strong>Throttling.</strong> The GPU lowers its clocks when hot or at a power limit, and speed drops without an error. Check temperature, fan or cooling, and clock values. A card that is slow only in the afternoon often points to cooling.</p>
+<p><strong>XID errors.</strong> The driver writes them to the kernel log:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg | grep -i xid</span><span class="ln out">NVRM: Xid (PCI:0000:07:00): 79, pid=18211, GPU has fallen off the bus.</span></code></pre></div>
+<p>XID 79 means the GPU has fallen off the bus: usually a hardware, power or seating fault. Drain the node, move the work, and have the hardware checked. Other codes have their own meanings in NVIDIA&#39;s documentation; look each one up.</p>
+<p><strong>Hung multi-GPU jobs.</strong> Training or tensor-parallel serving uses NCCL for communication. If one rank dies or the network between nodes fails, the others wait forever and show 100 percent utilization while doing nothing. Set <code>NCCL_DEBUG=INFO</code> to see where it stops, set timeouts, and check that all ranks started and the network interfaces are right.</p>
+<p><strong>Driver and CUDA mismatches.</strong> A container&#39;s CUDA version must be supported by the host driver. Errors such as &quot;CUDA driver version is insufficient for CUDA runtime version&quot; mean the driver needs updating or the image needs an older CUDA.</p>
+<h2 id="debugging-order">Debugging order</h2>
+<ol>
+<li>Is the GPU visible? <code>nvidia-smi</code>, then inside the container.</li>
+<li>Is memory full, and who holds it?</li>
+<li>Are temperature, power and clocks normal?</li>
+<li>Does the kernel log show XID errors?</li>
+<li>For multi-GPU work, did every rank start and can they talk?</li>
+<li>Do driver and library versions match?</li>
+</ol>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Monitoring and debugging GPU workloads fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">nvidia-smi</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DCGM and metrics</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Common faults</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Debugging order</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, nvidia-smi to DCGM and metrics; 2, DCGM and metrics to Common faults; 3, Common faults to Debugging order.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>nvidia-smi <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Memory-Usage is the first thing to check for out-of-memory problems.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using GPU-Util as a measure of useful work.</dd></div><div class="dg-item"><dt>DCGM and metrics <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> In Kubernetes, the DCGM exporter publishes GPU metrics for Prometheus.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring the kernel log for XID errors.</dd></div><div class="dg-item"><dt>Common faults <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Out of memory (OOM).</dd><dd><span class="dg-k">If it fails or is weak:</span> Running two memory-hungry processes on one card.</dd></div><div class="dg-item"><dt>Debugging order <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Is the GPU visible?. nvidia-smi, then inside the container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-job-that-ran-at-100-percent-and-did-nothing">Incident: The job that ran at 100 percent and did nothing</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A four-GPU training job showed full utilization for six hours and no progress.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs trainer-2 | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">[rank2] NCCL WARN Net : Connect to 10.0.4.17&lt;45214&gt; failed : Connection timed out</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -l job=train -o wide | grep -c Running</span><span class="ln out">3</span></code></pre></div>
+<p>Only three of four workers were running. The fourth had been evicted from its node, and the other three waited for it inside a collective operation, which keeps the GPU shown as busy. Utilization was a misleading signal. The team added a job-level timeout so the group failed fast, restarts from checkpoints, and alerts when the number of running workers is below the expected count. A busy GPU is not the same as progress.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using GPU-Util as a measure of useful work</li>
+<li>Ignoring the kernel log for XID errors</li>
+<li>Running two memory-hungry processes on one card</li>
+<li>No timeouts on collective operations</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/gpu-serving/monitoring-and-debugging-gpu-workloads">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/gpu-serving">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scaling-latency-and-cost/">Previous: Scaling, latency and cost</a> <a href="../quantization-and-model-sizing/">Next: Quantization and sizing a model for a GPU</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
