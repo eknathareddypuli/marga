@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The block layer: NVMe queues, schedulers and io_uring | Linux internals in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a write from the page cache to a device: writeback, the block layer, IO schedulers, NVMe queues, fsync cost and the asynchronous io_uring interface. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-internals/the-block-layer-nvme-queues-schedulers-and-io-uring/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The block layer: NVMe queues, schedulers and io_uring | Linux internals in depth">
+<meta property="og:description" content="Follow a write from the page cache to a device: writeback, the block layer, IO schedulers, NVMe queues, fsync cost and the asynchronous io_uring interface. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-internals/the-block-layer-nvme-queues-schedulers-and-io-uring/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The block layer: NVMe queues, schedulers and io_uring | Linux internals in depth","item":"https://marga.eknathalabs.com/skills/linux-internals/the-block-layer-nvme-queues-schedulers-and-io-uring/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The block layer: NVMe queues, schedulers and io_uring","description":"Follow a write from the page cache to a device: writeback, the block layer, IO schedulers, NVMe queues, fsync cost and the asynchronous io_uring interface.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Linux internals in depth","url":"https://marga.eknathalabs.com/skills/linux-internals/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux internals in depth</a></p><h1>The block layer: NVMe queues, schedulers and io_uring</h1><p class="lede">Follow a write from the page cache to a device: writeback, the block layer, IO schedulers, NVMe queues, fsync cost and the asynchronous io_uring interface.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Disk latency is often the real cause of slow services, and the average hides it. Knowing the path from application write to durable storage explains most storage surprises.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Buffered writes, dirty pages and writeback</li>
+<li>fsync and what durability costs</li>
+<li>The block layer, schedulers and queue depth</li>
+<li>NVMe multi queue design</li>
+<li>io_uring and asynchronous IO</li>
+</ul>
+<h2 id="buffered-writes">Buffered writes</h2>
+<p>A normal write goes into the page cache and returns quickly. The page is marked dirty, and the kernel writes it out later in the background. If the application crashes the data is safe in the cache, but if the machine loses power it can be lost. Limits on dirty memory force writers to wait when the device cannot keep up.</p>
+<h2 id="fsync">fsync</h2>
+<p>An fsync call asks for the data to reach stable storage and waits for the device to confirm. It is what databases use for durability, and its latency is what users feel at commit time. Many small fsync calls are slow on devices without a power protected cache. Group commits reduce the number of calls.</p>
+<h2 id="block-layer-and-schedulers">Block layer and schedulers</h2>
+<p>The block layer turns file system requests into device requests, merges adjacent ones and orders them. For spinning disks a scheduler that sorts by position helps. For fast flash devices, the none or a light scheduler is usual, because the device handles ordering itself. Choose per device and measure.</p>
+<h2 id="nvme-queues">NVMe queues</h2>
+<p>NVMe devices have many hardware queues, and Linux maps them to CPUs so that submission does not take a shared lock. A deep queue gives high throughput, but also long waits for a request that arrives behind others. Latency under load, not peak throughput, matters for interactive services. Watch the queue depth and wait time with iostat.</p>
+<h2 id="io-uring">io_uring</h2>
+<p>io_uring gives applications a pair of shared ring buffers to submit many IO requests and collect results with few system calls. It supports files, sockets and more, and can cut overhead for fast devices. It also widens the kernel attack surface, so some environments restrict it. Check that your runtime and security policy agree.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">The block layer: NVMe queues, schedulers and io_uring</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Application write</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Writeback</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Block layer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">NVMe device</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Application write to Writeback; 2, Writeback to Block layer; 3, Block layer to NVMe device.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application write <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Buffered.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lost on crash.</dd></div><div class="dg-item"><dt>Writeback <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Dirty pages.</dd><dd><span class="dg-k">If it fails or is weak:</span> Throttle.</dd></div><div class="dg-item"><dt>Block layer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Queues.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deep wait.</dd></div><div class="dg-item"><dt>NVMe device <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Durable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow fsync.</dd></div></dl></figure>
+<h2 id="incident-commits-that-took-a-second">Incident: Commits that took a second</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A database showed slow commits while the average disk utilisation looked low.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -x 1 2 | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">Device  r/s   w/s  await  aqu-sz  %util</span><span class="ln out">nvme0n1 120   950  38.20  36.40   64.00</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The average utilisation looked acceptable, but the await value of thirty eight milliseconds and a queue of thirty six requests showed that writes waited behind a large background job that wrote at full speed. The team limited the job with the io controller, moved its output to another device and set an alert on await and queue depth. Commit latency fell to a few milliseconds.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Judging a disk by utilisation alone</li>
+<li>Ignoring await and queue size</li>
+<li>Running heavy batch writes beside a database</li>
+<li>Assuming buffered write means durable</li>
+<li>Enabling io_uring without checking the security policy</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-internals/the-block-layer-nvme-queues-schedulers-and-io-uring">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-internals">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../virtual-memory-page-tables-huge-pages-swap-and-pressure/">Previous: Virtual memory: page tables, huge pages, swap and pressure</a> <a href="../container-runtime-internals-runc-overlayfs-seccomp-and-capabilities/">Next: Container runtime internals: runc, overlayfs, seccomp and capabilities</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

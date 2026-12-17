@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versioning, artifacts and release management | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Build once and promote the same artifact through environments, version with SemVer, store artifacts and caches properly, and keep a changelog and rollback path. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/versioning-and-artifacts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Versioning, artifacts and release management | CI/CD and delivery">
+<meta property="og:description" content="Build once and promote the same artifact through environments, version with SemVer, store artifacts and caches properly, and keep a changelog and rollback path. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/versioning-and-artifacts/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Versioning, artifacts and release management | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/versioning-and-artifacts/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Versioning, artifacts and release management","description":"Build once and promote the same artifact through environments, version with SemVer, store artifacts and caches properly, and keep a changelog and rollback path.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Versioning, artifacts and release management</h1><p class="lede">Build once and promote the same artifact through environments, version with SemVer, store artifacts and caches properly, and keep a changelog and rollback path.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The package you test must be the package you deploy. If staging runs one build and production runs another built later from the same source, you have tested something else. Artifacts, versions and promotion rules make releases predictable and reversible.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Build once, promote everywhere</li>
+<li>Semantic versioning and build metadata</li>
+<li>Storing artifacts and caching dependencies</li>
+<li>Changelogs, release notes and rollback</li>
+</ul>
+<h2 id="build-once-promote-the-artifact">Build once, promote the artifact</h2>
+<p>A pipeline should produce an <strong>immutable artifact</strong> (a container image, a package, a binary) exactly once. Later stages deploy that same artifact, changing only configuration.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">commit -&gt; build artifact (shop-api:1.8.2-b457) -&gt; test -&gt; staging -&gt; approve -&gt; production
+                              |                                         ^
+                              +--------- same artifact promoted --------+</code></pre></div>
+<p>Environment differences belong in configuration: values, environment variables, secrets and manifests. If you rebuild per environment, a different dependency version or timestamp can sneak in, and &quot;it passed in staging&quot; stops meaning anything.</p>
+<h2 id="semantic-versioning">Semantic versioning</h2>
+<p>SemVer uses <code>MAJOR.MINOR.PATCH</code>: increase <strong>MAJOR</strong> for incompatible changes, <strong>MINOR</strong> for backward-compatible features and <strong>PATCH</strong> for backward-compatible fixes. Pre-release and build information go after: <code>2.1.0-rc.1</code>, <code>2.1.0+b457</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>VERSION=$(<span class="hljs-built_in">cat</span> VERSION)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>BUILD=<span class="hljs-variable">${BUILD_NUMBER:-0}</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>TAG=<span class="hljs-string">&quot;<span class="hljs-variable">${VERSION}</span>-b<span class="hljs-variable">${BUILD}</span>&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;building <span class="hljs-variable">${TAG}</span>&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker build --build-arg VERSION=<span class="hljs-string">&quot;<span class="hljs-variable">$VERSION</span>&quot;</span> -t registry.example.com/shop/api:<span class="hljs-string">&quot;<span class="hljs-variable">$TAG</span>&quot;</span> .</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker push registry.example.com/shop/api:<span class="hljs-string">&quot;<span class="hljs-variable">$TAG</span>&quot;</span></span></code></pre></div>
+<p>Services that only talk to your own clients often use a build number or date instead. What matters is that every deployed artifact has a <strong>unique, traceable identifier</strong> that maps back to the exact source revision, so you can answer &quot;what is running in production&quot; in seconds.</p>
+<h2 id="recording-what-was-built">Recording what was built</h2>
+<p>Store metadata with the artifact: source revision, build number, build time, test results and scan results. Embed the version in the application so it can report it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">build:</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">build</span> <span class="hljs-string">-t</span> <span class="hljs-string">registry.example.com/shop/api:${BUILD_ID}</span>
+        <span class="hljs-string">--label</span> <span class="hljs-string">org.opencontainers.image.revision=${SOURCE_REV}</span>
+        <span class="hljs-string">--label</span> <span class="hljs-string">org.opencontainers.image.version=${VERSION}</span> <span class="hljs-string">.</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">push</span> <span class="hljs-string">registry.example.com/shop/api:${BUILD_ID}</span>
+  <span class="hljs-attr">artifacts:</span>
+    <span class="hljs-attr">paths:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">sbom.json</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">test-report.xml</span>
+    <span class="hljs-attr">expire_in:</span> <span class="hljs-number">90</span> <span class="hljs-string">days</span></code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect registry.example.com/shop/api:457 --format <span class="hljs-string">&#x27;{{json .Config.Labels}}&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -fsS https://shop.example.com/version</span></code></pre></div>
+<p>A <code>/version</code> endpoint, or a metric like <code>app_build_info{version=&quot;1.8.2&quot;}</code>, lets monitoring show which version served each request and correlate errors with releases.</p>
+<h2 id="caches-and-artifact-storage">Caches and artifact storage</h2>
+<p>Dependency downloads dominate build time. Cache them keyed on the lock file so the cache refreshes only when dependencies change.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">cache:</span>
+  <span class="hljs-attr">key:</span>
+    <span class="hljs-attr">files:</span> [<span class="hljs-string">requirements.txt</span>]
+  <span class="hljs-attr">paths:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">.cache/pip</span></code></pre></div>
+<p>Use a proper artifact repository for packages and images, with retention rules. Keep release artifacts long enough to roll back and to satisfy audit needs, and delete short-lived branch builds quickly. Never rely on a build agent&#39;s local disk as the only copy.</p>
+<h2 id="changelog-and-rollback">Changelog and rollback</h2>
+<p>Automate release notes from the changes included, and require a rollback plan for risky ones. The simplest rollback is redeploying the previous artifact, which is only possible if:</p>
+<ul>
+<li>the previous artifact still exists in the registry</li>
+<li>database changes were backward compatible (expand, then contract)</li>
+<li>configuration for the old version is still available</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout <span class="hljs-built_in">history</span> deployment/shop-api -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout undo deployment/shop-api -n shop --to-revision=12</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout status deployment/shop-api -n shop</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Versioning, artifacts and release management fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Build once, promote the artifact</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Semantic versioning</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Recording what was built</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Caches and artifact storage</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Changelog and rollback</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Build once, promote the artifact to Semantic versioning; 2, Semantic versioning to Recording what was built; 3, Recording what was built to Caches and artifact storage; 4, Caches and artifact storage to Changelog and rollback.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Build once, promote the artifact <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A pipeline should produce an immutable artifact (a container image, a package, a binary) exactly once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping the only copy of an artifact on a build agent.</dd></div><div class="dg-item"><dt>Semantic versioning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> SemVer uses MAJOR.MINOR.PATCH: increase MAJOR for incompatible changes, MINOR for backward-compatible features and PATCH for backward-compatible fixes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rebuilding the artifact for each environment.</dd></div><div class="dg-item"><dt>Recording what was built <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Store metadata with the artifact: source revision, build number, build time, test results and scan results.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cleaning up old artifacts so a rollback is impossible.</dd></div><div class="dg-item"><dt>Caches and artifact storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Dependency downloads dominate build time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mutable tags such as prod or latest as release identifiers.</dd></div><div class="dg-item"><dt>Changelog and rollback <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Automate release notes from the changes included, and require a rollback plan for risky ones.</dd><dd><span class="dg-k">If it fails or is weak:</span> Breaking database compatibility so the previous version cannot run.</dd></div></dl></figure>
+<h2 id="incident-nobody-knows-what-is-in-production">Incident: nobody knows what is in production</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A customer reports a bug that was fixed last week. Support says the fix is released. Engineers cannot tell whether production runs the fix because images are tagged <code>prod</code> and the pipeline rebuilt from the main branch during the last deployment.</p>
+</aside>
+<p>Without a unique version on the running artifact there is no way to answer. The recovery path and prevention:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy shop-api -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.template.spec.containers[0].image}&#x27;</span></span><span class="ln out">registry.example.com/shop/api:prod</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -o jsonpath=<span class="hljs-string">&#x27;{.items[0].status.containerStatuses[0].imageID}&#x27;</span></span></code></pre></div>
+<p>Resolve the digest to a build, then to a source revision via the labels. From now on, tag with a unique build identifier, never rebuild for promotion, and surface the version in the UI footer and metrics.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Rebuilding the artifact for each environment</li>
+<li>Mutable tags such as <code>prod</code> or <code>latest</code> as release identifiers</li>
+<li>Cleaning up old artifacts so a rollback is impossible</li>
+<li>Breaking database compatibility so the previous version cannot run</li>
+<li>Keeping the only copy of an artifact on a build agent</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/versioning-and-artifacts">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../deployment-strategies/">Previous: Deployment strategies</a> <a href="../pipeline-security/">Next: Securing the pipeline and the software supply chain</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

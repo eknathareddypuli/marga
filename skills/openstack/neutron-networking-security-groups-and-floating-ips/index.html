@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Networking: Neutron, security groups and floating IPs | OpenStack and private cloud | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a packet from a server to the internet, and fix a server you cannot reach with SSH. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/openstack/neutron-networking-security-groups-and-floating-ips/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Networking: Neutron, security groups and floating IPs | OpenStack and private cloud">
+<meta property="og:description" content="Follow a packet from a server to the internet, and fix a server you cannot reach with SSH. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/openstack/neutron-networking-security-groups-and-floating-ips/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Networking: Neutron, security groups and floating IPs | OpenStack and private cloud","item":"https://marga.eknathalabs.com/skills/openstack/neutron-networking-security-groups-and-floating-ips/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Networking: Neutron, security groups and floating IPs","description":"Follow a packet from a server to the internet, and fix a server you cannot reach with SSH.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"OpenStack and private cloud","url":"https://marga.eknathalabs.com/skills/openstack/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">OpenStack and private cloud</a></p><h1>Networking: Neutron, security groups and floating IPs</h1><p class="lede">Follow a packet from a server to the internet, and fix a server you cannot reach with SSH.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Neutron gives each project its own virtual networks, routers and firewalls. Most problems reported as &quot;the server is broken&quot; turn out to be network problems.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Networks, subnets, ports and routers</li>
+<li>Provider and self-service networks</li>
+<li>Security groups and floating IPs</li>
+<li>A checklist for &quot;I cannot reach my server&quot;</li>
+</ul>
+<h2 id="the-building-blocks">The building blocks</h2>
+<ul>
+<li>A <strong>network</strong> is a virtual layer-2 segment, and a <strong>subnet</strong> is an address range on it, with DHCP.</li>
+<li>A <strong>port</strong> is a virtual network card. A server gets one port per interface.</li>
+<li>A <strong>router</strong> connects subnets and joins a private network to an external one.</li>
+<li><strong>Provider networks</strong> map directly to a physical network, such as a VLAN, and are managed by the operators. <strong>Self-service networks</strong> (tenant networks) are created by projects, and use overlays (VXLAN or Geneve) so that many projects can use the same address ranges without clashing.</li>
+<li>The implementation behind it is Open vSwitch or OVN on each node, plus agents for DHCP, metadata and routing.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack network list -c Name -c Subnets</span><span class="ln out">+----------+--------------------------------------+</span><span class="ln out">| Name     | Subnets                              |</span><span class="ln out">+----------+--------------------------------------+</span><span class="ln out">| public   | 5a0c... (203.0.113.0/24)             |</span><span class="ln out">| private  | 7d21... (10.0.0.0/24)                |</span><span class="ln out">+----------+--------------------------------------+</span></code></pre></div>
+<h2 id="security-groups">Security groups</h2>
+<p>A <strong>security group</strong> is a set of allow rules applied to a server&#39;s port. The default group allows all outbound traffic and denies inbound traffic from outside, except from members of the same group. There are no deny rules: if nothing allows it, it is dropped. A port can have several groups, and their rules add up.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack security group rule list web --long -c <span class="hljs-string">&quot;IP Protocol&quot;</span> -c <span class="hljs-string">&quot;Port Range&quot;</span> -c <span class="hljs-string">&quot;IP Range&quot;</span> -c Direction</span><span class="ln out">+-------------+------------+-----------+-----------+</span><span class="ln out">| IP Protocol | Port Range | IP Range  | Direction |</span><span class="ln out">+-------------+------------+-----------+-----------+</span><span class="ln out">| tcp         | 80:80      | 0.0.0.0/0 | ingress   |</span><span class="ln out">+-------------+------------+-----------+-----------+</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack security group rule create --proto tcp --dst-port 22 --remote-ip 203.0.113.7/32 web</span></code></pre></div>
+<p>Opening a port to <code>0.0.0.0/0</code> exposes it to the whole internet. Limit management ports such as SSH to known addresses or a jump host.</p>
+<h2 id="floating-ips">Floating IPs</h2>
+<p>Servers on private networks have private addresses. A <strong>floating IP</strong> is a public address that Neutron maps to a server&#39;s private address using NAT at the router. It can be moved to another server, which is useful for failover.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack floating ip create public -c floating_ip_address -f value</span><span class="ln out">203.0.113.45</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server add floating ip web-1 203.0.113.45</span></code></pre></div>
+<h2 id="i-cannot-reach-my-server">&quot;I cannot reach my server&quot;</h2>
+<p>Check from the inside out:</p>
+<ol>
+<li>Is the server <code>ACTIVE</code>, and did it boot? <code>openstack console log show web-1</code> shows the boot log and whether it got an address from DHCP.</li>
+<li>Does the port have the right fixed IP? <code>openstack port list --server web-1</code>.</li>
+<li>Does the security group allow your traffic from your address, on the right port and protocol?</li>
+<li>Is there a floating IP, and is the router attached to the external network?</li>
+<li>Is the service listening inside the server? Console or another server on the same network can test.</li>
+<li>Does the server&#39;s own firewall (iptables, ufw) allow it?</li>
+</ol>
+<p>A frequent cause is steps 3 and 4: either the rule is missing or the floating IP is not attached.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Networking: Neutron, security groups and floating... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The building blocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Security groups</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Floating IPs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">&quot;I cannot reach my server&quot;</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The building blocks to Security groups; 2, Security groups to Floating IPs; 3, Floating IPs to &quot;I cannot reach my server&quot;.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The building blocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A network is a virtual layer-2 segment, and a subnet is an address range on it, with DHCP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a floating IP exists because the server has a private address.</dd></div><div class="dg-item"><dt>Security groups <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A security group is a set of allow rules applied to a server's port.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that security groups only allow, and default denies inbound.</dd></div><div class="dg-item"><dt>Floating IPs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Servers on private networks have private addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing the router when the security group is the cause.</dd></div><div class="dg-item"><dt>&quot;I cannot reach my server&quot; <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check from the inside out.</dd><dd><span class="dg-k">If it fails or is weak:</span> &quot;I cannot reach my server&quot; Check from the inside out: 1.</dd></div></dl></figure>
+<h2 id="incident-ssh-works-from-the-office-but-not-from-home">Incident: SSH works from the office but not from home</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An engineer working from home could not SSH to a server that colleagues in the office reached fine.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack security group rule list bastion --long -c <span class="hljs-string">&quot;Port Range&quot;</span> -c <span class="hljs-string">&quot;IP Range&quot;</span> -c Direction</span><span class="ln out">+------------+------------------+-----------+</span><span class="ln out">| Port Range | IP Range         | Direction |</span><span class="ln out">+------------+------------------+-----------+</span><span class="ln out">| 22:22      | 198.51.100.0/24  | ingress   |</span><span class="ln out">+------------+------------------+-----------+</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s ifconfig.me</span><span class="ln out">203.0.113.88</span></code></pre></div>
+<p>The security group allowed SSH only from the office network, 198.51.100.0/24. The engineer&#39;s home address, 203.0.113.88, was outside it. The fix was to add a rule for that single address with a /32, not to open SSH to the world, and later to move access behind a VPN. The cloud was behaving exactly as configured.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> SSH to a new server times out; add a rule that allows everything.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>openstack security group rule create --protocol any --remote-ip 0.0.0.0/0 default</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(SSH works)
+# later
+scan from the internet finds open 3306 and 6379</code></pre><p class="wp-why"><strong>Why it fails.</strong> The default group applies to every server that uses it, so a wide rule exposes databases and caches too. The fault was simply a missing rule for port 22 from a known range.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>openstack security group rule create --protocol tcp --dst-port 22 --remote-ip 203.0.113.0/24 bastion
+openstack server add security group app bastion</code></pre><p>Open only the needed port from a known source, in a group made for the purpose.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Opening 22 or 3389 to 0.0.0.0/0 to make a problem go away</li>
+<li>Forgetting that security groups only allow, and default denies inbound</li>
+<li>Assuming a floating IP exists because the server has a private address</li>
+<li>Changing the router when the security group is the cause</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/openstack/neutron-networking-security-groups-and-floating-ips">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/openstack">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../compute-flavors-images-and-scheduling/">Previous: Compute: flavors, images and scheduling</a> <a href="../operating-openstack-logs-upgrades-and-troubleshooting/">Next: Operating OpenStack: logs, upgrades and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

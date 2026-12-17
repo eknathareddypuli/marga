@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jenkins: build agents with Docker and Kubernetes | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Run builds on throwaway agents: static nodes, Docker agents and the Kubernetes plugin with pod templates. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/jenkins-build-agents-with-docker-and-kubernetes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Jenkins: build agents with Docker and Kubernetes | CI/CD and delivery">
+<meta property="og:description" content="Run builds on throwaway agents: static nodes, Docker agents and the Kubernetes plugin with pod templates. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/jenkins-build-agents-with-docker-and-kubernetes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Jenkins: build agents with Docker and Kubernetes | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/jenkins-build-agents-with-docker-and-kubernetes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Jenkins: build agents with Docker and Kubernetes","description":"Run builds on throwaway agents: static nodes, Docker agents and the Kubernetes plugin with pod templates.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Jenkins: build agents with Docker and Kubernetes</h1><p class="lede">Run builds on throwaway agents: static nodes, Docker agents and the Kubernetes plugin with pod templates.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Where a build runs decides how repeatable it is. Machines that live for years collect leftover files, different tool versions and quiet changes. Jenkins can instead start a clean container per build, which is the same idea you use everywhere else.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Static agents and why they drift</li>
+<li>Running a build inside a Docker image</li>
+<li>Dynamic agents with the Kubernetes plugin and pod templates</li>
+<li>Sizing, cleanup and caching for ephemeral agents</li>
+</ul>
+<h2 id="three-ways-to-get-an-agent">Three ways to get an agent</h2>
+<p>A <strong>static agent</strong> is a machine you set up once and connect over SSH or the inbound agent. It is simple but drifts. A <strong>Docker agent</strong> runs the pipeline inside an image you choose. A <strong>Kubernetes agent</strong> starts a pod for the build and deletes it when the build ends.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pipeline {
+  agent { docker { image <span class="hljs-string">&#x27;node:24-alpine&#x27;</span> } }
+  stages { stage(<span class="hljs-string">&#x27;Test&#x27;</span>) { steps { sh <span class="hljs-string">&#x27;npm ci &amp;&amp; npm test&#x27;</span> } } }
+}</code></pre></div>
+<h2 id="kubernetes-pod-templates">Kubernetes pod templates</h2>
+<p>With the Kubernetes plugin the controller talks to a cluster, creates a pod with a <code>jnlp</code> (inbound agent) container plus the tool containers you list, runs the stages inside them and removes the pod after.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pipeline {
+  agent {
+    kubernetes {
+      yaml <span class="hljs-string">&#x27;&#x27;&#x27;
+        apiVersion: v1
+        kind: Pod
+        spec:
+          containers:
+          - name: node
+            image: node:24-alpine
+            command: [sleep]
+            args: [infinity]
+            resources: { requests: { cpu: 500m, memory: 1Gi } }
+      &#x27;&#x27;&#x27;</span>
+    }
+  }
+  stages { stage(<span class="hljs-string">&#x27;Test&#x27;</span>) { steps { container(<span class="hljs-string">&#x27;node&#x27;</span>) { sh <span class="hljs-string">&#x27;npm ci &amp;&amp; npm test&#x27;</span> } } } }
+}</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A build on a Kubernetes agent</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="83.3" y1="25.0" x2="83.3" y2="75.0"/><line x1="83.3" y1="75.0" x2="50.0" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Controller</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Kubernetes API</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Agent pod</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Steps run</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod deleted</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Controller to Kubernetes API; 2, Kubernetes API to Agent pod; 3, Agent pod to Steps run; 4, Steps run to Pod deleted.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Controller <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Sees a queued build that needs a pod agent.</dd><dd><span class="dg-k">If it fails or is weak:</span> An unreachable cluster API leaves builds waiting.</dd></div><div class="dg-item"><dt>Kubernetes API <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Receives the pod request from the plugin.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing RBAC rights give a forbidden error and no pod.</dd></div><div class="dg-item"><dt>Agent pod <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Starts the inbound agent and tool containers and connects back.</dd><dd><span class="dg-k">If it fails or is weak:</span> An image that cannot be pulled keeps the pod Pending.</dd></div><div class="dg-item"><dt>Steps run <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The stages run inside the tool containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> No resource requests can starve neighbours or get the pod evicted.</dd></div><div class="dg-item"><dt>Pod deleted <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The pod is removed when the build ends.</dd><dd><span class="dg-k">If it fails or is weak:</span> A hung build holds the pod; use a timeout.</dd></div></dl></figure>
+<h2 id="practical-rules">Practical rules</h2>
+<p>Pin image tags so a build today matches a build next month. Set resource requests and limits so one build cannot eat a node. Cache dependencies with a persistent volume or a registry mirror, because a fresh pod starts with an empty disk. Use a timeout and make the pod label unique so pods are easy to find when something is stuck.</p>
+<h2 id="incident-the-agent-pods-that-never-started">Incident: The agent pods that never started</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Builds queued for an hour because the pod could not pull its image from a private registry.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n ci</span><span class="ln out">build-81-x9k2   0/2   ImagePullBackOff   0   6m</span><span class="ln out">Failed to pull image &quot;registry.example.com/ci/node&quot;: unauthorized</span><span class="ln out">Build #81 waiting for next available executor</span></code></pre></div>
+<p>The service account had no image pull secret. Adding the secret to the namespace fixed it, and the team added an alert for agent pods that stay Pending more than five minutes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using latest for tool images</li>
+<li>Not setting resource requests on agent pods</li>
+<li>Forgetting that a new pod has an empty cache</li>
+<li>Running privileged Docker-in-Docker without understanding the risk</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/jenkins-build-agents-with-docker-and-kubernetes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../jenkins-declarative-pipelines-and-the-jenkinsfile/">Previous: Jenkins: declarative pipelines and the Jenkinsfile</a> <a href="../jenkins-shared-libraries-and-reusable-pipelines/">Next: Jenkins: shared libraries and reusable pipelines</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

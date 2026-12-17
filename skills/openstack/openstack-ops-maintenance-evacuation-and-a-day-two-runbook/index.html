@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenStack operations: maintenance, evacuation and a day-two runbook | OpenStack and private cloud | MARGA by EknathaLabs</title>
+<meta name="description" content="Take compute hosts out of service safely with live migration and evacuation, handle host failures, and keep a runbook with checks for upgrades and capacity. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/openstack/openstack-ops-maintenance-evacuation-and-a-day-two-runbook/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="OpenStack operations: maintenance, evacuation and a day-two runbook | OpenStack and private cloud">
+<meta property="og:description" content="Take compute hosts out of service safely with live migration and evacuation, handle host failures, and keep a runbook with checks for upgrades and capacity. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/openstack/openstack-ops-maintenance-evacuation-and-a-day-two-runbook/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"OpenStack operations: maintenance, evacuation and a day-two runbook | OpenStack and private cloud","item":"https://marga.eknathalabs.com/skills/openstack/openstack-ops-maintenance-evacuation-and-a-day-two-runbook/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"OpenStack operations: maintenance, evacuation and a day-two runbook","description":"Take compute hosts out of service safely with live migration and evacuation, handle host failures, and keep a runbook with checks for upgrades and capacity.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"OpenStack and private cloud","url":"https://marga.eknathalabs.com/skills/openstack/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">OpenStack and private cloud</a></p><h1>OpenStack operations: maintenance, evacuation and a day-two runbook</h1><p class="lede">Take compute hosts out of service safely with live migration and evacuation, handle host failures, and keep a runbook with checks for upgrades and capacity.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A private cloud has hundreds of moving parts, and hardware fails every week at scale. The difference between a calm operations team and a stressed one is a short set of practiced procedures: drain a host, recover from a dead host, patch without downtime and check health before and after any change.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Draining a compute host for planned maintenance</li>
+<li>Evacuating instances from a failed host</li>
+<li>Pre-change and post-change health checks</li>
+<li>What belongs in a day-two runbook</li>
+</ul>
+<h2 id="planned-maintenance-drain">Planned maintenance: drain</h2>
+<ol>
+<li>Check that other hosts in the aggregate have capacity (N+1).</li>
+<li>Stop new placements on the host by disabling its compute service.</li>
+<li>Live migrate instances away (or cold migrate those that cannot move live).</li>
+<li>Do the work, reboot and verify.</li>
+<li>Enable the service again and watch placement.</li>
+</ol>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service <span class="hljs-built_in">set</span> --<span class="hljs-built_in">disable</span> --disable-reason <span class="hljs-string">&quot;kernel patch 2026-03-05&quot;</span> compute-12 nova-compute</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server list --all-projects --host compute-12 -c ID -c Name -c Status</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server migrate --live-migration --block-migration 5d2c7e1a-0000-4c11-9d0a-3f4e8a1b2c3d</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server migration list --status running</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service <span class="hljs-built_in">set</span> --<span class="hljs-built_in">enable</span> compute-12 nova-compute</span></code></pre></div>
+<p>Live migration fails when the destination has an incompatible CPU model, a different network or storage setup, or when the guest changes memory too quickly. Migrate in small batches, check each one finishes, and keep an eye on the network. Instances using local storage need block migration, which is slower. Pinned or SR-IOV guests may require cold migration with a short downtime that you plan with their owners.</p>
+<h2 id="host-failure-evacuate">Host failure: evacuate</h2>
+<p>If a host dies, instances on it are stuck in their last state. Make sure the host is really down and <strong>fenced</strong> (powered off or isolated), because rebuilding an instance elsewhere while the old one still runs against shared storage can corrupt data.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service list --service nova-compute</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server list --host compute-12 --all-projects</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server evacuate 5d2c7e1a-0000-4c11-9d0a-3f4e8a1b2c3d</span></code></pre></div>
+<p>Evacuation rebuilds the instance on another host using shared or boot-from-volume storage. Instances with local ephemeral disks lose that data, which is a good reason to prefer boot from volume for anything important. Some deployments automate this with a high-availability service; test it regularly, with clear rules about when it triggers.</p>
+<h2 id="health-checks-around-every-change">Health checks around every change</h2>
+<p>Before: all compute services up, all network agents alive, Ceph <code>HEALTH_OK</code>, no running migrations, no active alerts, recent backups of the database and configuration. After: the same checks, plus a canary test that creates a server, attaches a volume, assigns a floating IP, pings it and deletes it. Automate the canary and run it continuously.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-meta">#!/usr/bin/env bash</span>
+<span class="hljs-built_in">set</span> -euo pipefail
+openstack compute service list --service nova-compute -f value -c State | grep -vq down
+openstack network agent list -f value -c Alive | grep -vq False
+ceph health | grep -q HEALTH_OK
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;preflight ok&quot;</span></code></pre></div>
+<h2 id="the-day-two-runbook">The day-two runbook</h2>
+<p>Keep it short, versioned and tested: contact and escalation list, architecture map, how to drain and evacuate, how to restart each service safely, how to find logs, upgrade steps with rollback points, capacity thresholds and who approves changes. Review after every incident, and link each alert to its runbook section.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A compute host loses power, and you want to evacuate its instances immediately. What must you confirm first?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> That the host is really down and fenced, so the old instances cannot still write to shared storage. Then evacuate.</p><p>Avoid two copies of one instance.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How OpenStack operations: maintenance, evacuation and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Planned maintenance: drain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Host failure: evacuate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Health checks around every change</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The day-two runbook</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Planned maintenance: drain to Host failure: evacuate; 2, Host failure: evacuate to Health checks around every change; 3, Health checks around every change to The day-two runbook.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Planned maintenance: drain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check that other hosts in the aggregate have capacity (N+1).</dd><dd><span class="dg-k">If it fails or is weak:</span> Draining a host without checking spare capacity.</dd></div><div class="dg-item"><dt>Host failure: evacuate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If a host dies, instances on it are stuck in their last state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using local ephemeral disks for important data.</dd></div><div class="dg-item"><dt>Health checks around every change <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Before: all compute services up, all network agents alive, Ceph HEALTH_OK, no running migrations, no active alerts, recent backups of the database and configuration.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping the canary test after a change.</dd></div><div class="dg-item"><dt>The day-two runbook <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep it short, versioned and tested: contact and escalation list, architecture map, how to drain and evacuate, how to restart each service safely, how to find logs...</dd><dd><span class="dg-k">If it fails or is weak:</span> Evacuating without fencing the failed host.</dd></div></dl></figure>
+<h2 id="incident-the-evacuation-that-created-duplicates">Incident: The evacuation that created duplicates</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A compute host lost its network but kept running, an operator evacuated its instances, and several databases wrote to the same volumes from two hosts.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service list --service nova-compute | grep compute-12</span><span class="ln out">| compute-12 | nova-compute | nova | enabled | down |</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ping -c 2 compute-12-ipmi</span><span class="ln out">2 packets transmitted, 2 received</span></code></pre></div>
+<p>The service showed down, but the host was alive and still running its guests. The evacuation started new copies elsewhere while the originals were still running, and two instances held the same volume. The team recovered from backups and wrote a rule: confirm power state through the out-of-band controller and power the host off (fencing) before any evacuation. They later automated that check inside the evacuation tool.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Evacuating without fencing the failed host</li>
+<li>Draining a host without checking spare capacity</li>
+<li>Using local ephemeral disks for important data</li>
+<li>Skipping the canary test after a change</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/openstack/openstack-ops-maintenance-evacuation-and-a-day-two-runbook">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/openstack">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../openstack-ops-neutron-and-ceph-troubleshooting/">Previous: OpenStack operations: Neutron and Ceph troubleshooting</a> <a href="../cinder-glance-and-storage-services/">Next: Cinder, Glance and OpenStack storage</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

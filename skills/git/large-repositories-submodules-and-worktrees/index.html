@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large repositories, submodules and worktrees | Git and version control | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep big repositories fast with shallow and partial clones, sparse checkout and LFS; know when to use submodules; work on several branches at once with worktrees. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/git/large-repositories-submodules-and-worktrees/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Large repositories, submodules and worktrees | Git and version control">
+<meta property="og:description" content="Keep big repositories fast with shallow and partial clones, sparse checkout and LFS; know when to use submodules; work on several branches at once with worktrees. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/git/large-repositories-submodules-and-worktrees/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Large repositories, submodules and worktrees | Git and version control","item":"https://marga.eknathalabs.com/skills/git/large-repositories-submodules-and-worktrees/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Large repositories, submodules and worktrees","description":"Keep big repositories fast with shallow and partial clones, sparse checkout and LFS; know when to use submodules; work on several branches at once with worktrees.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Git and version control","url":"https://marga.eknathalabs.com/skills/git/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Git and version control</a></p><h1>Large repositories, submodules and worktrees</h1><p class="lede">Keep big repositories fast with shallow and partial clones, sparse checkout and LFS; know when to use submodules; work on several branches at once with worktrees.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Repositories grow. A project that cloned in seconds takes minutes after years of history, large binaries and many contributors. CI jobs clone on every run, so slow clones become slow pipelines and real money. Git has several tools to keep large repositories usable, and a few ways to combine repositories. Knowing which to pick, and which to avoid, saves many headaches.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Shallow, partial and sparse clones for speed</li>
+<li>Large files with Git LFS, and when to keep binaries out</li>
+<li>Submodules and alternatives for sharing code</li>
+<li>Worktrees: several branches checked out at once</li>
+</ul>
+<h2 id="clone-less">Clone less</h2>
+<p>Not every job needs the full history.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git <span class="hljs-built_in">clone</span> --depth 1 URL                    <span class="hljs-comment"># shallow: only the latest commit</span>
+git <span class="hljs-built_in">clone</span> --filter=blob:none URL           <span class="hljs-comment"># partial: fetch file contents on demand</span>
+git <span class="hljs-built_in">clone</span> --filter=blob:none --sparse URL
+<span class="hljs-built_in">cd</span> repo &amp;&amp; git sparse-checkout <span class="hljs-built_in">set</span> services/payments docs</code></pre></div>
+<p>A <strong>shallow clone</strong> is ideal for CI builds that only need the current files, but commands that need history (<code>git describe</code>, <code>git log</code>, blame, some versioning tools) will not work, so deepen it with <code>git fetch --deepen=50</code> or <code>--unshallow</code>. A <strong>partial clone</strong> keeps all commits but downloads file contents only when needed. <strong>Sparse checkout</strong> limits the working tree to chosen folders, which is how huge monorepos stay manageable.</p>
+<h2 id="large-files">Large files</h2>
+<p>Git stores every version of every file. A 200 MB binary changed ten times is 2 GB of history. Options:</p>
+<ul>
+<li>Keep build artifacts and large data <strong>out</strong> of Git; use an artifact registry or object storage and record the version in a file.</li>
+<li>For binaries that must live with the code (design files, test data), use <strong>Git LFS</strong>: Git stores a small pointer, and the large content goes to a separate store.</li>
+</ul>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git lfs install
+git lfs track <span class="hljs-string">&quot;*.psd&quot;</span>
+git add .gitattributes</code></pre></div>
+<p>The tracking rules are saved in <code>.gitattributes</code>. Decide before the files are committed; moving existing large files to LFS needs a history rewrite. Run <code>git count-objects -vH</code> and <code>git rev-list --objects --all | sort -k2 | head</code> style checks, or a size report in CI, to notice growth early.</p>
+<h2 id="submodules-and-alternatives">Submodules and alternatives</h2>
+<p>A <strong>submodule</strong> embeds another repository at a fixed commit inside yours:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git submodule add https://code.example.com/ops/shared-scripts.git vendor/scripts
+git <span class="hljs-built_in">clone</span> --recurse-submodules URL
+git submodule update --init --recursive</code></pre></div>
+<p>The parent records an exact commit of the child, which is good for reproducibility and a common source of confusion: people forget to update the submodule, commit in a detached state, or clone without <code>--recurse-submodules</code> and get empty folders. Alternatives are a package manager (publish the shared code as a versioned package), <code>git subtree</code> (copies the code into your history), or a monorepo. Prefer packages for libraries; use submodules when you truly need a pinned copy of another repository.</p>
+<h2 id="worktrees">Worktrees</h2>
+<p>Switching branches in the middle of work means stashing or committing. A <strong>worktree</strong> gives you another folder with a different branch checked out, sharing the same repository data:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git worktree add ../hotfix-1.4 hotfix/1.4
+<span class="hljs-built_in">cd</span> ../hotfix-1.4
+<span class="hljs-comment"># fix and test while the main folder keeps your feature work</span>
+git worktree list
+git worktree remove ../hotfix-1.4</code></pre></div>
+<p>This is handy for urgent fixes, reviewing a pull request in a clean directory, and running long tests on one branch while you code on another. Housekeeping runs automatically, and <code>git maintenance start</code> can schedule background optimization for large repositories.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A CI job only needs to build the current code, but the clone takes 6 minutes. Which options help?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A shallow clone (--depth 1), a partial clone, or sparse checkout of just the needed folders.</p><p>Do not fetch history the job never uses.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Large repositories, submodules and worktrees fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Clone less</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Large files</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Submodules and alternatives</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Worktrees</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clone less to Large files; 2, Large files to Submodules and alternatives; 3, Submodules and alternatives to Worktrees.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clone less <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Not every job needs the full history.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cloning full history in every CI job.</dd></div><div class="dg-item"><dt>Large files <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Git stores every version of every file. A 200 MB binary changed ten times is 2 GB of history.</dd><dd><span class="dg-k">If it fails or is weak:</span> Committing large binaries without LFS or an artifact store.</dd></div><div class="dg-item"><dt>Submodules and alternatives <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A submodule embeds another repository at a fixed commit inside yours.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting --recurse-submodules and building with empty folders.</dd></div><div class="dg-item"><dt>Worktrees <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Switching branches in the middle of work means stashing or committing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-pipeline-that-cloned-for-eleven-minutes">Incident: The pipeline that cloned for eleven minutes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Builds became slower each month, and a pipeline run spent most of its time before the first build step.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">time</span> git <span class="hljs-built_in">clone</span> ssh://code.example.com/platform/mono.git</span><span class="ln out">Receiving objects: 100% (3604211/3604211), 7.4 GiB</span><span class="ln out">real 11m02s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">time</span> git <span class="hljs-built_in">clone</span> --depth 1 --filter=blob:none ssh://code.example.com/platform/mono.git</span><span class="ln out">real 0m19s</span></code></pre></div>
+<p>The job needed only the files of one service. The team changed the pipeline to use a shallow, partial clone with sparse checkout of the service folder and its shared libraries, which cut clone time to under 20 seconds. They also moved old release bundles out of the repository and added a size alert so growth is noticed early.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Committing large binaries without LFS or an artifact store</li>
+<li>Cloning full history in every CI job</li>
+<li>Forgetting --recurse-submodules and building with empty folders</li>
+<li>Editing submodule contents in a detached state and losing the commit</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/git/large-repositories-submodules-and-worktrees">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/git">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../hooks-signing-and-secrets-in-history/">Previous: Hooks, signed commits and secrets in history</a> <a href="../debugging-git-problems/">Next: Debugging Git problems: reflog, bisect, blame and recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

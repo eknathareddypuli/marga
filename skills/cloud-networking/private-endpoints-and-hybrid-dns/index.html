@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private endpoints and hybrid DNS | Networking for cloud: VPCs, routing, endpoints and cost | MARGA by EknathaLabs</title>
+<meta name="description" content="Reach cloud services and other networks over private addresses with endpoints, and make names resolve correctly between cloud and on premises. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-networking/private-endpoints-and-hybrid-dns/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Private endpoints and hybrid DNS | Networking for cloud: VPCs, routing, endpoints and cost">
+<meta property="og:description" content="Reach cloud services and other networks over private addresses with endpoints, and make names resolve correctly between cloud and on premises. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-networking/private-endpoints-and-hybrid-dns/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Private endpoints and hybrid DNS | Networking for cloud: VPCs, routing, endpoints and cost","item":"https://marga.eknathalabs.com/skills/cloud-networking/private-endpoints-and-hybrid-dns/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Private endpoints and hybrid DNS","description":"Reach cloud services and other networks over private addresses with endpoints, and make names resolve correctly between cloud and on premises.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking for cloud: VPCs, routing, endpoints and cost","url":"https://marga.eknathalabs.com/skills/cloud-networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking for cloud: VPCs, routing, endpoints and cost</a></p><h1>Private endpoints and hybrid DNS</h1><p class="lede">Reach cloud services and other networks over private addresses with endpoints, and make names resolve correctly between cloud and on premises.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Many cloud services have public addresses by default. Private endpoints let your workloads use them without crossing the internet, and private DNS makes the names point to the private addresses. Most outages here are about DNS, not about the endpoint.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Gateway and interface endpoints</li>
+<li>Private Link style services across accounts</li>
+<li>Private DNS zones and split horizon</li>
+<li>Hybrid resolution with conditional forwarding</li>
+<li>Debugging name resolution</li>
+</ul>
+<h2 id="why-private-endpoints">Why private endpoints</h2>
+<p>Without an endpoint, a workload in a private subnet reaches an object storage service by going out through a NAT gateway to the public address. That traffic leaves your network, is billed for NAT processing and is harder to restrict. With an endpoint the traffic stays on the provider&#39;s network and enters your subnets through a private address, and you can write policies that allow only your own buckets.</p>
+<h2 id="two-kinds">Two kinds</h2>
+<p>A <strong>gateway endpoint</strong>, offered in AWS for object storage and a key value database, is a route table target and has no hourly or processing charge. An <strong>interface endpoint</strong>, also called Private Link, places a network interface with a private IP in your subnet for a service, and has an hourly and a per gigabyte charge for each zone. Azure Private Endpoint and Google Private Service Connect work like interface endpoints. They also let you publish your own service to other accounts and tenants privately, without peering whole networks.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_vpc_endpoint&quot;</span> <span class="hljs-string">&quot;s3&quot;</span> {
+<span class="hljs-attr">  vpc_id</span>            = aws_vpc.main.id
+<span class="hljs-attr">  service_name</span>      = <span class="hljs-string">&quot;com.amazonaws.eu-west-1.s3&quot;</span>
+<span class="hljs-attr">  vpc_endpoint_type</span> = <span class="hljs-string">&quot;Gateway&quot;</span>
+<span class="hljs-attr">  route_table_ids</span>   = aws_route_table.private[*].id
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_vpc_endpoint&quot;</span> <span class="hljs-string">&quot;ecr_api&quot;</span> {
+<span class="hljs-attr">  vpc_id</span>              = aws_vpc.main.id
+<span class="hljs-attr">  service_name</span>        = <span class="hljs-string">&quot;com.amazonaws.eu-west-1.ecr.api&quot;</span>
+<span class="hljs-attr">  vpc_endpoint_type</span>   = <span class="hljs-string">&quot;Interface&quot;</span>
+<span class="hljs-attr">  subnet_ids</span>          = aws_subnet.private[*].id
+<span class="hljs-attr">  security_group_ids</span>  = [aws_security_group.endpoints.id]
+<span class="hljs-attr">  private_dns_enabled</span> = <span class="hljs-literal">true</span>
+}</code></pre></div>
+<h2 id="private-dns">Private DNS</h2>
+<p>An interface endpoint is useful only if the service name resolves to its private address inside your network. Providers offer a <strong>private DNS</strong> option that overrides the public name in your network. Without it, applications keep resolving the public address and bypass the endpoint, or fail where the public path is blocked. Check the answer from inside the network with <code>dig</code>, and make sure the endpoint&#39;s security group allows the clients on port 443.</p>
+<h2 id="split-horizon">Split horizon</h2>
+<p>You often want the same name to resolve differently inside and outside, such as <code>api.example.com</code> returning a public load balancer address to the internet and a private one to internal clients. A <strong>private hosted zone</strong> attached to your networks answers internal queries, and the public zone answers everyone else. Keep both zones in code and document which records exist in each, since a record missing from the private zone hides the public one inside.</p>
+<h2 id="hybrid-dns">Hybrid DNS</h2>
+<p>On premises systems need to resolve cloud private names, and cloud workloads need to resolve on premises names. Use <strong>resolver endpoints</strong>: an inbound endpoint gives on premises DNS servers an address to forward cloud zones to, and an outbound endpoint with forwarding rules sends queries for corporate zones to on premises servers. Share the rules across networks through your hub so each environment does not build its own. Remember that this path depends on the link and on the DNS servers, so make both redundant.</p>
+<h2 id="debugging-names">Debugging names</h2>
+<p>Compare what the application sees with what you expect. Run <code>dig</code> from a host inside the same network, check the resolver address in <code>/etc/resolv.conf</code>, look for a search domain that adds a suffix, and check the time to live of cached answers. In Kubernetes, remember that CoreDNS forwards to the node&#39;s resolver, so a wrong private zone shows up in every pod.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short ecr.api.eu-west-1.amazonaws.com</span><span class="ln out">10.20.4.37</span><span class="ln out">10.20.5.41</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Private endpoints and hybrid DNS</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="83.3" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Private subnet</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Endpoint</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Private DNS zone</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-external" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">On premises DNS</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Private subnet to Endpoint; 2, Private subnet to Private DNS zone; 3, Private DNS zone to On premises DNS.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Private subnet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Workloads with no public IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> NAT used for everything.</dd></div><div class="dg-item"><dt>Endpoint <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Private address for a service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Security group blocks 443.</dd></div><div class="dg-item"><dt>Private DNS zone <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Names resolve to private IPs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Public answer returned.</dd></div><div class="dg-item"><dt>On premises DNS <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Conditional forwarding.</dd><dd><span class="dg-k">If it fails or is weak:</span> Single server.</dd></div></dl></figure>
+<h2 id="incident-image-pulls-failing-after-an-endpoint-was-added">Incident: Image pulls failing after an endpoint was added</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After adding an endpoint, nodes could not pull images because the name resolved to an address the nodes could not reach.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short api.ecr.eu-west-1.amazonaws.com</span><span class="ln out">10.20.4.37</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sS --max-time 5 https://api.ecr.eu-west-1.amazonaws.com/ -o /dev/null -w <span class="hljs-string">&#x27;%{http_code}\n&#x27;</span></span><span class="ln out">000</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Private DNS was enabled and the name pointed at the endpoint, but the endpoint&#39;s security group allowed only one subnet. Nodes in the other zones timed out. The group was changed to allow the whole VPC range on port 443, and a test of the endpoint from every subnet was added to the module.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Creating an endpoint without private DNS</li>
+<li>An endpoint security group that blocks clients</li>
+<li>One DNS server for hybrid resolution</li>
+<li>Different answers inside and outside with no documentation</li>
+<li>Sending all storage traffic through NAT</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-networking/private-endpoints-and-hybrid-dns">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../security-groups-nacls-and-flow-logs/">Previous: Security groups, NACLs and flow logs</a> <a href="../egress-nat-and-network-cost/">Next: Egress, NAT and network cost</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

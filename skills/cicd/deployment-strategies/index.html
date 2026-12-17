@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deployment strategies | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare rolling, blue-green and canary releases, use feature flags to separate deploy from release, and plan rollback and database changes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/deployment-strategies/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Deployment strategies | CI/CD and delivery">
+<meta property="og:description" content="Compare rolling, blue-green and canary releases, use feature flags to separate deploy from release, and plan rollback and database changes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/deployment-strategies/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Deployment strategies | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/deployment-strategies/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Deployment strategies","description":"Compare rolling, blue-green and canary releases, use feature flags to separate deploy from release, and plan rollback and database changes.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Deployment strategies</h1><p class="lede">Compare rolling, blue-green and canary releases, use feature flags to separate deploy from release, and plan rollback and database changes.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>How you put a new version in front of users decides how much risk each release carries. A strategy answers three questions: how much traffic is exposed to the new version, how quickly can you go back, and how much extra capacity does it cost.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Rolling, blue-green and canary strategies</li>
+<li>Feature flags and why deploy is not release</li>
+<li>Safe handling of database changes</li>
+<li>Automated verification and rollback</li>
+</ul>
+<h2 id="the-strategies">The strategies</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Strategy</th>
+<th>How it works</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Recreate</strong></td>
+<td>Stop the old version, start the new one</td>
+<td>Simplest</td>
+<td>Downtime</td>
+</tr>
+<tr>
+<td><strong>Rolling</strong></td>
+<td>Replace instances a few at a time</td>
+<td>No extra capacity, no downtime</td>
+<td>Old and new run together for a while; slower rollback</td>
+</tr>
+<tr>
+<td><strong>Blue-green</strong></td>
+<td>Run the new version beside the old, then switch all traffic</td>
+<td>Instant switch and instant rollback</td>
+<td>Double capacity during the switch</td>
+</tr>
+<tr>
+<td><strong>Canary</strong></td>
+<td>Send a small share of traffic (say 5%) to the new version, then grow it</td>
+<td>Limits the damage of a bad release</td>
+<td>Needs traffic control and good metrics</td>
+</tr>
+</tbody></table></div>
+<p>In Kubernetes, a Deployment gives you rolling updates by default. Blue-green is commonly done by running two Deployments and switching a Service selector. Canary needs an ingress or service mesh that can split traffic by weight, or a progressive delivery controller.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># Blue-green switch: change which version the Service selects</span>
+<span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Service</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">app:</span> <span class="hljs-string">shop-api</span>
+    <span class="hljs-attr">track:</span> <span class="hljs-string">green</span>        <span class="hljs-comment"># was: blue</span>
+  <span class="hljs-attr">ports:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">80</span>
+      <span class="hljs-attr">targetPort:</span> <span class="hljs-number">8080</span></code></pre></div>
+<h2 id="a-canary-needs-a-decision-rule">A canary needs a decision rule</h2>
+<p>A canary is only as good as the metrics you check. Decide in advance what &quot;healthy&quot; means and let automation judge it:</p>
+<ul>
+<li>Error rate of the canary is no worse than the stable version</li>
+<li>Latency at the 95th percentile within an agreed margin</li>
+<li>No increase in crashes or restarts</li>
+</ul>
+<p>If any check fails, traffic returns to the stable version automatically.</p>
+<h2 id="separate-deploy-from-release">Separate deploy from release</h2>
+<p>A <strong>feature flag</strong> lets you put code into production switched off, then turn it on for a small group, then everyone. Deploying becomes routine and low-risk, and &quot;release&quot; becomes a business decision that can be reversed in seconds without redeploying.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">if</span> flags.is_enabled(<span class="hljs-string">&quot;new-checkout&quot;</span>, user_id=user.<span class="hljs-built_in">id</span>):
+    <span class="hljs-keyword">return</span> new_checkout(cart)
+<span class="hljs-keyword">return</span> old_checkout(cart)</code></pre></div>
+<p>Remove flags once a feature is fully released. Old flags become hidden complexity that nobody dares touch.</p>
+<h2 id="databases-are-the-hard-part">Databases are the hard part</h2>
+<p>Code can be rolled back in seconds; data changes cannot. During a rolling or canary release both versions run against the same database, so every schema change must work with <strong>both</strong> the old and new code. Use the <strong>expand and contract</strong> pattern:</p>
+<ol>
+<li><strong>Expand</strong>: add the new column or table (nullable, with no breaking change). Old code ignores it.</li>
+<li><strong>Migrate</strong>: deploy code that writes both and reads the new one; backfill existing data.</li>
+<li><strong>Contract</strong>: after the old version is gone and you are sure you will not roll back, remove the old column in a later release.</li>
+</ol>
+<p>Never rename or drop a column in the same release that stops using it.</p>
+<h2 id="verify-and-roll-back">Verify and roll back</h2>
+<p>After every deploy, run automated <strong>smoke tests</strong> against the real environment and watch key metrics for a short bake time. Define the rollback in advance: for Kubernetes, <code>kubectl rollout undo</code>; for blue-green, switch the selector back; for flags, turn the flag off. A rollback you have never practised is a guess.</p>
+<h2 id="incident-a-canary-takes-down-checkout">Incident: a canary takes down checkout</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A canary at 10% of traffic goes out at 14:00. At 14:06 the checkout error rate rises to 12% for the whole site, not just the canary.</p>
+</aside>
+<p>Look at what the canary and stable versions have in common: the database.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/shop-api-canary -n shop --<span class="hljs-built_in">tail</span> 3</span><span class="ln out">ERROR: column &quot;currency_code&quot; of relation &quot;orders&quot; does not exist</span></code></pre></div>
+<p>The new code expects a column that the migration has not created in this environment, and a second effect: the canary&#39;s failed requests hold database connections, starving the stable pods. Immediately set the canary weight to zero to stop the damage, which restores service.</p>
+<p>The lessons are procedural: run the migration (the <strong>expand</strong> step) as its own earlier release and confirm it before the code that needs it, add a rule that aborts the canary automatically when the error rate climbs above a threshold, and keep connection pools sized so one bad version cannot exhaust the database.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A canary release step by step</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="87.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="62.5" y2="83.3"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">New version</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">5 percent traffic</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Automatic check</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Full rollout</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rollback</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, New version to 5 percent traffic; 2, 5 percent traffic to Automatic check; 3, Automatic check to Full rollout; 4, Automatic check to Rollback.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>New version <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Deployed beside the old one with no traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it fails to start, nothing is lost.</dd></div><div class="dg-item"><dt>5 percent traffic <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A small share of users reach it while metrics are watched.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without metrics you cannot see harm.</dd></div><div class="dg-item"><dt>Automatic check <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compare error rate and latency with the old version.</dd><dd><span class="dg-k">If it fails or is weak:</span> A weak check lets a bad build through.</dd></div><div class="dg-item"><dt>Full rollout <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Traffic moves up in steps to 100 percent.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping steps removes the safety.</dd></div><div class="dg-item"><dt>Rollback <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Traffic returns to the old version in seconds.</dd><dd><span class="dg-k">If it fails or is weak:</span> A migration that is not reversible makes rollback unsafe.</dd></div></dl></figure>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No rollback plan, or one that was never tried</li>
+<li>Releasing database changes together with code that depends on them</li>
+<li>Canaries without metrics or automatic abort</li>
+<li>Leaving feature flags in the code for years</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/deployment-strategies">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-and-quality-gates/">Previous: Testing strategy and quality gates</a> <a href="../versioning-and-artifacts/">Next: Versioning, artifacts and release management</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security groups, NACLs and flow logs | Networking for cloud: VPCs, routing, endpoints and cost | MARGA by EknathaLabs</title>
+<meta name="description" content="Control traffic with stateful security groups and stateless network ACLs, and use flow logs to see what was allowed, what was rejected and why. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-networking/security-groups-nacls-and-flow-logs/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Security groups, NACLs and flow logs | Networking for cloud: VPCs, routing, endpoints and cost">
+<meta property="og:description" content="Control traffic with stateful security groups and stateless network ACLs, and use flow logs to see what was allowed, what was rejected and why. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-networking/security-groups-nacls-and-flow-logs/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Security groups, NACLs and flow logs | Networking for cloud: VPCs, routing, endpoints and cost","item":"https://marga.eknathalabs.com/skills/cloud-networking/security-groups-nacls-and-flow-logs/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Security groups, NACLs and flow logs","description":"Control traffic with stateful security groups and stateless network ACLs, and use flow logs to see what was allowed, what was rejected and why.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking for cloud: VPCs, routing, endpoints and cost","url":"https://marga.eknathalabs.com/skills/cloud-networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking for cloud: VPCs, routing, endpoints and cost</a></p><h1>Security groups, NACLs and flow logs</h1><p class="lede">Control traffic with stateful security groups and stateless network ACLs, and use flow logs to see what was allowed, what was rejected and why.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Cloud networks filter traffic at two layers, and a third tool, flow logs, tells you what actually happened. Understanding the difference between stateful and stateless filtering is the key to both security and debugging.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Stateful and stateless filtering</li>
+<li>Security groups as the main control</li>
+<li>Network ACLs as a coarse guard</li>
+<li>Reading flow logs</li>
+<li>Rules that grow into a mess and how to avoid it</li>
+</ul>
+<h2 id="security-groups">Security groups</h2>
+<p>A <strong>security group</strong> attaches to a network interface or instance and is <strong>stateful</strong>: if you allow a request in, the reply is allowed out automatically, with no rule needed. Rules only allow, and everything not allowed is denied. A rule can name another security group as its source instead of an address range, which means &quot;anything in the web group may reach the database on port 5432&quot; and keeps working as instances come and go. Design groups by role, not by address.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_security_group&quot;</span> <span class="hljs-string">&quot;db&quot;</span> {
+<span class="hljs-attr">  name</span>   = <span class="hljs-string">&quot;db&quot;</span>
+<span class="hljs-attr">  vpc_id</span> = aws_vpc.main.id
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_vpc_security_group_ingress_rule&quot;</span> <span class="hljs-string">&quot;db_from_app&quot;</span> {
+<span class="hljs-attr">  security_group_id</span>            = aws_security_group.db.id
+<span class="hljs-attr">  referenced_security_group_id</span> = aws_security_group.app.id
+<span class="hljs-attr">  ip_protocol</span>                  = <span class="hljs-string">&quot;tcp&quot;</span>
+<span class="hljs-attr">  from_port</span>                    = <span class="hljs-number">5432</span>
+<span class="hljs-attr">  to_port</span>                      = <span class="hljs-number">5432</span>
+}</code></pre></div>
+<h2 id="network-acls">Network ACLs</h2>
+<p>A <strong>network ACL</strong> attaches to a subnet and is <strong>stateless</strong>: you must allow the request and the reply, including the high numbered ephemeral ports for return traffic. Rules are numbered, evaluated in order, and can allow or deny. NACLs are useful for a broad block, such as denying a known bad range for a whole subnet, and for a second layer of defence. Do not use them as your main control, because stateless rules are easy to get wrong.</p>
+<h2 id="equivalents">Equivalents</h2>
+<p>Azure uses network security groups for both roles, attached to subnets or interfaces, with priorities and allow or deny rules. Google Cloud uses VPC firewall rules and firewall policies with tags or service accounts as targets. The model is similar: be explicit, reference identities rather than addresses where possible, and keep the default as deny.</p>
+<h2 id="flow-logs">Flow logs</h2>
+<p><strong>Flow logs</strong> record accepted and rejected connections at the interface or subnet level: source, destination, ports, protocol, bytes and the action. They do not contain payloads. Turn them on for every production network, send them to storage, and query them when something fails or when you investigate an incident. They cost money by volume, so sample or filter for busy networks, and set retention.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">2 123456789012 eni-0a1b2c3d 10.20.1.5 10.20.9.12 44321 5432 6 10 840 1700000000 1700000060 REJECT OK</code></pre></div>
+<p>That line reads: version 2, account, interface, source 10.20.1.5, destination 10.20.9.12, source port 44321, destination port 5432, protocol 6 which is TCP, 10 packets, 840 bytes, start and end times, and a REJECT. A rejected connection to port 5432 means a rule or an ACL is blocking the database path.</p>
+<h2 id="querying-logs">Querying logs</h2>
+<p>Put flow logs into a table you can query with your log service or a data warehouse.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> srcaddr, dstaddr, dstport, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> rejects
+<span class="hljs-keyword">FROM</span> vpc_flow_logs
+<span class="hljs-keyword">WHERE</span> action <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;REJECT&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> srcaddr, dstaddr, dstport
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> rejects <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">20</span>;</code></pre></div>
+<h2 id="keeping-rules-clean">Keeping rules clean</h2>
+<p>Rule sets rot. Name every rule with an owner or purpose, avoid rules that open 0.0.0.0/0 except for public load balancers, close administrative ports such as SSH and RDP in favour of session managers, review unused rules using flow logs, and manage everything as code so changes are reviewed. Use policy checks to block a security group that opens a database to the world.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Security groups, NACLs and flow logs</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/><line x1="50.0" y1="50.0" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Network ACL</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Security group</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Instance or pod</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Flow logs</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Network ACL to Security group; 2, Security group to Instance or pod; 3, Security group to Flow logs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Network ACL <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Stateless, subnet level.</dd><dd><span class="dg-k">If it fails or is weak:</span> Return ports forgotten.</dd></div><div class="dg-item"><dt>Security group <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Stateful, per interface.</dd><dd><span class="dg-k">If it fails or is weak:</span> Open to the world.</dd></div><div class="dg-item"><dt>Instance or pod <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The workload.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unreviewed rule.</dd></div><div class="dg-item"><dt>Flow logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Accepted and rejected flows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not enabled.</dd></div></dl></figure>
+<h2 id="incident-the-database-open-to-the-world">Incident: The database open to the world</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A security group rule opened PostgreSQL to 0.0.0.0/0 for a week.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-security-groups --group-ids sg-0db123 --query <span class="hljs-string">&#x27;SecurityGroups[].IpPermissions[].IpRanges[].CidrIp&#x27;</span> --output text</span><span class="ln out">0.0.0.0/0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>An engineer opened the port for a test and forgot it. Flow logs showed connection attempts from unknown addresses. The team closed the rule, rotated the database credentials as a precaution, added a policy check that blocks public database ports, and moved the administration path to a private endpoint.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using NACLs as the main control</li>
+<li>Forgetting ephemeral return ports in a stateless rule</li>
+<li>Rules based on addresses instead of groups</li>
+<li>Flow logs turned off in production</li>
+<li>Temporary rules that become permanent</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-networking/security-groups-nacls-and-flow-logs">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../routing-peering-and-transit/">Previous: Routing, peering and transit</a> <a href="../private-endpoints-and-hybrid-dns/">Next: Private endpoints and hybrid DNS</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egress, NAT and network cost | Networking for cloud: VPCs, routing, endpoints and cost | MARGA by EknathaLabs</title>
+<meta name="description" content="Find where network traffic costs money, from NAT processing and cross zone transfer to internet egress, and cut the bill without losing reliability. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-networking/egress-nat-and-network-cost/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Egress, NAT and network cost | Networking for cloud: VPCs, routing, endpoints and cost">
+<meta property="og:description" content="Find where network traffic costs money, from NAT processing and cross zone transfer to internet egress, and cut the bill without losing reliability. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-networking/egress-nat-and-network-cost/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Egress, NAT and network cost | Networking for cloud: VPCs, routing, endpoints and cost","item":"https://marga.eknathalabs.com/skills/cloud-networking/egress-nat-and-network-cost/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Egress, NAT and network cost","description":"Find where network traffic costs money, from NAT processing and cross zone transfer to internet egress, and cut the bill without losing reliability.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Networking for cloud: VPCs, routing, endpoints and cost","url":"https://marga.eknathalabs.com/skills/cloud-networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking for cloud: VPCs, routing, endpoints and cost</a></p><h1>Egress, NAT and network cost</h1><p class="lede">Find where network traffic costs money, from NAT processing and cross zone transfer to internet egress, and cut the bill without losing reliability.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Networking is the quiet part of the cloud bill. You pay for gigabytes that cross a zone, a region, a NAT gateway or the boundary of the cloud, and these charges grow with traffic without any change to the servers. Knowing the rules lets you design them out.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The main kinds of network charges</li>
+<li>Why NAT gateways are expensive</li>
+<li>Cross zone and cross region traffic</li>
+<li>Ways to reduce egress</li>
+<li>How to find the traffic that costs the most</li>
+</ul>
+<h2 id="the-charges">The charges</h2>
+<p>Prices vary by provider and change, so always check the current price list, but the shape is stable. Traffic <strong>into</strong> the cloud is usually free. Traffic between services in the same zone over private addresses is usually free. Traffic <strong>between zones</strong> in a region is charged per gigabyte in each direction on most clouds. Traffic <strong>between regions</strong> costs more. Traffic <strong>out to the internet</strong>, called egress, costs the most per gigabyte, with volume discounts. Traffic through managed gateways such as NAT gateways, transit gateways and load balancers adds a processing charge per gigabyte on top.</p>
+<h2 id="nat-gateways">NAT gateways</h2>
+<p>A NAT gateway lets private instances reach the internet. It has an hourly charge, and a per gigabyte processing charge for everything that passes through, including traffic to the cloud provider&#39;s own services if you do not use endpoints. A common surprise is a large nightly job pulling container images or backups through NAT. Remedies are gateway and interface endpoints for the provider&#39;s services, a pull through cache for container images inside the network, and sending bulk jobs through a path that is cheaper for them.</p>
+<h2 id="cross-zone-traffic">Cross zone traffic</h2>
+<p>Spreading replicas across zones is right for availability, but chatty services that call each other across zones pay for it, and a database replicated across zones pays for every write. Reduce it with topology aware routing, where a service prefers endpoints in its own zone, with local caches, and with batching. Keep availability first and use zone aware routing only when there are enough healthy endpoints in each zone.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Service</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">catalog</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+  <span class="hljs-attr">annotations:</span>
+    <span class="hljs-attr">service.kubernetes.io/topology-mode:</span> <span class="hljs-string">Auto</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">app:</span> <span class="hljs-string">catalog</span>
+  <span class="hljs-attr">ports:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">80</span>
+      <span class="hljs-attr">targetPort:</span> <span class="hljs-number">8080</span></code></pre></div>
+<h2 id="internet-egress">Internet egress</h2>
+<p>Reduce the bytes that leave. Put a content delivery network in front of static and cacheable content, since its egress rate is lower and it serves from the edge. Compress responses. Keep logs and metrics inside the cloud rather than shipping them out to a third party service in raw form. Check which third party services your workloads call and how much they send. For large data exchanges with a partner, ask about private links or exchange points, which often have cheaper rates.</p>
+<h2 id="finding-the-cost">Finding the cost</h2>
+<p>You cannot cut what you cannot see. Turn on flow logs and tag them with the workload, then group bytes by source, destination and path type. Use the cloud&#39;s cost reports and break the network line down by usage type, for example NAT processing, inter zone and internet egress. In Kubernetes, use a cost tool that attributes traffic to namespaces and workloads. Review the top five talkers monthly and fix the biggest.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">SELECT</span> srcaddr, dstaddr, <span class="hljs-built_in">sum</span>(bytes) <span class="hljs-operator">/</span> <span class="hljs-number">1073741824.0</span> <span class="hljs-keyword">AS</span> gib
+<span class="hljs-keyword">FROM</span> vpc_flow_logs
+<span class="hljs-keyword">WHERE</span> action <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;ACCEPT&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> srcaddr, dstaddr
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> gib <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span>;</code></pre></div>
+<h2 id="design-for-the-bill">Design for the bill</h2>
+<p>When you draw an architecture, mark each arrow with the kind of path it uses and estimate the gigabytes per month. A diagram with an unlabeled arrow between zones hides a recurring cost. Prefer private endpoints for provider services, caches near consumers, and compressing and batching on busy paths. Revisit after launch with real numbers.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Egress, NAT and network cost</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Workloads</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">NAT gateway</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Endpoints</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">CDN</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-external" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Internet</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Workloads to NAT gateway; 2, Workloads to Endpoints; 3, Workloads to CDN; 4, NAT gateway to Internet; 5, CDN to Internet.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Workloads <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Private subnets.</dd><dd><span class="dg-k">If it fails or is weak:</span> Chatty across zones.</dd></div><div class="dg-item"><dt>NAT gateway <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Hourly plus per GB.</dd><dd><span class="dg-k">If it fails or is weak:</span> Carries everything.</dd></div><div class="dg-item"><dt>Endpoints <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Private path to provider services.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not created.</dd></div><div class="dg-item"><dt>CDN <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Cheaper egress for content.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not cached.</dd></div><div class="dg-item"><dt>Internet <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Most expensive path.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unmonitored.</dd></div></dl></figure>
+<h2 id="incident-a-backup-job-that-cost-more-than-the-servers">Incident: A backup job that cost more than the servers</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly job copying data to a third party service through a NAT gateway doubled the network bill.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 --granularity MONTHLY --metrics UnblendedCost --group-by Type=DIMENSION,Key=USAGE_TYPE --filter <span class="hljs-string">&#x27;{&quot;Dimensions&quot;:{&quot;Key&quot;:&quot;SERVICE&quot;,&quot;Values&quot;:[&quot;Amazon Elastic Compute Cloud - Compute&quot;]}}&#x27;</span> --query <span class="hljs-string">&#x27;ResultsByTime[0].Groups[?contains(Keys[0], `NatGateway-Bytes`)].Metrics.UnblendedCost.Amount&#x27;</span> --output text</span><span class="ln out">18420.55</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The job sent uncompressed data through NAT every night. The team compressed and deduplicated the data, used a private link offered by the third party, and added an alert for NAT processing charges.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Sending provider service traffic through NAT</li>
+<li>Ignoring cross zone traffic of chatty services</li>
+<li>Raw logs shipped out of the cloud</li>
+<li>No cost view broken down by usage type</li>
+<li>Architecture diagrams with no data volumes</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-networking/egress-nat-and-network-cost">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../private-endpoints-and-hybrid-dns/">Previous: Private endpoints and hybrid DNS</a> <a href="../load-balancers-health-checks-and-traffic-paths/">Next: Load balancers, health checks and traffic paths</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

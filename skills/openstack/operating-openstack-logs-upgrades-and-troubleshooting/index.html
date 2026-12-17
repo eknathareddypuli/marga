@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operating OpenStack: logs, upgrades and troubleshooting | OpenStack and private cloud | MARGA by EknathaLabs</title>
+<meta name="description" content="Find the right log fast, recover stuck servers and volumes, and plan upgrades and capacity for a private cloud. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/openstack/operating-openstack-logs-upgrades-and-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Operating OpenStack: logs, upgrades and troubleshooting | OpenStack and private cloud">
+<meta property="og:description" content="Find the right log fast, recover stuck servers and volumes, and plan upgrades and capacity for a private cloud. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/openstack/operating-openstack-logs-upgrades-and-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Operating OpenStack: logs, upgrades and troubleshooting | OpenStack and private cloud","item":"https://marga.eknathalabs.com/skills/openstack/operating-openstack-logs-upgrades-and-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Operating OpenStack: logs, upgrades and troubleshooting","description":"Find the right log fast, recover stuck servers and volumes, and plan upgrades and capacity for a private cloud.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"OpenStack and private cloud","url":"https://marga.eknathalabs.com/skills/openstack/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">OpenStack and private cloud</a></p><h1>Operating OpenStack: logs, upgrades and troubleshooting</h1><p class="lede">Find the right log fast, recover stuck servers and volumes, and plan upgrades and capacity for a private cloud.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Running a private cloud is an operations job. Most days it is routine, and the skill is knowing where to look when it is not.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Where each service logs and how to follow a request</li>
+<li>Stuck states and safe ways to reset them</li>
+<li>Health checks for the shared dependencies</li>
+<li>Upgrades, backups and capacity</li>
+</ul>
+<h2 id="following-a-request">Following a request</h2>
+<p>Every API request has a <strong>request id</strong> that appears in the logs of each service it touches. When a user reports a failed server creation, get the request id and search for it.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack --debug server create --flavor m1.small --image ubuntu t1 2&gt;&amp;1 | grep -i <span class="hljs-string">&quot;x-openstack-request-id&quot;</span> | <span class="hljs-built_in">head</span> -1</span><span class="ln out">x-openstack-request-id: req-6b9f2a5c-1d1e-4a63-a1f0-2d9a8cb7e411</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> grep req-6b9f2a5c /var/log/nova/*.<span class="hljs-built_in">log</span> | <span class="hljs-built_in">cut</span> -c1-140</span><span class="ln out">nova-api.log:  req-6b9f... POST /v2.1/servers  status: 202</span><span class="ln out">nova-conductor.log: req-6b9f... Failed to schedule instances: NoValidHost_Remote</span><span class="ln out">nova-scheduler.log: req-6b9f... Filter ComputeFilter returned 0 hosts</span></code></pre></div>
+<p>The trail leads from the API to the scheduler, which names the filter that rejected every host. Log paths vary by deployment: <code>/var/log/nova/</code> on package installs, <code>/var/log/kolla/nova/</code> or container logs for Kolla-based ones. Each service has its own: nova-api, nova-scheduler, nova-conductor, nova-compute, neutron-server, cinder-volume and so on.</p>
+<h2 id="health-of-the-shared-parts">Health of the shared parts</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service list -c Binary -c Host -c State</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack network agent list -c <span class="hljs-string">&quot;Agent Type&quot;</span> -c Host -c Alive</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack volume service list -c Binary -c Host -c State</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> rabbitmqctl list_queues name messages | <span class="hljs-built_in">sort</span> -k2 -n -r | <span class="hljs-built_in">head</span> -3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mysql -e <span class="hljs-string">&quot;SHOW STATUS LIKE &#x27;wsrep_cluster_size&#x27;;&quot;</span></span></code></pre></div>
+<p>A down agent means that host&#39;s part of the service is gone. A queue with thousands of waiting messages means consumers are not keeping up or have stopped. A Galera database that has lost members may have lost quorum and refuse writes.</p>
+<h2 id="stuck-states">Stuck states</h2>
+<p>Servers can stay in <code>BUILD</code>, <code>DELETING</code> or <code>ERROR</code>. Volumes can stay in <code>attaching</code> or <code>error_deleting</code>. Usually the cause is that a message was lost or an agent was down at the time. Steps:</p>
+<ol>
+<li>Read the fault and the logs: do not reset blindly.</li>
+<li>Check that the target compute or storage service is healthy now.</li>
+<li>For servers, <code>openstack server set --state active &lt;id&gt;</code> (admin) corrects the database record, but does not start anything. For volumes, <code>openstack volume set --state available &lt;id&gt;</code>.</li>
+<li>Then retry the real operation, and confirm in the hypervisor (<code>virsh list</code>) that the truth matches the record.</li>
+</ol>
+<p>Resetting state only edits the database. If the guest is really running or the volume is really attached, a wrong reset creates a second copy or corrupts data. Compare reality first.</p>
+<h2 id="upgrades-and-backups">Upgrades and backups</h2>
+<p>OpenStack releases about every six months. Upgrading means moving service by service, with database migrations, usually from one release to the next (some releases support skipping). Practise in a test cloud with a copy of the real data. Always:</p>
+<ul>
+<li>Back up the databases and configuration before every step, and prove a restore works.</li>
+<li>Read the release notes for removed settings.</li>
+<li>Upgrade the control plane before compute nodes, which can run older agents for a short time.</li>
+<li>Keep the plan reversible where possible.</li>
+</ul>
+<h2 id="capacity">Capacity</h2>
+<p>Watch the ratio of used to allocatable vCPU, RAM and storage, with headroom to lose a compute node and still re-run its servers. Track the number of ERROR servers, failed API requests, queue depth and database size. A cloud that is at 90 percent in one flavor class will fail large requests even when totals look fine.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Operating OpenStack: logs, upgrades and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-client" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Following a request</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Health of the shared parts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Stuck states</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Upgrades and backups</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Capacity</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Following a request to Health of the shared parts; 2, Health of the shared parts to Stuck states; 3, Stuck states to Upgrades and backups; 4, Upgrades and backups to Capacity.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Following a request <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Every API request has a request id that appears in the logs of each service it touches.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Health of the shared parts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A down agent means that host's part of the service is gone.</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert on queue depth or Galera cluster size.</dd></div><div class="dg-item"><dt>Stuck states <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Servers can stay in BUILD, DELETING or ERROR.</dd><dd><span class="dg-k">If it fails or is weak:</span> Resetting states without checking the hypervisor.</dd></div><div class="dg-item"><dt>Upgrades and backups <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> OpenStack releases about every six months.</dd><dd><span class="dg-k">If it fails or is weak:</span> Upgrading without a tested restore of the database.</dd></div><div class="dg-item"><dt>Capacity <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Watch the ratio of used to allocatable vCPU, RAM and storage, with headroom to lose a compute node and still re-run its servers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a three-controller cluster as safe while one node is down and unnoticed.</dd></div></dl></figure>
+<h2 id="incident-the-volume-that-would-not-detach">Incident: The volume that would not detach</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A volume stuck in <code>detaching</code> blocked a database migration.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack volume show data-vol -c status -c attachments</span><span class="ln out">| status      | detaching |</span><span class="ln out">| attachments | [{'server_id': '3f2a', 'device': '/dev/vdb'}] |</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> virsh domblklist instance-0000004a</span><span class="ln out"> vdb   /dev/rbd/volumes/volume-91c2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service list --service nova-compute -c Host -c State | grep cmp-7</span><span class="ln out">| cmp-7 | down |</span></code></pre></div>
+<p>The compute node cmp-7 was down, so nothing could complete the detach. The operators first confirmed that the server was not running on any other host, so it was safe, then restored cmp-7. After it came up, they retried the detach. Had they only reset the volume to <code>available</code> while the guest still had it attached, two writers could have corrupted the data. They now have a runbook that starts with &quot;check the compute service, then compare the hypervisor with the database&quot;.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Resetting states without checking the hypervisor</li>
+<li>Upgrading without a tested restore of the database</li>
+<li>No alert on queue depth or Galera cluster size</li>
+<li>Treating a three-controller cluster as safe while one node is down and unnoticed</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/openstack/operating-openstack-logs-upgrades-and-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/openstack">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../neutron-networking-security-groups-and-floating-ips/">Previous: Networking: Neutron, security groups and floating IPs</a> <a href="../openstack-ops-no-valid-host-and-scheduling-failures/">Next: OpenStack operations: &quot;No valid host&quot; and scheduling failures</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git internals: objects, refs and the index | Git and version control | MARGA by EknathaLabs</title>
+<meta name="description" content="Look inside a repository to see blobs, trees, commits, refs and the index, and understand why Git commands behave the way they do. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/git/git-internals-objects-refs-and-the-index/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Git internals: objects, refs and the index | Git and version control">
+<meta property="og:description" content="Look inside a repository to see blobs, trees, commits, refs and the index, and understand why Git commands behave the way they do. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/git/git-internals-objects-refs-and-the-index/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Git internals: objects, refs and the index | Git and version control","item":"https://marga.eknathalabs.com/skills/git/git-internals-objects-refs-and-the-index/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Git internals: objects, refs and the index","description":"Look inside a repository to see blobs, trees, commits, refs and the index, and understand why Git commands behave the way they do.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Git and version control","url":"https://marga.eknathalabs.com/skills/git/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Git and version control</a></p><h1>Git internals: objects, refs and the index</h1><p class="lede">Look inside a repository to see blobs, trees, commits, refs and the index, and understand why Git commands behave the way they do.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Day-to-day Git commands hide a simple data model. Looking at it once makes rebase, reset, detached HEAD and recovery far less mysterious.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Blobs, trees, commits and tags</li>
+<li>Refs, HEAD and branches as pointers</li>
+<li>The index and what git add really does</li>
+<li>Using plumbing commands to inspect and recover</li>
+</ul>
+<h2 id="objects">Objects</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">mkdir</span> demo &amp;&amp; <span class="hljs-built_in">cd</span> demo &amp;&amp; git init -q
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;hello&quot;</span> &gt; a.txt &amp;&amp; git add a.txt &amp;&amp; git commit -qm <span class="hljs-string">&quot;first&quot;</span>
+git cat-file -t HEAD           <span class="hljs-comment"># commit</span>
+git cat-file -p HEAD           <span class="hljs-comment"># tree, author, message</span>
+git cat-file -p <span class="hljs-string">&#x27;HEAD^{tree}&#x27;</span>  <span class="hljs-comment"># the files in that snapshot</span>
+git cat-file -p <span class="hljs-string">&quot;<span class="hljs-subst">$(git rev-parse HEAD:a.txt)</span>&quot;</span>   <span class="hljs-comment"># the file contents</span></code></pre></div>
+<p>A <strong>blob</strong> holds file contents, a <strong>tree</strong> lists names and blobs or other trees, a <strong>commit</strong> points to a tree and parent commits and a <strong>tag</strong> names a commit. Each is stored under the hash of its content, so identical content is stored once and any change gives a new hash.</p>
+<h2 id="refs-and-head">Refs and HEAD</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">cat</span> .git/HEAD                  <span class="hljs-comment"># ref: refs/heads/main</span>
+<span class="hljs-built_in">cat</span> .git/refs/heads/main       <span class="hljs-comment"># the commit hash</span>
+git branch feature             <span class="hljs-comment"># creates a 41-byte file</span>
+git update-ref refs/heads/rescue 3f2a9c1</code></pre></div>
+<p>A <strong>branch</strong> is a file containing a commit hash. <strong>HEAD</strong> normally contains the name of the current branch, and committing moves that branch forward. In <strong>detached HEAD</strong> state, HEAD holds a hash directly, so new commits are not on any branch.</p>
+<h2 id="the-index">The index</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git ls-files --stage
+git diff --cached              <span class="hljs-comment"># index versus last commit</span>
+git write-tree                 <span class="hljs-comment"># turns the index into a tree object</span></code></pre></div>
+<p>The <strong>index</strong> is the staging area, a list of paths and blob hashes that will become the next commit&#39;s tree. <code>git add</code> writes a blob and updates the index. <code>git commit</code> writes a tree from the index and a commit object.</p>
+<h2 id="recovery">Recovery</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git reflog                     <span class="hljs-comment"># where HEAD and branches have been</span>
+git fsck --lost-found          <span class="hljs-comment"># unreachable commits</span>
+git branch recovered a1b2c3d   <span class="hljs-comment"># make them reachable again</span></code></pre></div>
+<p>Unreachable objects remain until garbage collection, usually for weeks, so lost commits are often recoverable.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Git internals: objects, refs and the index fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Objects</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Refs and HEAD</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The index</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Recovery</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Objects to Refs and HEAD; 2, Refs and HEAD to The index; 3, The index to Recovery.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Objects <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A blob holds file contents, a tree lists names and blobs or other trees, a commit points to a tree and parent commits and a tag names a commit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Thinking branches are copies of files.</dd></div><div class="dg-item"><dt>Refs and HEAD <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A branch is a file containing a commit hash.</dd><dd><span class="dg-k">If it fails or is weak:</span> Committing in detached HEAD and moving away.</dd></div><div class="dg-item"><dt>The index <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The index is the staging area, a list of paths and blob hashes that will become the next commit's tree.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Recovery <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Unreachable objects remain until garbage collection, usually for weeks, so lost commits are often recoverable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Panicking after deleting a branch.</dd></div></dl></figure>
+<h2 id="incident-the-branch-that-seemed-to-vanish">Incident: The branch that seemed to vanish</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deleted branch still held unmerged work, which was recovered.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>git branch -D feature/billing</span><span class="ln out">Deleted branch feature/billing (was 9e41c7b).</span><span class="ln out">reflog: 9e41c7b HEAD@{3}: commit: add invoice export</span></code></pre></div>
+<p>The developer deleted the branch before merging and panicked. Git had printed the hash of the tip. A new branch created at that commit restored the work immediately, and the team added a habit of reading the deletion message.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Thinking branches are copies of files</li>
+<li>Panicking after deleting a branch</li>
+<li>Committing in detached HEAD and moving away</li>
+<li>Running gc aggressively before checking the reflog</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/git/git-internals-objects-refs-and-the-index">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/git">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-git-problems/">Previous: Debugging Git problems: reflog, bisect, blame and recovery</a> <a href="../release-and-hotfix-workflows-with-git/">Next: Release and hotfix workflows with Git</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

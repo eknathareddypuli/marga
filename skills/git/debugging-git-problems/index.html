@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Git problems: reflog, bisect, blame and recovery | Git and version control | MARGA by EknathaLabs</title>
+<meta name="description" content="Recover lost commits with the reflog, find the commit that broke something with bisect and blame, and understand detached HEAD and other confusing states. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/git/debugging-git-problems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Git problems: reflog, bisect, blame and recovery | Git and version control">
+<meta property="og:description" content="Recover lost commits with the reflog, find the commit that broke something with bisect and blame, and understand detached HEAD and other confusing states. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/git/debugging-git-problems/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Git problems: reflog, bisect, blame and recovery | Git and version control","item":"https://marga.eknathalabs.com/skills/git/debugging-git-problems/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Git problems: reflog, bisect, blame and recovery","description":"Recover lost commits with the reflog, find the commit that broke something with bisect and blame, and understand detached HEAD and other confusing states.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Git and version control","url":"https://marga.eknathalabs.com/skills/git/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Git and version control</a></p><h1>Debugging Git problems: reflog, bisect, blame and recovery</h1><p class="lede">Recover lost commits with the reflog, find the commit that broke something with bisect and blame, and understand detached HEAD and other confusing states.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>At some point Git will show you something frightening: &quot;detached HEAD&quot;, a branch that vanished, a commit you cannot find, a build that broke between two releases. In nearly every case the data is still there. Git almost never deletes committed work immediately, and it also keeps a private journal of where your branches pointed. Knowing how to read that journal and how to search history turns panic into a routine investigation.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Find and recover lost commits with git reflog</li>
+<li>Locate the commit that introduced a bug with git bisect</li>
+<li>Answer who changed this and why with blame and log -S</li>
+<li>Understand detached HEAD, wrong-branch commits and unfinished operations</li>
+</ul>
+<h2 id="recover-with-the-reflog">Recover with the reflog</h2>
+<p>The <strong>reflog</strong> records every time <code>HEAD</code> or a branch moved on your machine: commits, resets, rebases, checkouts. It is local and expires after weeks, but it is the safety net for almost every &quot;I lost my work&quot; moment.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git reflog -15
+<span class="hljs-comment"># 41ac9d2 HEAD@{0}: reset: moving to origin/main</span>
+<span class="hljs-comment"># 7be3f10 HEAD@{1}: commit: Tune ingress timeouts</span>
+git branch rescue 7be3f10      <span class="hljs-comment"># give the lost commit a name again</span>
+git switch rescue</code></pre></div>
+<p>Any commit you can name by hash is safe once a branch points to it. This works for commits, not for uncommitted edits, which Git never saw. A deleted branch is also recoverable: find its last hash in the reflog and recreate it with <code>git branch NAME HASH</code>. For commits that are in no reflog at all, <code>git fsck --lost-found</code> lists unreachable objects.</p>
+<h2 id="find-the-guilty-commit-with-bisect">Find the guilty commit with bisect</h2>
+<p>You know version 1.3 worked and the current one does not, with 200 commits between. <code>git bisect</code> does a binary search and needs only about eight steps:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git bisect start
+git bisect bad                 <span class="hljs-comment"># current commit is broken</span>
+git bisect good v1.3.0         <span class="hljs-comment"># this one worked</span>
+<span class="hljs-comment"># Git checks out a commit in the middle. Test it, then say good or bad.</span>
+git bisect good
+git bisect bad
+<span class="hljs-comment"># ... until it prints: 3f9c2ab is the first bad commit</span>
+git bisect reset</code></pre></div>
+<p>Better still, automate it: <code>git bisect run ./test.sh</code>, where the script exits 0 for good and non-zero for bad. A small reproducible test is the most valuable thing to write during any regression hunt.</p>
+<h2 id="who-changed-this-and-why">Who changed this, and why</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">git blame -L 40,60 deploy.sh        <span class="hljs-comment"># who last changed each line</span>
+git <span class="hljs-built_in">log</span> -S<span class="hljs-string">&quot;max_retries&quot;</span> --oneline   <span class="hljs-comment"># commits that added or removed this text</span>
+git <span class="hljs-built_in">log</span> -G<span class="hljs-string">&quot;retry.*=&quot;</span> -p -- deploy.sh
+git <span class="hljs-built_in">log</span> --follow -- scripts/backup.sh   <span class="hljs-comment"># history across renames</span>
+git show 3f9c2ab                    <span class="hljs-comment"># the full change and message</span></code></pre></div>
+<p>Blame shows the last commit to touch a line, which may only be a reformat. Use <code>git blame -w -C</code> to ignore whitespace and detect moved code, and follow the commit message and linked ticket to learn the reason. The aim is to understand why the code is the way it is before you change it, not to blame a person.</p>
+<h2 id="confusing-states">Confusing states</h2>
+<p><strong>Detached HEAD</strong>: you checked out a commit or tag, not a branch. Commits made here belong to no branch. If you want to keep them, run <code>git switch -c new-branch</code> right away. <strong>Committed on the wrong branch</strong>: create a branch at the current commit with <code>git branch feature</code>, then move the wrong branch back with <code>git reset --hard origin/main</code> (after making sure the new branch exists). <strong>Unfinished operations</strong>: <code>git status</code> tells you when you are in the middle of a merge, rebase or cherry-pick and which command continues or aborts it. <strong>Untracked clutter</strong>: <code>git clean -n</code> previews what <code>git clean -fd</code> would delete. Read <code>git status</code> first; Git usually tells you the next safe command.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You ran a hard reset and lost two commits. What is the first command to try, and what will it show?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> git reflog. It lists where HEAD pointed before, including the hashes of the lost commits that you can branch from.</p><p>Committed work can nearly always be recovered.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging Git problems: reflog, bisect, blame and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Recover with the reflog</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find the guilty commit with bisect</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Who changed this, and why</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Confusing states</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Recover with the reflog to Find the guilty commit with bisect; 2, Find the guilty commit with bisect to Who changed this, and why; 3, Who changed this, and why to Confusing states.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Recover with the reflog <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The reflog records every time HEAD or a branch moved on your machine: commits, resets, rebases, checkouts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Committing in detached HEAD and losing the work.</dd></div><div class="dg-item"><dt>Find the guilty commit with bisect <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You know version 1.3 worked and the current one does not, with 200 commits between.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Who changed this, and why <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Blame shows the last commit to touch a line, which may only be a reformat.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using blame to assign fault instead of to learn the reason.</dd></div><div class="dg-item"><dt>Confusing states <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Detached HEAD: you checked out a commit or tag, not a branch.</dd><dd><span class="dg-k">If it fails or is weak:</span> Panicking and re-cloning instead of checking the reflog.</dd></div></dl></figure>
+<h2 id="incident-which-release-broke-the-report">Incident: Which release broke the report?</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The monthly billing report began producing wrong totals, and nobody knew which of 214 commits since the last good release was responsible.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>git bisect start v2.8.0 v2.7.0</span><span class="ln out">Bisecting: 107 revisions left to test after this (roughly 7 steps)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>git bisect run ./check_totals.sh</span><span class="ln out">running ./check_totals.sh</span><span class="ln out">...</span><span class="ln out">3d51f8a is the first bad commit</span><span class="ln out">    Round currency in the aggregate query</span></code></pre></div>
+<p>A small script that compared the report with known totals was enough for git bisect run to find the commit in seven steps: a change that rounded values too early. The fix was a one-line change and the script became a regression test in the pipeline. Without bisect, the team would have read hundreds of diffs.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Panicking and re-cloning instead of checking the reflog</li>
+<li>Committing in detached HEAD and losing the work</li>
+<li>Using blame to assign fault instead of to learn the reason</li>
+<li>Running git clean -fd without the -n preview</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/git/debugging-git-problems">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/git">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../large-repositories-submodules-and-worktrees/">Previous: Large repositories, submodules and worktrees</a> <a href="../git-internals-objects-refs-and-the-index/">Next: Git internals: objects, refs and the index</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

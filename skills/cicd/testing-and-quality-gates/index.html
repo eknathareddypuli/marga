@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing strategy and quality gates | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Decide which tests run where in a pipeline, keep them fast and reliable, handle flaky tests, and turn coverage, linting and security checks into enforced gates. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/testing-and-quality-gates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Testing strategy and quality gates | CI/CD and delivery">
+<meta property="og:description" content="Decide which tests run where in a pipeline, keep them fast and reliable, handle flaky tests, and turn coverage, linting and security checks into enforced gates. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/testing-and-quality-gates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Testing strategy and quality gates | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/testing-and-quality-gates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Testing strategy and quality gates","description":"Decide which tests run where in a pipeline, keep them fast and reliable, handle flaky tests, and turn coverage, linting and security checks into enforced gates.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Testing strategy and quality gates</h1><p class="lede">Decide which tests run where in a pipeline, keep them fast and reliable, handle flaky tests, and turn coverage, linting and security checks into enforced gates.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A pipeline that builds but does not test only delivers bugs faster. A pipeline with slow, flaky tests teaches people to ignore red builds. Good test strategy gives fast feedback first and expensive confidence later, and treats failures as information you can trust.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The test pyramid and what belongs at each level</li>
+<li>Ordering pipeline stages for fast feedback</li>
+<li>Quality gates: linting, coverage thresholds and static analysis</li>
+<li>Dealing with flaky tests and slow suites</li>
+</ul>
+<h2 id="the-test-pyramid">The test pyramid</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>What it checks</th>
+<th>Speed</th>
+<th>How many</th>
+</tr>
+</thead><tbody><tr>
+<td>Unit</td>
+<td>One function or class, no network or disk</td>
+<td>Milliseconds</td>
+<td>Thousands</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>A component with a real database, queue or API</td>
+<td>Seconds</td>
+<td>Hundreds</td>
+</tr>
+<tr>
+<td>End to end</td>
+<td>The deployed system through its public interface</td>
+<td>Minutes</td>
+<td>A few dozen</td>
+</tr>
+<tr>
+<td>Smoke</td>
+<td>&quot;Is the deployed service alive and answering?&quot;</td>
+<td>Seconds</td>
+<td>A handful</td>
+</tr>
+</tbody></table></div>
+<p>The shape matters. Many fast unit tests find most defects cheaply. A few end-to-end tests prove the pieces work together. An inverted pyramid, with mostly slow browser tests, produces pipelines that take an hour and fail for reasons unrelated to the change.</p>
+<h2 id="ordering-stages-for-fast-feedback">Ordering stages for fast feedback</h2>
+<p>Run the cheapest, most informative checks first and stop at the first failure. Run independent checks in parallel.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">stages:</span> [<span class="hljs-string">lint</span>, <span class="hljs-string">test</span>, <span class="hljs-string">build</span>, <span class="hljs-string">scan</span>, <span class="hljs-string">deploy-staging</span>, <span class="hljs-string">smoke</span>]
+
+<span class="hljs-attr">lint:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">lint</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">ruff</span> <span class="hljs-string">check</span> <span class="hljs-string">.</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">yamllint</span> <span class="hljs-string">deploy/</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">hadolint</span> <span class="hljs-string">Dockerfile</span>
+
+<span class="hljs-attr">unit:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">test</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">python</span> <span class="hljs-string">-m</span> <span class="hljs-string">pytest</span> <span class="hljs-string">tests/unit</span> <span class="hljs-string">-q</span> <span class="hljs-string">--cov=app</span> <span class="hljs-string">--cov-fail-under=80</span>
+
+<span class="hljs-attr">integration:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">test</span>
+  <span class="hljs-attr">services:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">postgres:17</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">python</span> <span class="hljs-string">-m</span> <span class="hljs-string">pytest</span> <span class="hljs-string">tests/integration</span> <span class="hljs-string">-q</span>
+
+<span class="hljs-attr">build-image:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">build</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">build</span> <span class="hljs-string">-t</span> <span class="hljs-string">registry.example.com/shop/api:${BUILD_ID}</span> <span class="hljs-string">.</span>
+
+<span class="hljs-attr">scan-image:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">scan</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">trivy</span> <span class="hljs-string">image</span> <span class="hljs-string">--exit-code</span> <span class="hljs-number">1</span> <span class="hljs-string">--severity</span> <span class="hljs-string">CRITICAL</span> <span class="hljs-string">registry.example.com/shop/api:${BUILD_ID}</span>
+
+<span class="hljs-attr">smoke:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">smoke</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">curl</span> <span class="hljs-string">-fsS</span> <span class="hljs-string">-m</span> <span class="hljs-number">10</span> <span class="hljs-string">https://staging.example.com/healthz</span></code></pre></div>
+<p>Lint finishes in seconds and catches typos and style problems before anyone waits for tests. The scan only runs on an image that built successfully. The smoke test runs against the freshly deployed staging environment.</p>
+<h2 id="quality-gates">Quality gates</h2>
+<p>A <strong>gate</strong> is an automatic pass or fail rule. Useful gates include a minimum coverage threshold, no new high-severity static-analysis findings, no known critical vulnerabilities, and formatting that matches the project style.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=80</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ruff check . &amp;&amp; ruff format --check .</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>shellcheck scripts/*.sh</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform <span class="hljs-built_in">fmt</span> -check -recursive</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubeconform -strict -summary k8s/</span></code></pre></div>
+<p>Set gates you will actually enforce. A coverage target nobody respects is noise. Prefer &quot;coverage on changed lines must not fall&quot; over one global number, and avoid chasing 100 percent: tests that exist only to touch lines add cost without finding bugs.</p>
+<h2 id="flaky-tests">Flaky tests</h2>
+<p>A flaky test passes and fails with no code change. Common causes are timing assumptions, shared state between tests, order dependence, real network calls and clocks.</p>
+<ul>
+<li>Replace <code>sleep</code> with waiting for a condition</li>
+<li>Give each test its own data and clean it up</li>
+<li>Freeze or inject the clock</li>
+<li>Mock external services in unit tests</li>
+<li>Run the suite in random order to expose hidden dependencies</li>
+</ul>
+<p>When a flaky test is found, <strong>quarantine it quickly</strong>: move it to a non-blocking job, open a ticket with an owner and a deadline, and fix or delete it. Automatically re-running failures hides the problem and trains people to distrust red builds.</p>
+<h2 id="keeping-the-pipeline-fast">Keeping the pipeline fast</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pytest -q --durations=10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pytest -q -n auto</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker build --cache-from registry.example.com/shop/api:cache -t shop-api:<span class="hljs-built_in">test</span> .</span></code></pre></div>
+<p>Aim for the commit-to-feedback loop under ten minutes. Cache dependencies, run tests in parallel, run only affected tests where tooling supports it, and move slow suites to a nightly job while keeping a representative subset on every change.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Testing strategy and quality gates fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The test pyramid</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Ordering stages for fast feedback</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Quality gates</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Flaky tests</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-queue" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Keeping the pipeline fast</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, The test pyramid to Ordering stages for fast feedback; 2, Ordering stages for fast feedback to Quality gates; 3, Quality gates to Flaky tests; 4, Flaky tests to Keeping the pipeline fast.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The test pyramid <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The shape matters. Many fast unit tests find most defects cheaply.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mocking everything so tests never touch real behaviour.</dd></div><div class="dg-item"><dt>Ordering stages for fast feedback <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run the cheapest, most informative checks first and stop at the first failure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running end-to-end tests against shared, unstable environments.</dd></div><div class="dg-item"><dt>Quality gates <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A gate is an automatic pass or fail rule.</dd><dd><span class="dg-k">If it fails or is weak:</span> Coverage thresholds that are never enforced or are gamed.</dd></div><div class="dg-item"><dt>Flaky tests <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A flaky test passes and fails with no code change.</dd><dd><span class="dg-k">If it fails or is weak:</span> Automatically retrying flaky tests instead of fixing them.</dd></div><div class="dg-item"><dt>Keeping the pipeline fast <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Aim for the commit-to-feedback loop under ten minutes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting the pipeline get slower until people skip it.</dd></div></dl></figure>
+<h2 id="incident-the-green-build-that-broke-production">Incident: the green build that broke production</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A change passes every check and deploys. Within minutes checkout fails: the new code reads a database column that exists in the test database but not in production, because a migration was never applied to the production schema.</p>
+</aside>
+<p>Unit tests mocked the database, and the integration tests ran against a schema created fresh from the model, not from the real migration history. Close the gap:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python manage.py migrate --plan</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python manage.py makemigrations --check --dry-run</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -fsS https://staging.example.com/healthz/db</span></code></pre></div>
+<p>Run integration tests against a database built by the same migrations that production uses, apply migrations in the pipeline before the application rollout, and add a smoke check that exercises a database-backed endpoint. Add a regression test for this exact case.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Letting the pipeline get slower until people skip it</li>
+<li>Automatically retrying flaky tests instead of fixing them</li>
+<li>Mocking everything so tests never touch real behaviour</li>
+<li>Coverage thresholds that are never enforced or are gamed</li>
+<li>Running end-to-end tests against shared, unstable environments</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/testing-and-quality-gates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../building-a-pipeline/">Previous: Building a pipeline with a Jenkinsfile</a> <a href="../deployment-strategies/">Next: Deployment strategies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

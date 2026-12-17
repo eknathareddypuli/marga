@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication methods and tokens | Vault and secrets management | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare Vault auth methods for people and machines, understand token types, TTLs and renewal, and choose methods that avoid long-lived credentials. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/vault/authentication-methods-and-tokens/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Authentication methods and tokens | Vault and secrets management">
+<meta property="og:description" content="Compare Vault auth methods for people and machines, understand token types, TTLs and renewal, and choose methods that avoid long-lived credentials. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/vault/authentication-methods-and-tokens/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Authentication methods and tokens | Vault and secrets management","item":"https://marga.eknathalabs.com/skills/vault/authentication-methods-and-tokens/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Authentication methods and tokens","description":"Compare Vault auth methods for people and machines, understand token types, TTLs and renewal, and choose methods that avoid long-lived credentials.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Vault and secrets management","url":"https://marga.eknathalabs.com/skills/vault/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Vault and secrets management</a></p><h1>Authentication methods and tokens</h1><p class="lede">Compare Vault auth methods for people and machines, understand token types, TTLs and renewal, and choose methods that avoid long-lived credentials.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Every Vault request needs a token. How a caller gets one decides how strong the whole system is. The ideal is a login that does not require a secret you must store.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Methods for people and for machines</li>
+<li>Tokens, TTLs and renewal</li>
+<li>AppRole and the secret-zero problem</li>
+<li>Identity based methods</li>
+</ul>
+<h2 id="methods">Methods</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Method</th>
+<th>For</th>
+<th>How it proves identity</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>OIDC / LDAP</strong></td>
+<td>People</td>
+<td>Single sign-on through the company identity provider</td>
+</tr>
+<tr>
+<td><strong>Kubernetes</strong></td>
+<td>Pods</td>
+<td>The pod&#39;s service account token</td>
+</tr>
+<tr>
+<td><strong>AWS / Azure / GCP</strong></td>
+<td>Cloud workloads</td>
+<td>The cloud&#39;s signed identity</td>
+</tr>
+<tr>
+<td><strong>AppRole</strong></td>
+<td>Pipelines and other machines</td>
+<td>A role ID plus a secret ID</td>
+</tr>
+<tr>
+<td><strong>Token / userpass</strong></td>
+<td>Bootstrap and tests</td>
+<td>A direct credential</td>
+</tr>
+</tbody></table></div>
+<p>Enable and use a method:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">vault auth <span class="hljs-built_in">enable</span> oidc
+vault auth <span class="hljs-built_in">enable</span> kubernetes
+vault auth list
+vault login -method=oidc</code></pre></div>
+<h2 id="tokens">Tokens</h2>
+<p>A login returns a <strong>token</strong> with policies and a <strong>TTL</strong>. A service token can be renewed until its max TTL. A periodic token renews forever as long as it renews in time. A batch token is lightweight with no storage. Child tokens are revoked when their parent is, unless created as orphans. Set short TTLs so a leaked token expires quickly.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">From login to secret</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Person or workload</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Auth method</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Token with policies and TTL</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-external" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Identity provider</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Request to a secrets engine</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Person or workload to Auth method; 2, Auth method to Identity provider; 3, Auth method to Token with policies and TTL; 4, Token with policies and TTL to Request to a secrets engine.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Person or workload <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Presents proof of identity.</dd><dd><span class="dg-k">If it fails or is weak:</span> A stolen proof lets someone log in.</dd></div><div class="dg-item"><dt>Auth method <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Checks the proof against the identity source.</dd><dd><span class="dg-k">If it fails or is weak:</span> A loose binding accepts the wrong caller.</dd></div><div class="dg-item"><dt>Token with policies and TTL <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Short lived and renewable up to a maximum.</dd><dd><span class="dg-k">If it fails or is weak:</span> Long TTLs turn a leak into a long breach.</dd></div><div class="dg-item"><dt>Identity provider <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> OIDC, Kubernetes or cloud IAM.</dd><dd><span class="dg-k">If it fails or is weak:</span> Its own security sets the ceiling.</dd></div><div class="dg-item"><dt>Request to a secrets engine <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The token is sent with each call.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tokens in logs are credentials.</dd></div></dl></figure>
+<h2 id="approle-and-secret-zero">AppRole and secret zero</h2>
+<p>AppRole splits login into a role ID (not secret, lives with the app) and a secret ID (delivered by the pipeline, single use, short lived). That reduces risk but still needs a trusted way to deliver the secret ID. Platform identity methods avoid this &quot;secret zero&quot; problem entirely.</p>
+<h2 id="binding">Binding</h2>
+<p>Bind roles tightly: a Kubernetes role should name the exact service account and namespace, and a cloud role should name the exact IAM role, not a wildcard.</p>
+<h2 id="incident-any-pod-could-log-in">Incident: Any pod could log in</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A test pod read production secrets.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault <span class="hljs-built_in">read</span> auth/kubernetes/role/app</span><span class="ln out">Key                                 Value</span><span class="ln out">bound_service_account_names         [*]</span><span class="ln out">bound_service_account_namespaces    [*]</span><span class="ln out">policies                            [prod-db]</span></code></pre></div>
+<p>The role accepted every service account in every namespace, so a pod in a test namespace could obtain the production policy. The role was bound to one service account in the production namespace.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Wildcard bindings on Kubernetes or cloud roles</li>
+<li>Very long token TTLs</li>
+<li>Shared AppRole secret IDs</li>
+<li>Using the root token for applications</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/vault/authentication-methods-and-tokens">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/vault">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../starting-vault-seal-unseal-and-storage/">Previous: Starting Vault: seal, unseal and storage</a> <a href="../policies-and-least-privilege-access/">Next: Policies and least privilege access</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

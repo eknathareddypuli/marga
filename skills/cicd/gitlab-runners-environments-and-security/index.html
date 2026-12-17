@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitLab CI: runners, environments and security | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Run GitLab CI on shared or self-managed runners, choose an executor, protect variables and branches and use environments and approvals. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/gitlab-runners-environments-and-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="GitLab CI: runners, environments and security | CI/CD and delivery">
+<meta property="og:description" content="Run GitLab CI on shared or self-managed runners, choose an executor, protect variables and branches and use environments and approvals. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/gitlab-runners-environments-and-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"GitLab CI: runners, environments and security | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/gitlab-runners-environments-and-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"GitLab CI: runners, environments and security","description":"Run GitLab CI on shared or self-managed runners, choose an executor, protect variables and branches and use environments and approvals.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>GitLab CI: runners, environments and security</h1><p class="lede">Run GitLab CI on shared or self-managed runners, choose an executor, protect variables and branches and use environments and approvals.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The pipeline file says what to do, but runners, variables and environments decide where it runs and what it can touch. This lesson covers how to pick runners, how to keep secrets limited to trusted code and how to put human gates in front of production.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Runner scopes, tags and executors</li>
+<li>Protected and masked variables</li>
+<li>Environments, approvals and protected branches</li>
+<li>Short-lived credentials with ID tokens</li>
+</ul>
+<h2 id="runners">Runners</h2>
+<p>A <strong>runner</strong> polls GitLab for jobs. It can be shared across an instance, assigned to a group or dedicated to one project. The <strong>executor</strong> decides how a job runs: <code>docker</code> starts a container per job, <code>kubernetes</code> starts a pod, and <code>shell</code> runs directly on the host, which is the least isolated. Use tags to route work:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">gpu-test:</span>
+  <span class="hljs-attr">tags:</span> [<span class="hljs-string">gpu</span>, <span class="hljs-string">linux</span>]
+  <span class="hljs-attr">script:</span> <span class="hljs-string">./run-gpu-tests.sh</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># /etc/gitlab-runner/config.toml (excerpt)</span>
+<span class="hljs-attr">concurrent</span> = <span class="hljs-number">4</span>
+<span class="hljs-section">[[runners]]</span>
+  <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;docker-builder&quot;</span>
+  <span class="hljs-attr">executor</span> = <span class="hljs-string">&quot;docker&quot;</span>
+  <span class="hljs-section">[runners.docker]</span>
+    <span class="hljs-attr">image</span> = <span class="hljs-string">&quot;alpine:3.24&quot;</span>
+    <span class="hljs-attr">privileged</span> = <span class="hljs-literal">false</span></code></pre></div>
+<p>Avoid <code>privileged = true</code> unless you must build images in Docker, and prefer rootless builders. Never share one runner between code of different trust levels.</p>
+<h2 id="variables">Variables</h2>
+<p>Set secrets under project or group CI/CD variables, not in the YAML. Mark them <strong>masked</strong> so values are hidden in logs and <strong>protected</strong> so only protected branches and tags receive them. Scope a variable to an environment such as <code>production</code> so test jobs never see it.</p>
+<h2 id="environments-and-approvals">Environments and approvals</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">deploy-prod:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">deploy</span>
+  <span class="hljs-attr">script:</span> <span class="hljs-string">./deploy.sh</span>
+  <span class="hljs-attr">environment:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">production</span>
+    <span class="hljs-attr">url:</span> <span class="hljs-string">https://shop.example.com</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">if:</span> <span class="hljs-string">$CI_COMMIT_BRANCH</span> <span class="hljs-string">==</span> <span class="hljs-string">$CI_DEFAULT_BRANCH</span>
+      <span class="hljs-attr">when:</span> <span class="hljs-string">manual</span></code></pre></div>
+<p>An <strong>environment</strong> records deployments, links to the running site and can require approval before a job starts. Combine it with protected branches so only reviewed code can reach the production job.</p>
+<h2 id="identity-without-stored-keys">Identity without stored keys</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">deploy:</span>
+  <span class="hljs-attr">id_tokens:</span>
+    <span class="hljs-attr">CLOUD_TOKEN:</span>
+      <span class="hljs-attr">aud:</span> <span class="hljs-string">https://cloud.example.com</span>
+  <span class="hljs-attr">script:</span> <span class="hljs-string">./exchange-token-and-deploy.sh</span></code></pre></div>
+<p>An <strong>ID token</strong> is a short-lived signed token that the job can exchange with a cloud provider that trusts your GitLab, replacing stored keys.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How GitLab CI: runners, environments and security fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Runners</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Variables</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Environments and approvals</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Identity without stored keys</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Runners to Variables; 2, Variables to Environments and approvals; 3, Environments and approvals to Identity without stored keys.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Runners <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A runner polls GitLab for jobs. It can be shared across an instance, assigned to a group or dedicated to one project.</dd><dd><span class="dg-k">If it fails or is weak:</span> Privileged Docker runners for everything.</dd></div><div class="dg-item"><dt>Variables <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Set secrets under project or group CI/CD variables, not in the YAML.</dd><dd><span class="dg-k">If it fails or is weak:</span> Secrets that are not protected or masked.</dd></div><div class="dg-item"><dt>Environments and approvals <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An environment records deployments, links to the running site and can require approval before a job starts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Production jobs that any branch can start.</dd></div><div class="dg-item"><dt>Identity without stored keys <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> An ID token is a short-lived signed token that the job can exchange with a cloud provider that trusts your GitLab, replacing stored keys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Identity without stored keys An ID token is a short-lived signed token that the job can exchange with a cloud provider that trusts your...</dd></div></dl></figure>
+<h2 id="incident-the-variable-in-the-merge-request-log">Incident: The variable in the merge request log</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A fork&#39;s merge request pipeline printed a production token.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">env</span> | <span class="hljs-built_in">sort</span> | grep API</span><span class="ln out">API_TOKEN=prod-4f9a...</span><span class="ln out">pipeline source: merge_request_event</span></code></pre></div>
+<p>The token was an ordinary variable available to every pipeline. A contributor&#39;s merge request added a debug line and revealed it. The team rotated the token, marked it protected and masked, scoped it to the production environment and required approval for pipelines from forks.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Secrets that are not protected or masked</li>
+<li>Shell executors shared by unrelated projects</li>
+<li>Privileged Docker runners for everything</li>
+<li>Production jobs that any branch can start</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/gitlab-runners-environments-and-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../gitlab-ci-includes-templates-and-dynamic-pipelines/">Previous: GitLab CI: includes, templates and child pipelines</a> <a href="../tekton-tasks-pipelines-and-workspaces/">Next: Tekton: tasks, pipelines and workspaces</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

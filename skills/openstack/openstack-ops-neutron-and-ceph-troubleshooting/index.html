@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenStack operations: Neutron and Ceph troubleshooting | OpenStack and private cloud | MARGA by EknathaLabs</title>
+<meta name="description" content="Trace a missing network path through agents, bridges and namespaces, and read Ceph health to understand slow or stuck volumes and degraded placement groups. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/openstack/openstack-ops-neutron-and-ceph-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="OpenStack operations: Neutron and Ceph troubleshooting | OpenStack and private cloud">
+<meta property="og:description" content="Trace a missing network path through agents, bridges and namespaces, and read Ceph health to understand slow or stuck volumes and degraded placement groups. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/openstack/openstack-ops-neutron-and-ceph-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"OpenStack operations: Neutron and Ceph troubleshooting | OpenStack and private cloud","item":"https://marga.eknathalabs.com/skills/openstack/openstack-ops-neutron-and-ceph-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"OpenStack operations: Neutron and Ceph troubleshooting","description":"Trace a missing network path through agents, bridges and namespaces, and read Ceph health to understand slow or stuck volumes and degraded placement groups.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"OpenStack and private cloud","url":"https://marga.eknathalabs.com/skills/openstack/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">OpenStack and private cloud</a></p><h1>OpenStack operations: Neutron and Ceph troubleshooting</h1><p class="lede">Trace a missing network path through agents, bridges and namespaces, and read Ceph health to understand slow or stuck volumes and degraded placement groups.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Two subsystems cause most deep OpenStack incidents: virtual networking, where a packet crosses several software devices, and storage, usually Ceph, where cluster health decides whether volumes respond. Each can be traced step by step.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The path of a packet from a guest to the outside</li>
+<li>Checking agents, ports and flows with the standard tools</li>
+<li>Reading <code>ceph -s</code> and health details</li>
+<li>Fixes for slow requests, full OSDs and degraded data</li>
+</ul>
+<h2 id="neutron-follow-the-packet">Neutron: follow the packet</h2>
+<p>First check the control plane: are the agents alive, and is the port bound and active?</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack network agent list</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack port list --server web-01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack port show 3f1a2b4c-0000-4d5e-9aaa-111122223333 -c status -c binding_vif_type -c binding_host_id</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack floating ip list</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack security group rule list web-sg</span></code></pre></div>
+<p>A port with status <code>DOWN</code> or a binding failure points to the agent or driver on that host. Missing security group rules are a common cause of &quot;can&#39;t connect&quot; even when everything else is fine. Then trace the data path on the compute host (shown for Open vSwitch):</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ovs-vsctl show</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ovs-ofctl dump-flows br-int | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip netns list</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ip netns <span class="hljs-built_in">exec</span> qrouter-0a1b2c3d ip addr</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> tcpdump -i tap3f1a2b4c-00 -nn icmp</span></code></pre></div>
+<p>Capture at each hop: the guest&#39;s tap device, the bridge, the tunnel or VLAN interface, and the router or DHCP namespace on the network node. The first hop where packets appear but then vanish tells you which rule, MTU or link to fix. Tunnels (VXLAN or Geneve) reduce the effective MTU, so large packets failing while small ones work usually means an MTU mismatch between guest, tunnel and physical network.</p>
+<h2 id="ceph-read-the-health">Ceph: read the health</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph -s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph health detail</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph osd tree</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph osd <span class="hljs-built_in">df</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph pg <span class="hljs-built_in">stat</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph osd perf</span></code></pre></div>
+<p><code>ceph -s</code> shows overall health, monitor quorum, OSDs up and in, and placement group (PG) states. <code>HEALTH_OK</code> is the goal. <code>HEALTH_WARN</code> with <code>degraded</code> or <code>misplaced</code> PGs means data is being recovered; the cluster serves I/O but with less protection and extra load. Watch for:</p>
+<ul>
+<li><strong>Slow ops</strong> and a high <code>commit_latency</code> in <code>osd perf</code>: a failing disk, a saturated network or a recovery that is competing with client traffic.</li>
+<li><strong>Near full OSDs</strong>: Ceph stops writes when OSDs reach the full ratio. Add capacity, rebalance, or delete data before it happens; never ignore the nearfull warning.</li>
+<li><strong>OSDs down</strong>: check the host, the disk and the service. A single failed disk is routine; many at once suggests network or power.</li>
+</ul>
+<p>Recovery speed can be tuned (<code>osd_max_backfills</code> and recovery settings) to balance speed against client impact, which is useful during business hours.</p>
+<h2 id="from-the-openstack-side">From the OpenStack side</h2>
+<p>Cinder volumes and Nova ephemeral disks backed by RBD are slow or stuck when the Ceph pool is unhealthy. If an instance freezes on I/O, check Ceph health before restarting anything, and use <code>rbd</code> to inspect images and locks:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rbd <span class="hljs-built_in">ls</span> volumes | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rbd status volumes/volume-0a1b2c3d</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rbd info volumes/volume-0a1b2c3d</span></code></pre></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Pings between two guests on different hosts work, but large file transfers hang. What do you test?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The path MTU. Overlay tunnels reduce MTU. Test with ping and the do-not-fragment flag, and align the guest, tunnel and physical MTUs.</p><p>Small works, large hangs: think MTU.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How OpenStack operations: Neutron and Ceph... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Neutron: follow the packet</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Ceph: read the health</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">From the OpenStack side</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Neutron: follow the packet to Ceph: read the health; 2, Ceph: read the health to From the OpenStack side.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Neutron: follow the packet <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> First check the control plane: are the agents alive, and is the port bound and active?</dd><dd><span class="dg-k">If it fails or is weak:</span> Capturing packets at only one point.</dd></div><div class="dg-item"><dt>Ceph: read the health <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ceph -s shows overall health, monitor quorum, OSDs up and in, and placement group (PG) states.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting instances before checking Ceph health.</dd></div><div class="dg-item"><dt>From the OpenStack side <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cinder volumes and Nova ephemeral disks backed by RBD are slow or stuck when the Ceph pool is unhealthy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting overlay overhead when setting MTUs.</dd></div></dl></figure>
+<h2 id="incident-the-cluster-that-stopped-accepting-writes">Incident: The cluster that stopped accepting writes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At 14:00 many instances froze, and Cinder operations timed out.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph health detail</span><span class="ln out">HEALTH_ERR 3 full osd(s); 1 pool(s) full</span><span class="ln out">osd.12 is full at 95%</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph osd <span class="hljs-built_in">df</span> | <span class="hljs-built_in">sort</span> -k17 -nr | <span class="hljs-built_in">head</span> -3</span><span class="ln out">12  hdd  ... 96.20</span></code></pre></div>
+<p>Several OSDs on one host had filled up faster than the others because of an uneven placement and a large batch import. At the full ratio Ceph blocks writes to protect data. The operators temporarily raised the full ratio a little, deleted old snapshots to free space, rebalanced with the balancer module, and then added disks. They created alerts at 70 and 80 percent and a capacity forecast, so nearfull would never again be a surprise.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting instances before checking Ceph health</li>
+<li>Ignoring nearfull warnings</li>
+<li>Capturing packets at only one point</li>
+<li>Forgetting overlay overhead when setting MTUs</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/openstack/openstack-ops-neutron-and-ceph-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/openstack">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../openstack-ops-no-valid-host-and-scheduling-failures/">Previous: OpenStack operations: &quot;No valid host&quot; and scheduling failures</a> <a href="../openstack-ops-maintenance-evacuation-and-a-day-two-runbook/">Next: OpenStack operations: maintenance, evacuation and a day-two runbook</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cgroup v2: controllers, CPU throttling and memory limits | Linux internals in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="Read and reason about cgroup v2: the unified hierarchy, the cpu, memory and io controllers, why a container is throttled when the node looks idle, and how memory limits kill. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-internals/cgroup-v2-controllers-cpu-throttling-and-memory-limits/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="cgroup v2: controllers, CPU throttling and memory limits | Linux internals in depth">
+<meta property="og:description" content="Read and reason about cgroup v2: the unified hierarchy, the cpu, memory and io controllers, why a container is throttled when the node looks idle, and how memory limits kill. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-internals/cgroup-v2-controllers-cpu-throttling-and-memory-limits/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"cgroup v2: controllers, CPU throttling and memory limits | Linux internals in depth","item":"https://marga.eknathalabs.com/skills/linux-internals/cgroup-v2-controllers-cpu-throttling-and-memory-limits/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"cgroup v2: controllers, CPU throttling and memory limits","description":"Read and reason about cgroup v2: the unified hierarchy, the cpu, memory and io controllers, why a container is throttled when the node looks idle, and how memory limits kill.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Linux internals in depth","url":"https://marga.eknathalabs.com/skills/linux-internals/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux internals in depth</a></p><h1>cgroup v2: controllers, CPU throttling and memory limits</h1><p class="lede">Read and reason about cgroup v2: the unified hierarchy, the cpu, memory and io controllers, why a container is throttled when the node looks idle, and how memory limits kill.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Containers do not have their own kernel. Their limits are cgroup settings, and most mysterious slowness or restarts in Kubernetes can be explained by reading a few files.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The unified hierarchy and delegation</li>
+<li>cpu.max, cpu.weight and CFS bandwidth throttling</li>
+<li>memory.max, memory.high and the cgroup OOM killer</li>
+<li>io controls and pids limits</li>
+<li>Reading the numbers: cpu.stat, memory.events and pressure files</li>
+</ul>
+<h2 id="the-hierarchy">The hierarchy</h2>
+<p>In cgroup v2 there is one tree under /sys/fs/cgroup. A process belongs to one cgroup, and controllers such as cpu, memory, io and pids are enabled for a subtree. A parent limit bounds all its children. Systemd and container runtimes create the cgroups, and Kubernetes places each pod and container in the tree.</p>
+<h2 id="cpu-limits">CPU limits</h2>
+<p>cpu.weight is a relative share used when the CPU is busy, which maps to a CPU request. cpu.max sets a hard quota per period, for example 50000 out of 100000 microseconds for half a CPU, which maps to a limit. When a group uses its quota early in the period, all its threads stop until the next period, even if other cores are idle. That is throttling.</p>
+<h2 id="why-throttling-hurts-latency">Why throttling hurts latency</h2>
+<p>A multi threaded service with a limit of one CPU can burn its quota in a few milliseconds across many threads, and then freeze for the rest of the period. Latency spikes appear with low average CPU. The counters nr_throttled and throttled_usec in cpu.stat show it. Raise or remove the limit, or reduce threads, and keep requests for scheduling.</p>
+<h2 id="memory-limits">Memory limits</h2>
+<p>memory.max is a hard limit. If the group cannot reclaim enough page cache and the usage reaches it, the kernel kills a process in that group and the container is reported as out of memory killed. memory.high is a soft limit that makes the group reclaim and slow down before the hard limit. Page cache counts toward usage but can usually be reclaimed.</p>
+<h2 id="reading-the-signals">Reading the signals</h2>
+<p>memory.events counts how many times the group hit high, max and oom_kill. cpu.pressure and memory.pressure report pressure stall information, the share of time tasks wait for the resource. io.max limits bandwidth and operations per device, and pids.max stops fork bombs. Compare these files with the application metrics to explain a symptom.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">cgroup v2: controllers, CPU throttling and memory limits</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Container process</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">cpu controller</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">memory controller</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pressure files</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Container process to cpu controller; 2, cpu controller to memory controller; 3, memory controller to Pressure files.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Container process <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Many threads.</dd><dd><span class="dg-k">If it fails or is weak:</span> Burst.</dd></div><div class="dg-item"><dt>cpu controller <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Quota per period.</dd><dd><span class="dg-k">If it fails or is weak:</span> Throttled.</dd></div><div class="dg-item"><dt>memory controller <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Limit and reclaim.</dd><dd><span class="dg-k">If it fails or is weak:</span> OOM kill.</dd></div><div class="dg-item"><dt>Pressure files <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Stall time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unread.</dd></div></dl></figure>
+<h2 id="incident-slow-responses-with-idle-cpus">Incident: Slow responses with idle CPUs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Latency doubled in one service while node CPU showed forty percent idle.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/cpu.stat</span><span class="ln out">usage_usec 91823442</span><span class="ln out">nr_periods 120344</span><span class="ln out">nr_throttled 88211</span><span class="ln out">throttled_usec 40123311</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The service had a CPU limit of one core but ran sixteen threads, so it used its quota in the first few milliseconds of many periods and then stopped. More than seventy percent of periods were throttled. The team raised the limit, set the worker count to match the CPU request and added an alert on the throttled ratio. The latency returned to normal without adding nodes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading node CPU only and not cgroup throttling</li>
+<li>Setting tight CPU limits on multi threaded services</li>
+<li>Ignoring memory.events and oom_kill counts</li>
+<li>Treating page cache as leaked memory</li>
+<li>Setting memory limits equal to the average use</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-internals/cgroup-v2-controllers-cpu-throttling-and-memory-limits">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-internals">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../the-cpu-scheduler-run-queues-numa-and-pinning/">Next: The CPU scheduler, run queues, NUMA and pinning</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

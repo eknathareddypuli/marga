@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The KV secrets engine and secret versioning | Vault and secrets management | MARGA by EknathaLabs</title>
+<meta name="description" content="Store static secrets in the KV version 2 engine, use versions and soft deletes, patch single keys, and know when static secrets are the wrong choice. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/vault/kv-secrets-engine-and-secret-versioning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The KV secrets engine and secret versioning | Vault and secrets management">
+<meta property="og:description" content="Store static secrets in the KV version 2 engine, use versions and soft deletes, patch single keys, and know when static secrets are the wrong choice. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/vault/kv-secrets-engine-and-secret-versioning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The KV secrets engine and secret versioning | Vault and secrets management","item":"https://marga.eknathalabs.com/skills/vault/kv-secrets-engine-and-secret-versioning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The KV secrets engine and secret versioning","description":"Store static secrets in the KV version 2 engine, use versions and soft deletes, patch single keys, and know when static secrets are the wrong choice.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Vault and secrets management","url":"https://marga.eknathalabs.com/skills/vault/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Vault and secrets management</a></p><h1>The KV secrets engine and secret versioning</h1><p class="lede">Store static secrets in the KV version 2 engine, use versions and soft deletes, patch single keys, and know when static secrets are the wrong choice.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The KV engine is the simplest and most used. It is a good home for secrets that exist outside Vault, such as third party API keys, and it adds versioning and audit that a file never had.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Enabling KV and reading and writing secrets</li>
+<li>Versions, soft delete and destroy</li>
+<li>Patch and check-and-set</li>
+<li>Organising paths and avoiding sprawl</li>
+</ul>
+<h2 id="using-kv">Using KV</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">vault secrets <span class="hljs-built_in">enable</span> -path=secret kv-v2
+vault kv put secret/billing/stripe api_key=sk_live_example
+vault kv get secret/billing/stripe
+vault kv get -field=api_key secret/billing/stripe
+vault kv patch secret/billing/stripe webhook=whsec_example</code></pre></div>
+<p><code>put</code> replaces the whole secret with a new version. <code>patch</code> updates only the keys you give and keeps the rest. Always prefer <code>patch</code> for partial changes.</p>
+<h2 id="versions">Versions</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">vault kv get -version=2 secret/billing/stripe
+vault kv metadata get secret/billing/stripe
+vault kv delete secret/billing/stripe
+vault kv undelete -versions=3 secret/billing/stripe
+vault kv destroy -versions=1 secret/billing/stripe</code></pre></div>
+<p><code>delete</code> marks a version deleted but keeps it for recovery. <code>destroy</code> removes it for good. Set <code>max_versions</code> so history does not grow forever.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A secret and its versions</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="16.7"/><line x1="37.5" y1="83.3" x2="37.5" y2="16.7"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write: version 1</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write: version 2</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Soft delete</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Destroy</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Check and set</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Write: version 1 to Write: version 2; 2, Write: version 2 to Soft delete; 3, Soft delete to Destroy; 4, Check and set to Write: version 2.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Write: version 1 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> First value stored.</dd><dd><span class="dg-k">If it fails or is weak:</span> Old values may be secret too.</dd></div><div class="dg-item"><dt>Write: version 2 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Changed API key.</dd><dd><span class="dg-k">If it fails or is weak:</span> Services still reading version 1 keep the old key.</dd></div><div class="dg-item"><dt>Soft delete <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Version marked deleted but recoverable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looks gone but still exists.</dd></div><div class="dg-item"><dt>Destroy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Version data is permanently removed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cannot be undone.</dd></div><div class="dg-item"><dt>Check and set <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A write must name the current version.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without it concurrent writers overwrite each other.</dd></div></dl></figure>
+<h2 id="check-and-set">Check-and-set</h2>
+<p>With <code>-cas=&lt;current version&gt;</code>, a write fails if someone else wrote in the meantime. You can require it for a whole mount with <code>cas_required</code>.</p>
+<h2 id="paths">Paths</h2>
+<p>Use a consistent layout such as <code>secret/&lt;team&gt;/&lt;app&gt;/&lt;name&gt;</code>. Match it to policies, so a team&#39;s access is one prefix. Do not store large files or high-rate data in KV. It is for small secrets.</p>
+<h2 id="when-not-to-use-it">When not to use it</h2>
+<p>If the target supports dynamic credentials (databases, cloud IAM), use those instead. A static password in KV is still a long-lived secret, only better protected.</p>
+<h2 id="incident-the-overwritten-key">Incident: The overwritten key</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deploy failed because a secret key had disappeared.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault kv get -version=6 secret/app</span><span class="ln out">api_key    sk_live_example</span><span class="ln out">webhook    whsec_example</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault kv get -version=7 secret/app</span><span class="ln out">api_key    sk_live_example2</span></code></pre></div>
+<p>Version 7 had been written with put and only one key, so the webhook key vanished. The team recovered it from version 6, then moved everyone to patch and enabled cas_required on the mount.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using put when patch was meant</li>
+<li>Never setting max_versions</li>
+<li>Storing large files in KV</li>
+<li>Keeping static database passwords in KV when dynamic ones are possible</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/vault/kv-secrets-engine-and-secret-versioning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/vault">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../policies-and-least-privilege-access/">Previous: Policies and least privilege access</a> <a href="../dynamic-secrets-for-databases-and-clouds/">Next: Dynamic secrets for databases and clouds</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

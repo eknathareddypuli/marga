@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jenkins: shared libraries and reusable pipelines | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Share pipeline code across many repositories with Jenkins shared libraries, global variables and versioned releases. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/jenkins-shared-libraries-and-reusable-pipelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Jenkins: shared libraries and reusable pipelines | CI/CD and delivery">
+<meta property="og:description" content="Share pipeline code across many repositories with Jenkins shared libraries, global variables and versioned releases. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/jenkins-shared-libraries-and-reusable-pipelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Jenkins: shared libraries and reusable pipelines | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/jenkins-shared-libraries-and-reusable-pipelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Jenkins: shared libraries and reusable pipelines","description":"Share pipeline code across many repositories with Jenkins shared libraries, global variables and versioned releases.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Jenkins: shared libraries and reusable pipelines</h1><p class="lede">Share pipeline code across many repositories with Jenkins shared libraries, global variables and versioned releases.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Jenkinsfiles are copied easily and updated badly. A shared library turns the repeated parts of your pipelines into one place with versions, so a fix reaches every project without fifty pull requests.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The layout of a shared library</li>
+<li>Calling a library step from a Jenkinsfile</li>
+<li>Versioning and testing a library</li>
+<li>What belongs in a library and what does not</li>
+</ul>
+<h2 id="layout">Layout</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">(library repository)
+vars/
+  buildImage.groovy     # a global step: buildImage(name: &#x27;api&#x27;)
+  deployTo.groovy
+src/org/shop/Util.groovy  # helper classes
+resources/                # templates and files</code></pre></div>
+<p>A file in <code>vars/</code> becomes a step with the same name. It defines a <code>call</code> method.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">// vars/buildImage.groovy</span>
+<span class="hljs-keyword">def</span> call(Map cfg) {
+  sh <span class="hljs-string">&quot;docker build -t ${cfg.name}:${env.GIT_COMMIT.take(7)} .&quot;</span>
+  <span class="hljs-keyword">if</span> (cfg.push) { sh <span class="hljs-string">&quot;docker push ${cfg.name}:${env.GIT_COMMIT.take(7)}&quot;</span> }
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">// Jenkinsfile in a project</span>
+<span class="hljs-meta">@Library</span>(<span class="hljs-string">&#x27;shop-pipeline@v2.3.0&#x27;</span>) _
+pipeline {
+  agent any
+  stages { stage(<span class="hljs-string">&#x27;Build&#x27;</span>) { steps { buildImage(<span class="hljs-attr">name:</span> <span class="hljs-string">&#x27;registry/shop/api&#x27;</span>, <span class="hljs-attr">push:</span> env.BRANCH_NAME == <span class="hljs-string">&#x27;main&#x27;</span>) } } }
+}</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How a library reaches a pipeline</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Library repository</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Library configuration</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Jenkinsfile</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pipeline run</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Sandbox job</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Library repository to Library configuration; 2, Library configuration to Jenkinsfile; 3, Jenkinsfile to Pipeline run; 4, Library repository to Sandbox job.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Library repository <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Holds vars/ steps and src/ helpers, tagged by version.</dd><dd><span class="dg-k">If it fails or is weak:</span> An untested change to main breaks every project that tracks it.</dd></div><div class="dg-item"><dt>Library configuration <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Controller setting that names the repository and default version.</dd><dd><span class="dg-k">If it fails or is weak:</span> An implicit load of the default branch gives surprise changes.</dd></div><div class="dg-item"><dt>Jenkinsfile <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Declares @Library with a pinned version and calls steps.</dd><dd><span class="dg-k">If it fails or is weak:</span> An unpinned library changes behaviour with no commit in your repository.</dd></div><div class="dg-item"><dt>Pipeline run <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Loads the library at the pinned version and runs the steps.</dd><dd><span class="dg-k">If it fails or is weak:</span> A step that hides secrets in logs or runs arbitrary code is a risk.</dd></div><div class="dg-item"><dt>Sandbox job <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A job that tests a new library version before it is tagged.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without it the first test is production.</dd></div></dl></figure>
+<h2 id="good-habits">Good habits</h2>
+<p>Tag releases (<code>v2.3.0</code>) and let each project upgrade on its own schedule. Keep steps small and named for what they do. Never put secrets in the library; read them from credentials at run time. Give a library an owner, a changelog and a test job that runs the steps against a sample repository.</p>
+<h2 id="incident-the-library-change-that-broke-forty-pipelines">Incident: The library change that broke forty pipelines</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A change on the main branch of the library renamed a parameter and all projects that tracked main failed at once.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">groovy.lang.MissingPropertyException: No such property: imageName for class: buildImage</span><span class="ln out">Finished: FAILURE</span><span class="ln out">40 jobs failed within 10 minutes</span></code></pre></div>
+<p>Every project loaded the library at its latest main. After the incident, projects pinned @Library to a tag, the library gained a sandbox job and breaking changes needed a new major version.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Tracking the library&#39;s main branch from every project</li>
+<li>Putting credentials or tokens in the library</li>
+<li>Making one huge step that does everything</li>
+<li>No tests or changelog for the library</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/jenkins-shared-libraries-and-reusable-pipelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../jenkins-build-agents-with-docker-and-kubernetes/">Previous: Jenkins: build agents with Docker and Kubernetes</a> <a href="../jenkins-credentials-security-and-hardening/">Next: Jenkins: credentials, security and hardening</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

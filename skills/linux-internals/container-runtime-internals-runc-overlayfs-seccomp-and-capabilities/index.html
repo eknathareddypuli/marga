@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container runtime internals: runc, overlayfs, seccomp and capabilities | Linux internals in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="See what a container really is: namespaces and cgroups set up by runc, an overlay file system built from layers, capability sets and seccomp filters, and where each can fail. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux-internals/container-runtime-internals-runc-overlayfs-seccomp-and-capabilities/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Container runtime internals: runc, overlayfs, seccomp and capabilities | Linux internals in depth">
+<meta property="og:description" content="See what a container really is: namespaces and cgroups set up by runc, an overlay file system built from layers, capability sets and seccomp filters, and where each can fail. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux-internals/container-runtime-internals-runc-overlayfs-seccomp-and-capabilities/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Container runtime internals: runc, overlayfs, seccomp and capabilities | Linux internals in depth","item":"https://marga.eknathalabs.com/skills/linux-internals/container-runtime-internals-runc-overlayfs-seccomp-and-capabilities/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Container runtime internals: runc, overlayfs, seccomp and capabilities","description":"See what a container really is: namespaces and cgroups set up by runc, an overlay file system built from layers, capability sets and seccomp filters, and where each can fail.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Linux internals in depth","url":"https://marga.eknathalabs.com/skills/linux-internals/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux internals in depth</a></p><h1>Container runtime internals: runc, overlayfs, seccomp and capabilities</h1><p class="lede">See what a container really is: namespaces and cgroups set up by runc, an overlay file system built from layers, capability sets and seccomp filters, and where each can fail.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A container is an ordinary process with a restricted view and restricted rights. When you can name each restriction, debugging permission errors and security questions becomes much easier.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What runc does when it starts a container</li>
+<li>overlayfs: layers, copy up and whiteouts</li>
+<li>Capabilities instead of a single root</li>
+<li>seccomp filters and the system call surface</li>
+<li>Debugging: why is this container allowed or denied</li>
+</ul>
+<h2 id="the-start-sequence">The start sequence</h2>
+<p>A container runtime such as containerd prepares an image and a bundle, then runc creates new namespaces for the process: process IDs, mounts, network, hostname, inter process communication and sometimes users. It puts the process in cgroups, mounts the root file system, drops rights and executes the entry point. After that, runc exits and the process continues.</p>
+<h2 id="overlayfs">overlayfs</h2>
+<p>An overlay mounts several read only image layers under one writable layer. A read goes down through the layers until it finds the file. A write to a file from a lower layer first copies the whole file up, which can be slow for large files. Deleting a file records a whiteout marker. Keep heavy writes on a volume, not in the container layer.</p>
+<h2 id="capabilities">Capabilities</h2>
+<p>Linux splits the powers of root into capabilities such as binding low ports, changing file ownership or loading modules. A container starts with a reduced default set. Drop all and add back only what is needed. A privileged container receives nearly everything and can reach the host, so avoid it.</p>
+<h2 id="seccomp">seccomp</h2>
+<p>A seccomp profile is a filter that allows, denies or logs system calls by number and arguments. The runtime default blocks dozens of dangerous calls, such as those that load modules or change the clock. A denied call usually returns an error such as operation not permitted, which looks like a permission problem but is a filter.</p>
+<h2 id="debugging-access">Debugging access</h2>
+<p>When something is denied, check in order: file permissions and user, capabilities, seccomp, then mandatory access control such as AppArmor or SELinux, then mounts and read only settings. Use strace to see the failing call and its error code, and inspect the effective capabilities in the process status file.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Container runtime internals: runc, overlayfs, seccomp and capabilities</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Runtime and runc</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Namespaces and cgroups</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">overlayfs root</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Capabilities and seccomp</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Runtime and runc to Namespaces and cgroups; 2, Namespaces and cgroups to overlayfs root; 3, overlayfs root to Capabilities and seccomp.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Runtime and runc <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Sets up the process.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad config.</dd></div><div class="dg-item"><dt>Namespaces and cgroups <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> View and limits.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaks.</dd></div><div class="dg-item"><dt>overlayfs root <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Layers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Copy up cost.</dd></div><div class="dg-item"><dt>Capabilities and seccomp <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Rights.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too broad.</dd></div></dl></figure>
+<h2 id="incident-the-write-that-was-blocked-by-a-filter">Incident: The write that was blocked by a filter</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A monitoring agent in a container failed with operation not permitted although it ran as root.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -E <span class="hljs-string">&quot;CapEff|Seccomp&quot;</span> /proc/self/status</span><span class="ln out">CapEff: 00000000a80425fb</span><span class="ln out">Seccomp:        2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>capsh --decode=00000000a80425fb | <span class="hljs-built_in">head</span> -c 120</span><span class="ln out">0x00000000a80425fb=cap_chown,cap_dac_override,cap_fowner,cap_fsetid,cap_kill</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The agent called a system call to read performance counters, which the default seccomp profile does not allow, and root in a container does not add the missing capability. The security team approved a narrow custom profile for that one system call and the capability it needed, applied only to that agent. They rejected the request to run it as a privileged container.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running containers as privileged</li>
+<li>Writing heavy data into the container layer</li>
+<li>Assuming root in a container has all rights</li>
+<li>Disabling seccomp to make an error go away</li>
+<li>Skipping the capability drop step</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux-internals/container-runtime-internals-runc-overlayfs-seccomp-and-capabilities">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux-internals">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-block-layer-nvme-queues-schedulers-and-io-uring/">Previous: The block layer: NVMe queues, schedulers and io_uring</a> <a href="../the-network-stack-path-netfilter-tcp-buffers-and-xdp/">Next: The network stack path: netfilter, TCP buffers and XDP</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

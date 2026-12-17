@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compute: flavors, images and scheduling | OpenStack and private cloud | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how Nova picks a host for a server, and diagnose servers stuck in ERROR with &quot;No valid host was found&quot;. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/openstack/compute-flavors-images-and-scheduling/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Compute: flavors, images and scheduling | OpenStack and private cloud">
+<meta property="og:description" content="Understand how Nova picks a host for a server, and diagnose servers stuck in ERROR with &quot;No valid host was found&quot;. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/openstack/compute-flavors-images-and-scheduling/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Compute: flavors, images and scheduling | OpenStack and private cloud","item":"https://marga.eknathalabs.com/skills/openstack/compute-flavors-images-and-scheduling/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Compute: flavors, images and scheduling","description":"Understand how Nova picks a host for a server, and diagnose servers stuck in ERROR with \"No valid host was found\".","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"OpenStack and private cloud","url":"https://marga.eknathalabs.com/skills/openstack/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">OpenStack and private cloud</a></p><h1>Compute: flavors, images and scheduling</h1><p class="lede">Understand how Nova picks a host for a server, and diagnose servers stuck in ERROR with &quot;No valid host was found&quot;.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Booting a server looks simple from the outside: pick a flavor and an image, press create. Inside, Nova has to find a compute node with enough room and then build the machine there. When it cannot, the server ends in ERROR.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Flavors, images and the boot sequence</li>
+<li>How the scheduler and Placement choose a host</li>
+<li>Server states and the fault field</li>
+<li>Overcommit ratios and host aggregates</li>
+</ul>
+<h2 id="flavors-and-images">Flavors and images</h2>
+<p>A <strong>flavor</strong> defines size: vCPUs, RAM and root disk. An <strong>image</strong> (from Glance) is the starting disk. A server is a flavor plus an image plus a network. Cloud images use <strong>cloud-init</strong> to set up users and keys on first boot, using metadata that Nova provides.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack flavor list -c Name -c RAM -c VCPUs -c Disk</span><span class="ln out">+----------+-------+-------+------+</span><span class="ln out">| Name     |   RAM | VCPUs | Disk |</span><span class="ln out">+----------+-------+-------+------+</span><span class="ln out">| m1.small |  2048 |     1 |   20 |</span><span class="ln out">| m1.large |  8192 |     4 |   80 |</span><span class="ln out">| m1.xlarge| 16384 |     8 |  160 |</span><span class="ln out">+----------+-------+-------+------+</span></code></pre></div>
+<h2 id="the-boot-sequence">The boot sequence</h2>
+<ol>
+<li>The API checks the request and your quota, and stores the server in the database.</li>
+<li>The <strong>scheduler</strong> asks <strong>Placement</strong> which compute nodes have enough free resources, then applies filters (for example, the right availability zone or aggregate) and weighs the candidates.</li>
+<li>The chosen compute node downloads the image, asks Neutron for a port and Cinder for volumes if needed, and starts the guest through libvirt.</li>
+<li>The state moves from <code>BUILD</code> to <code>ACTIVE</code>.</li>
+</ol>
+<p>Any step can fail. The server then shows <code>ERROR</code> and a <strong>fault</strong> message.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server show app-9 -c status -c fault</span><span class="ln out">+--------+-------------------------------------------------------------------------+</span><span class="ln out">| Field  | Value                                                                   |</span><span class="ln out">+--------+-------------------------------------------------------------------------+</span><span class="ln out">| status | ERROR                                                                   |</span><span class="ln out">| fault  | {'code': 500, 'message': 'No valid host was found. There are not enough hosts available.'} |</span><span class="ln out">+--------+-------------------------------------------------------------------------+</span></code></pre></div>
+<h2 id="no-valid-host-was-found">&quot;No valid host was found&quot;</h2>
+<p>This is the scheduler saying that no compute node passed every check. It does not say which check failed. Work through the common reasons:</p>
+<ul>
+<li><strong>Not enough free RAM, vCPU or disk</strong> on any one node for this flavor. A flavor larger than the biggest free slot cannot be placed even if the total free across the cloud is large.</li>
+<li><strong>The node is disabled or down.</strong> <code>openstack compute service list</code> shows each nova-compute as <code>up</code> or <code>down</code>.</li>
+<li><strong>Wrong availability zone or aggregate</strong>, or a flavor that requires special hardware properties that no node has.</li>
+<li><strong>Affinity rules</strong> that cannot be satisfied.</li>
+<li><strong>Volume or network placement</strong> that limits where the server can go.</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack compute service list --service nova-compute -c Host -c Status -c State</span><span class="ln out">+---------+---------+-------+</span><span class="ln out">| Host    | Status  | State |</span><span class="ln out">+---------+---------+-------+</span><span class="ln out">| cmp-1   | enabled | up    |</span><span class="ln out">| cmp-2   | enabled | down  |</span><span class="ln out">| cmp-3   | disabled| up    |</span><span class="ln out">+---------+---------+-------+</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack hypervisor stats show -c memory_mb_used -c memory_mb</span></code></pre></div>
+<p>The scheduler log (<code>nova-scheduler.log</code> on the controller) lists how many hosts each filter rejected. Reading it turns a vague error into a specific one.</p>
+<h2 id="overcommit">Overcommit</h2>
+<p>By default OpenStack allows more vCPUs than physical cores (the allocation ratio for CPU is 16 to 1) and some RAM overcommit (the default ratio is 1.5 to 1 in current releases). Operators change these ratios per cluster. Aggregates group hosts with different settings, such as a &quot;gold&quot; group at 1 to 1 for databases.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Compute: flavors, images and scheduling fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Flavors and images</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The boot sequence</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">&quot;No valid host was found&quot;</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Overcommit</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Flavors and images to The boot sequence; 2, The boot sequence to &quot;No valid host was found&quot;; 3, &quot;No valid host was found&quot; to Overcommit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Flavors and images <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A flavor defines size: vCPUs, RAM and root disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing flavors that live servers use.</dd></div><div class="dg-item"><dt>The boot sequence <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The API checks the request and your quota, and stores the server in the database.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading &quot;No valid host&quot; as meaning the cloud is full.</dd></div><div class="dg-item"><dt>&quot;No valid host was found&quot; <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> This is the scheduler saying that no compute node passed every check.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving failed ERROR servers around: they still count against quota.</dd></div><div class="dg-item"><dt>Overcommit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> By default OpenStack allows more vCPUs than physical cores (the allocation ratio for CPU is 16 to 1) and some RAM overcommit (the default ratio is 1.5 to 1 in current...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-a-big-flavor-and-a-half-empty-cloud">Incident: A big flavor and a half-empty cloud</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team could not boot a 16 GB server even though the cloud showed 200 GB free.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server create --flavor m1.xlarge --image ubuntu db-1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack server show db-1 -c status -c fault -f value</span><span class="ln out">ERROR</span><span class="ln out">{'code': 500, 'message': 'No valid host was found. There are not enough hosts available.'}</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>openstack resource provider usage show cmp-1</span><span class="ln out">MEMORY_MB used 61440 total 65536</span></code></pre></div>
+<p>Total free memory was spread as small gaps over many compute nodes: each node had under 8 GB free, so none could hold a 16 GB server. The cloud was fragmented, not full. The operators moved some servers to open up room on one node and, for the long term, reserved a set of large hosts in an aggregate for large flavors. Free space has to be free on one node.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> No valid host found for a large flavor, so delete the error server and retry in a loop.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>while true; do openstack server create --flavor m1.xlarge --image ubuntu app; sleep 5; done</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>Server in ERROR: No valid host was found
+# 200 failed servers pile up and consume quota</code></pre><p class="wp-why"><strong>Why it fails.</strong> The scheduler failed because no hypervisor had enough free memory in one piece. Retrying does not change capacity, and each failure uses quota and creates noise.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>openstack hypervisor stats show
+openstack server show app -f value -c fault
+openstack flavor list</code></pre><p>Compare the flavor with free resources per host, then use a smaller flavor, free capacity or add a node.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading &quot;No valid host&quot; as meaning the cloud is full</li>
+<li>Not checking whether compute services are up</li>
+<li>Changing flavors that live servers use</li>
+<li>Leaving failed ERROR servers around: they still count against quota</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/openstack/compute-flavors-images-and-scheduling">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/openstack">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../identity-projects-quotas-and-keystone/">Previous: Identity, projects and quotas</a> <a href="../neutron-networking-security-groups-and-floating-ips/">Next: Networking: Neutron, security groups and floating IPs</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

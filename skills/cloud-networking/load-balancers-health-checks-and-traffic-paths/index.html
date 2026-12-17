@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load balancers, health checks and traffic paths | Networking for cloud: VPCs, routing, endpoints and cost | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose between layer 4 and layer 7, read health check failures, handle idle timeouts and source addresses, and drain targets without dropping requests. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cloud-networking/load-balancers-health-checks-and-traffic-paths/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Load balancers, health checks and traffic paths | Networking for cloud: VPCs, routing, endpoints and cost">
+<meta property="og:description" content="Choose between layer 4 and layer 7, read health check failures, handle idle timeouts and source addresses, and drain targets without dropping requests. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cloud-networking/load-balancers-health-checks-and-traffic-paths/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Load balancers, health checks and traffic paths | Networking for cloud: VPCs, routing, endpoints and cost","item":"https://marga.eknathalabs.com/skills/cloud-networking/load-balancers-health-checks-and-traffic-paths/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Load balancers, health checks and traffic paths","description":"Choose between layer 4 and layer 7, read health check failures, handle idle timeouts and source addresses, and drain targets without dropping requests.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Networking for cloud: VPCs, routing, endpoints and cost","url":"https://marga.eknathalabs.com/skills/cloud-networking/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Networking for cloud: VPCs, routing, endpoints and cost</a></p><h1>Load balancers, health checks and traffic paths</h1><p class="lede">Choose between layer 4 and layer 7, read health check failures, handle idle timeouts and source addresses, and drain targets without dropping requests.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Most cloud outages that look like the application is down are really a load balancer that cannot reach it, or that gave up too soon. Knowing the path of one request through the balancer turns those into short investigations.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Layer 4 and layer 7 and when to use each</li>
+<li>What a health check tells you</li>
+<li>Idle timeouts and long connections</li>
+<li>Client addresses behind a balancer</li>
+<li>Draining a target safely</li>
+</ul>
+<h2 id="layer-4-or-layer-7">Layer 4 or layer 7</h2>
+<p>A layer 4 balancer forwards TCP or UDP connections without reading them. It is fast, can keep the client address, and suits databases and custom protocols. A layer 7 balancer understands HTTP, so it can route by host name or path, terminate TLS, rewrite headers and retry. It costs more and adds a hop that reads each request.</p>
+<p>Choose layer 7 when you need routing or web features, and layer 4 when you need raw speed or a non HTTP protocol.</p>
+<h2 id="health-checks-decide-who-gets-traffic">Health checks decide who gets traffic</h2>
+<p>The balancer sends a check to each target, for example <code>GET /healthz</code> expecting a 200 within a few seconds. After enough failures it stops sending traffic. The usual failure causes are:</p>
+<ul>
+<li>The security group does not allow the balancer to reach the health check port.</li>
+<li>The check path needs a login or redirects, so it never returns 200.</li>
+<li>The app listens on a different port than the check.</li>
+<li>The check is too strict and flaps under load.</li>
+</ul>
+<p>Keep the check cheap and local. A health endpoint that queries the database can take every target out of service at once when the database is slow.</p>
+<h2 id="timeouts-and-long-connections">Timeouts and long connections</h2>
+<p>Balancers close idle connections after a set time, commonly 60 seconds. A request that takes longer, or a websocket that stays quiet, is cut and the client sees a reset or a 504. Make the application timeout shorter than the balancer idle timeout for normal requests, and use keepalives or raise the idle timeout for long lived connections.</p>
+<h2 id="source-addresses-and-draining">Source addresses and draining</h2>
+<p>A layer 7 balancer opens its own connection to your app, so the app sees the balancer address. The real client address arrives in a header such as <code>X-Forwarded-For</code>, which you should trust only from the balancer. A layer 4 balancer can preserve the source address, or use the PROXY protocol to pass it.</p>
+<p>When a target is removed, set a <strong>deregistration delay</strong> so in flight requests finish. Without it, every deployment drops a few requests.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Load balancers, health checks and traffic paths</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="83.3" y1="25.0" x2="83.3" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Client</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Load balancer</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Targets</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Drain delay</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Client to Load balancer; 2, Load balancer to Targets; 3, Targets to Drain delay.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Opens a connection.</dd><dd><span class="dg-k">If it fails or is weak:</span> Idle timeout.</dd></div><div class="dg-item"><dt>Load balancer <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Routes and checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong check.</dd></div><div class="dg-item"><dt>Targets <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Serve requests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Marked unhealthy.</dd></div><div class="dg-item"><dt>Drain delay <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Finish in flight.</dd><dd><span class="dg-k">If it fails or is weak:</span> Dropped requests.</dd></div></dl></figure>
+<h2 id="incident-every-target-unhealthy">Incident: Every target unhealthy</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>All targets went out of service during a database slowdown.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws elbv2 describe-target-health --target-group-arn <span class="hljs-variable">$TG</span> | grep -c unhealthy</span><span class="ln out">6</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The health endpoint ran a database query, so a slow database failed every check at once and the balancer had nowhere to send traffic. The check was changed to a cheap local one that reports whether the process can serve, and a separate readiness signal handled dependencies.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Making the health endpoint call every dependency.</li>
+<li>Opening the application port to the world instead of only to the balancer.</li>
+<li>Forgetting that the app sees the balancer address, not the client.</li>
+<li>Leaving the deregistration delay at zero.</li>
+<li>Using a long request timeout above the balancer idle timeout.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cloud-networking/load-balancers-health-checks-and-traffic-paths">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cloud-networking">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../egress-nat-and-network-cost/">Previous: Egress, NAT and network cost</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault on Kubernetes: injector, CSI and operators | Vault and secrets management | MARGA by EknathaLabs</title>
+<meta name="description" content="Get Vault secrets into pods using the Vault Agent Injector, the CSI provider and the Vault Secrets Operator, and compare them with External Secrets. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/vault/vault-on-kubernetes-injector-csi-and-operators/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Vault on Kubernetes: injector, CSI and operators | Vault and secrets management">
+<meta property="og:description" content="Get Vault secrets into pods using the Vault Agent Injector, the CSI provider and the Vault Secrets Operator, and compare them with External Secrets. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/vault/vault-on-kubernetes-injector-csi-and-operators/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Vault on Kubernetes: injector, CSI and operators | Vault and secrets management","item":"https://marga.eknathalabs.com/skills/vault/vault-on-kubernetes-injector-csi-and-operators/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Vault on Kubernetes: injector, CSI and operators","description":"Get Vault secrets into pods using the Vault Agent Injector, the CSI provider and the Vault Secrets Operator, and compare them with External Secrets.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Vault and secrets management","url":"https://marga.eknathalabs.com/skills/vault/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Vault and secrets management</a></p><h1>Vault on Kubernetes: injector, CSI and operators</h1><p class="lede">Get Vault secrets into pods using the Vault Agent Injector, the CSI provider and the Vault Secrets Operator, and compare them with External Secrets.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Kubernetes Secrets are only base64 encoded and are easy to over-share. Vault can supply secrets at runtime, with each pod proving its identity.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Kubernetes authentication</li>
+<li>The Agent Injector sidecar</li>
+<li>CSI provider and Vault Secrets Operator</li>
+<li>Choosing between the patterns</li>
+</ul>
+<h2 id="login">Login</h2>
+<p>Enable the Kubernetes auth method and create a role that binds a service account and namespace to a policy. The pod presents its service account token, Vault asks the Kubernetes API to validate it, and returns a token with the role&#39;s policies.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">vault auth <span class="hljs-built_in">enable</span> kubernetes
+vault write auth/kubernetes/role/orders \
+  bound_service_account_names=orders \
+  bound_service_account_namespaces=shop \
+  policies=orders-read ttl=1h</code></pre></div>
+<h2 id="agent-injector">Agent Injector</h2>
+<p>Annotations on a pod tell a mutating webhook to add a Vault Agent sidecar and init container.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">annotations:</span>
+    <span class="hljs-attr">vault.hashicorp.com/agent-inject:</span> <span class="hljs-string">&quot;true&quot;</span>
+    <span class="hljs-attr">vault.hashicorp.com/role:</span> <span class="hljs-string">&quot;orders&quot;</span>
+    <span class="hljs-attr">vault.hashicorp.com/agent-inject-secret-db:</span> <span class="hljs-string">&quot;database/creds/orders-ro&quot;</span></code></pre></div>
+<p>The agent logs in, fetches the secret, writes it to <code>/vault/secrets/db</code>, and renews it while the pod runs. The application only reads a file.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Three ways to deliver secrets to a pod</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-client" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod with service account</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Agent Injector sidecar</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">CSI provider</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Vault Secrets Operator</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Vault</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Pod with service account to Agent Injector sidecar; 2, Pod with service account to CSI provider; 3, Pod with service account to Vault Secrets Operator; 4, Agent Injector sidecar to Vault; 5, CSI provider to Vault; 6, Vault Secrets Operator to Vault.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pod with service account <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Proves identity to Vault.</dd><dd><span class="dg-k">If it fails or is weak:</span> A shared service account weakens bindings.</dd></div><div class="dg-item"><dt>Agent Injector sidecar <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Writes secrets to a shared volume and renews them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adds a sidecar to every pod.</dd></div><div class="dg-item"><dt>CSI provider <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mounts secrets as a volume at pod start.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rotation needs the driver to remount.</dd></div><div class="dg-item"><dt>Vault Secrets Operator <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Syncs secrets into Kubernetes Secrets.</dd><dd><span class="dg-k">If it fails or is weak:</span> The Secret lives in the cluster again.</dd></div><div class="dg-item"><dt>Vault <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Validates the identity and returns secrets.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unavailable Vault stops new pods.</dd></div></dl></figure>
+<h2 id="operator-and-external-secrets">Operator and External Secrets</h2>
+<p>The <strong>Vault Secrets Operator</strong> watches resources such as <code>VaultStaticSecret</code> and <code>VaultDynamicSecret</code>, and writes the result into a Kubernetes Secret that pods consume the usual way. <strong>External Secrets Operator</strong> offers a similar model for many backends, including Vault and cloud managers.</p>
+<h2 id="choosing">Choosing</h2>
+<p>Need a file and rotation without code changes: injector or CSI. Need a native Kubernetes Secret for an existing chart: operator. Remember that any secret copied into a Kubernetes Secret is only as safe as your cluster access control and etcd encryption.</p>
+<h2 id="incident-a-pod-that-stayed-pending">Incident: A pod that stayed Pending</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new pod never started because the secret volume failed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod orders-7f9c | <span class="hljs-built_in">tail</span> -n 3</span><span class="ln out">Warning  FailedMount  2m  kubelet  MountVolume.SetUp failed: permission denied</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault <span class="hljs-built_in">read</span> auth/kubernetes/role/orders | grep bound_service_account_names</span><span class="ln out">bound_service_account_names    [order]</span></code></pre></div>
+<p>The role was bound to a service account named order, but the pod used orders. The login was denied and the init container never finished. Correcting the binding fixed the Pending pod.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Binding roles to every service account</li>
+<li>Copying all secrets into Kubernetes Secrets</li>
+<li>Skipping etcd encryption when you use synced Secrets</li>
+<li>Using one service account for many apps</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/vault/vault-on-kubernetes-injector-csi-and-operators">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/vault">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../transit-encryption-as-a-service/">Previous: Transit: encryption as a service</a> <a href="../vault-high-availability-raft-and-disaster-recovery/">Next: Vault high availability, Raft and disaster recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

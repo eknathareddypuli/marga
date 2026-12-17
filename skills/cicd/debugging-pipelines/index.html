@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging failing and flaky pipelines | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Reproduce pipeline failures locally, tell real failures from flaky ones, find environment drift, cache and secret problems, and stop one bad run from blocking a team. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/debugging-pipelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging failing and flaky pipelines | CI/CD and delivery">
+<meta property="og:description" content="Reproduce pipeline failures locally, tell real failures from flaky ones, find environment drift, cache and secret problems, and stop one bad run from blocking a team. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/debugging-pipelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging failing and flaky pipelines | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/debugging-pipelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging failing and flaky pipelines","description":"Reproduce pipeline failures locally, tell real failures from flaky ones, find environment drift, cache and secret problems, and stop one bad run from blocking a team.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Debugging failing and flaky pipelines</h1><p class="lede">Reproduce pipeline failures locally, tell real failures from flaky ones, find environment drift, cache and secret problems, and stop one bad run from blocking a team.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Pipelines fail for reasons that have nothing to do with your change: a cache that went stale, a dependency that moved, a runner that ran out of disk, or a test that depends on timing. If you cannot tell a real failure from noise, people start re-running until green, and real problems pass through.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading a failing job from the first error, not the last line</li>
+<li>Reproducing a failure outside the pipeline</li>
+<li>Flaky tests, cache problems and drift between local and CI</li>
+<li>Debugging secrets and permissions without printing them</li>
+</ul>
+<h2 id="read-the-first-error">Read the first error</h2>
+<p>The last lines of a job often say only &quot;exit code 1&quot;. The cause is higher up. Search the log for the first line containing <code>error</code>, <code>failed</code> or a stack trace, and check what ran just before it. Note the exact command, the working directory and the versions of tools printed at the start of the job.</p>
+<h2 id="reproduce-it-locally">Reproduce it locally</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run --<span class="hljs-built_in">rm</span> -it -v <span class="hljs-string">&quot;<span class="hljs-variable">$PWD</span>&quot;</span>:/work -w /work node:24.11 bash   <span class="hljs-comment"># same image as the job</span>
+npm ci &amp;&amp; npm <span class="hljs-built_in">test</span>                                                <span class="hljs-comment"># same commands</span>
+<span class="hljs-built_in">env</span> | <span class="hljs-built_in">sort</span> | grep -v -i -E <span class="hljs-string">&#x27;token|secret|key|pass&#x27;</span>                <span class="hljs-comment"># compare environment, safely</span></code></pre></div>
+<p>Use the same image tag, the same commands and a clean checkout. If it passes locally and fails in CI, compare tool versions, environment variables, file permissions, time zone, available memory and network access.</p>
+<h2 id="flaky-or-real">Flaky or real?</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Sign</th>
+<th>Likely cause</th>
+<th>Fix</th>
+</tr>
+</thead><tbody><tr>
+<td>Passes on retry, fails randomly</td>
+<td>Timing, order or shared state</td>
+<td>Remove sleeps, isolate data, fix the test</td>
+</tr>
+<tr>
+<td>Fails only on one runner</td>
+<td>Runner disk, memory or stale cache</td>
+<td>Clean the runner, pin its image</td>
+</tr>
+<tr>
+<td>Fails after a dependency release</td>
+<td>Unpinned versions</td>
+<td>Use a lockfile and pinned versions</td>
+</tr>
+<tr>
+<td>Fails near midnight or month end</td>
+<td>Date logic</td>
+<td>Inject the clock in tests</td>
+</tr>
+</tbody></table></div>
+<p>Track flaky tests in a list with a count. A retry hides the symptom and keeps the cost, so use it only with a limit and a ticket.</p>
+<h2 id="caches-and-secrets">Caches and secrets</h2>
+<p>A cache keyed only on the branch name can serve old build output. Key it on a hash of the lockfile. For secrets, check that the variable exists and is not empty without printing it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[ -n <span class="hljs-string">&quot;<span class="hljs-variable">${API_TOKEN:-}</span>&quot;</span> ] &amp;&amp; <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;API_TOKEN is set (length <span class="hljs-variable">${#API_TOKEN}</span>)&quot;</span> || <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;API_TOKEN missing&quot;</span></code></pre></div>
+<p>Masking hides values in logs but does not stop a script from encoding and printing them, so never enable shell tracing in jobs that handle secrets.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A test passes alone but fails when the whole suite runs. What is the most likely reason?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Tests share state such as a database row, a file or a global variable, and one test changes what another expects.</p><p>Run the failing test with the one before it, then isolate or reset the shared data. Random test ordering finds these problems early.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Triage of a red pipeline</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="37.5" y1="50.0" x2="62.5" y2="83.3"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">First error in the log</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reproduce locally</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Real or flaky</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Environment drift</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix and prevent</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, First error in the log to Reproduce locally; 2, Reproduce locally to Real or flaky; 3, Reproduce locally to Environment drift; 4, Real or flaky to Fix and prevent; 5, Environment drift to Fix and prevent.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>First error in the log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Find the earliest error, the exact command and tool versions.</dd><dd><span class="dg-k">If it fails or is weak:</span> The last line usually only repeats the exit code.</dd></div><div class="dg-item"><dt>Reproduce locally <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run the same image and commands on a clean checkout.</dd><dd><span class="dg-k">If it fails or is weak:</span> A different local setup passes and proves nothing.</dd></div><div class="dg-item"><dt>Real or flaky <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Retry once and compare with recent runs on the same commit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Endless retries hide a genuine defect.</dd></div><div class="dg-item"><dt>Environment drift <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compare versions, variables, caches and runner state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unpinned tools change without any commit.</dd></div><div class="dg-item"><dt>Fix and prevent <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add a pin, a test or a cache key so it cannot recur.</dd><dd><span class="dg-k">If it fails or is weak:</span> A one-time rerun leaves the cause in place.</dd></div></dl></figure>
+<h2 id="incident-green-yesterday-red-today-same-commit">Incident: green yesterday, red today, same commit</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The main branch pipeline fails at the build step with a compile error. No one changed the code since yesterday.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>diff &lt;(grep -A2 <span class="hljs-string">&#x27;lodash&#x27;</span> yesterday.log) &lt;(grep -A2 <span class="hljs-string">&#x27;lodash&#x27;</span> today.log)</span><span class="ln out">&lt; lodash 4.17.21</span><span class="ln out">&gt; lodash 4.18.0</span></code></pre></div>
+<p>The project installed dependencies with a range and no lockfile, so a new release was picked up silently and broke the build. The team committed a lockfile, switched to <code>npm ci</code>, pinned the build image, and added a scheduled build so drift shows up before a release day.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Re-running until green</li>
+<li>Reading only the last 20 lines</li>
+<li>Caches keyed on a branch name</li>
+<li>Printing environment variables that contain secrets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/debugging-pipelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../environments-promotion-and-approvals/">Previous: Environments, promotion and approvals</a> <a href="../how-ci-platforms-differ/">Next: How CI platforms work and how the three differ</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

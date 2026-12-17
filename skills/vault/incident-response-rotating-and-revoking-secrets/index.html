@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident response: rotating and revoking secrets | Vault and secrets management | MARGA by EknathaLabs</title>
+<meta name="description" content="Respond to a leaked token or secret with revocation, lease and token cleanup, rotation, and a sealed-Vault emergency procedure, then review how it happened. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/vault/incident-response-rotating-and-revoking-secrets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Incident response: rotating and revoking secrets | Vault and secrets management">
+<meta property="og:description" content="Respond to a leaked token or secret with revocation, lease and token cleanup, rotation, and a sealed-Vault emergency procedure, then review how it happened. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/vault/incident-response-rotating-and-revoking-secrets/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Incident response: rotating and revoking secrets | Vault and secrets management","item":"https://marga.eknathalabs.com/skills/vault/incident-response-rotating-and-revoking-secrets/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Incident response: rotating and revoking secrets","description":"Respond to a leaked token or secret with revocation, lease and token cleanup, rotation, and a sealed-Vault emergency procedure, then review how it happened.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Vault and secrets management","url":"https://marga.eknathalabs.com/skills/vault/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Vault and secrets management</a></p><h1>Incident response: rotating and revoking secrets</h1><p class="lede">Respond to a leaked token or secret with revocation, lease and token cleanup, rotation, and a sealed-Vault emergency procedure, then review how it happened.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Incidents with secrets are time critical. A short, practised sequence is better than clever improvisation: identify, contain, rotate, investigate and learn.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Identify and revoke a leaked token</li>
+<li>Revoke leases by prefix</li>
+<li>Rotate static secrets and downstream systems</li>
+<li>Emergency options and the review</li>
+</ul>
+<h2 id="contain">Contain</h2>
+<p>You may not know who owns a leaked token. The <strong>accessor</strong> is a safe reference to it: audit logs show accessors, not tokens.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">vault token lookup -accessor <span class="hljs-string">&quot;<span class="hljs-variable">$ACCESSOR</span>&quot;</span>
+vault token revoke -accessor <span class="hljs-string">&quot;<span class="hljs-variable">$ACCESSOR</span>&quot;</span>
+vault lease revoke -prefix database/creds/orders-ro
+vault lease revoke -prefix aws/creds/deploy</code></pre></div>
+<p>Revoking a token also revokes child tokens and the leases they hold, which removes dynamic credentials issued to it. Revoking by prefix is a broad sweep when you do not know which lease leaked.</p>
+<h2 id="rotate">Rotate</h2>
+<p>Static secrets in KV that the token could read must be assumed exposed. Replace them at the source (the vendor dashboard, the database), update KV, and restart consumers. Rotate the database root credential if the database engine was reachable. Use <code>vault write -f transit/keys/&lt;name&gt;/rotate</code> for transit keys, then rewrap.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Response to a leaked token</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="16.7"/><line x1="62.5" y1="50.0" x2="87.5" y2="83.3"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Detect</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Revoke token and leases</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read the audit log</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rotate exposed secrets</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Review and fix the cause</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Detect to Revoke token and leases; 2, Revoke token and leases to Read the audit log; 3, Read the audit log to Rotate exposed secrets; 4, Read the audit log to Review and fix the cause.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Detect <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A scanner, alert or report shows a leaked token.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow detection means a wider blast radius.</dd></div><div class="dg-item"><dt>Revoke token and leases <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Stops further use and drops dynamic credentials.</dd><dd><span class="dg-k">If it fails or is weak:</span> Revoking the wrong token breaks applications.</dd></div><div class="dg-item"><dt>Read the audit log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows which paths the token touched.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logs show accessors, not token values.</dd></div><div class="dg-item"><dt>Rotate exposed secrets <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Replace static secrets at the source.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing a downstream copy leaves the leak open.</dd></div><div class="dg-item"><dt>Review and fix the cause <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Shorten TTLs, narrow policies, add scanning.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without it the next leak repeats.</dd></div></dl></figure>
+<h2 id="investigate">Investigate</h2>
+<p>Search the audit log for the token accessor and the client IP. List the paths it read. For each static secret that was read, treat it as exposed.</p>
+<h2 id="emergency-options">Emergency options</h2>
+<p><code>vault operator seal</code> makes Vault stop serving all requests at once; it is a last resort because every application loses access, and unsealing needs your key holders or KMS. Rotating the root key (<code>vault operator rotate</code>) and re-keying (<code>vault operator rekey</code>) change encryption and unseal keys after a suspected compromise of key shares.</p>
+<h2 id="after">After</h2>
+<p>Write a short review: how the secret leaked, how long it was valid, what it could reach, and what stops it next time. Common fixes: shorter TTLs, narrower policies, secret scanning in repositories, and dynamic secrets instead of static.</p>
+<h2 id="incident-the-token-in-the-public-repository">Incident: The token in the public repository</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A token was found in a public commit.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault token lookup -accessor 7c1a3d6e-example</span><span class="ln out">policies     [ci-read]</span><span class="ln out">ttl          718h</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vault token revoke -accessor 7c1a3d6e-example</span><span class="ln out">Success! Revoked token (if it existed)</span></code></pre></div>
+<p>The token had a thirty day TTL and the policy ci-read. Revoking it and its leases took two minutes. The audit log showed one read of a test path, so the team rotated one static secret and added secret scanning to the repository.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Revoking blindly without knowing what depends on the token</li>
+<li>Rotating Vault but not the downstream systems</li>
+<li>Sealing Vault first and asking questions later</li>
+<li>Skipping the review</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/vault/incident-response-rotating-and-revoking-secrets">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/vault">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../audit-logging-monitoring-and-hardening-vault/">Previous: Audit logging, monitoring and hardening Vault</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

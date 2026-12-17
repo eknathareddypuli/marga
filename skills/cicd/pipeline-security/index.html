@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Securing the pipeline and the software supply chain | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect secrets, runners and dependencies in CI/CD, apply least privilege to deploy credentials, scan code and images, and defend against poisoned dependencies. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/pipeline-security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Securing the pipeline and the software supply chain | CI/CD and delivery">
+<meta property="og:description" content="Protect secrets, runners and dependencies in CI/CD, apply least privilege to deploy credentials, scan code and images, and defend against poisoned dependencies. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/pipeline-security/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Securing the pipeline and the software supply chain | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/pipeline-security/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Securing the pipeline and the software supply chain","description":"Protect secrets, runners and dependencies in CI/CD, apply least privilege to deploy credentials, scan code and images, and defend against poisoned dependencies.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Securing the pipeline and the software supply chain</h1><p class="lede">Protect secrets, runners and dependencies in CI/CD, apply least privilege to deploy credentials, scan code and images, and defend against poisoned dependencies.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A pipeline has the keys to production: it can read your source, build what you run and deploy it. That makes it one of the most attractive targets in your company. Attackers who compromise a pipeline do not need to break production, because the pipeline will deploy their code for them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Handling secrets without exposing them in logs or code</li>
+<li>Isolating and hardening build runners</li>
+<li>Granting deploy credentials with least privilege and short lifetimes</li>
+<li>Scanning code, dependencies and images, and pinning what you consume</li>
+</ul>
+<h2 id="secrets-in-pipelines">Secrets in pipelines</h2>
+<p>Secrets must come from a secret store or the CI system&#39;s protected variables, be masked in logs and be scoped to the jobs that need them.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">deploy-prod:</span>
+  <span class="hljs-attr">stage:</span> <span class="hljs-string">deploy</span>
+  <span class="hljs-attr">environment:</span> <span class="hljs-string">production</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">if:</span> <span class="hljs-string">&#x27;$CI_COMMIT_BRANCH == &quot;main&quot;&#x27;</span>
+  <span class="hljs-attr">variables:</span>
+    <span class="hljs-attr">AWS_ROLE_ARN:</span> <span class="hljs-string">&quot;arn:aws:iam::123456789012:role/shop-deploy&quot;</span>
+  <span class="hljs-attr">id_tokens:</span>
+    <span class="hljs-attr">CI_JOB_JWT:</span>
+      <span class="hljs-attr">aud:</span> <span class="hljs-string">sts.amazonaws.com</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">sts</span> <span class="hljs-string">assume-role-with-web-identity</span> <span class="hljs-string">--role-arn</span> <span class="hljs-string">&quot;$AWS_ROLE_ARN&quot;</span> <span class="hljs-string">--role-session-name</span> <span class="hljs-string">ci-$BUILD_ID</span> <span class="hljs-string">--web-identity-token</span> <span class="hljs-string">&quot;$CI_JOB_JWT&quot;</span> <span class="hljs-string">--duration-seconds</span> <span class="hljs-number">900</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">./deploy.sh</span></code></pre></div>
+<p>The best secret is the one that does not exist. <strong>Workload identity federation</strong> (OIDC) lets the pipeline prove who it is to the cloud provider and receive credentials that live for minutes, so there is no stored access key to leak. Where static secrets are unavoidable, restrict them to protected branches, rotate them regularly and never echo them.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -rnE <span class="hljs-string">&quot;AKIA[0-9A-Z]{16}|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY&quot;</span> . --include=* -I | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>detect-secrets scan --all-files | <span class="hljs-built_in">head</span> -20</span></code></pre></div>
+<p>Run a secret scanner in the pipeline and as a pre-commit hook. A leaked key must be treated as compromised: revoke it first, then clean the history.</p>
+<h2 id="runners-and-isolation">Runners and isolation</h2>
+<p>Build agents run untrusted code, since any pull request may contain a malicious test or build script. Treat them accordingly.</p>
+<ul>
+<li>Use ephemeral runners that are destroyed after each job</li>
+<li>Give runners no standing access to production networks</li>
+<li>Separate runners for untrusted contributions from those with deploy credentials</li>
+<li>Do not run pull request pipelines from forks with secrets available</li>
+<li>Keep the runner software and base image patched</li>
+</ul>
+<h2 id="least-privilege-for-deployment">Least privilege for deployment</h2>
+<p>The deploy job needs permission to update specific workloads, not to administer the account.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">rbac.authorization.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Role</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">deployer</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">rules:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">apiGroups:</span> [<span class="hljs-string">&quot;apps&quot;</span>]
+    <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;deployments&quot;</span>]
+    <span class="hljs-attr">verbs:</span> [<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>, <span class="hljs-string">&quot;patch&quot;</span>, <span class="hljs-string">&quot;update&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">apiGroups:</span> [<span class="hljs-string">&quot;&quot;</span>]
+    <span class="hljs-attr">resources:</span> [<span class="hljs-string">&quot;pods&quot;</span>, <span class="hljs-string">&quot;pods/log&quot;</span>]
+    <span class="hljs-attr">verbs:</span> [<span class="hljs-string">&quot;get&quot;</span>, <span class="hljs-string">&quot;list&quot;</span>]</code></pre></div>
+<p>Require approval for production, restrict who can approve, and make the pipeline definition itself reviewable. If anyone can edit the pipeline file in a feature branch and have it run with production credentials, protection of the main branch is meaningless.</p>
+<h2 id="securing-what-you-consume">Securing what you consume</h2>
+<p>Dependencies are code you did not write. Attackers publish look-alike package names, take over abandoned packages and add malicious install scripts.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>npm ci --ignore-scripts</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pip install --require-hashes -r requirements.txt</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pip-audit -r requirements.txt</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>npm audit --audit-level=high</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>trivy fs --scanners vuln,secret,misconfig .</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>trivy config --severity HIGH,CRITICAL Dockerfile k8s/</span></code></pre></div>
+<p>Use lock files and install exactly what they list. Pull through an internal proxy or mirror. Pin third-party CI plugins and actions to an exact version or digest, because a tag can be moved. Generate an SBOM for every release and sign artifacts so deployment can verify them.</p>
+<h2 id="a-layered-pipeline">A layered pipeline</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Stage</th>
+<th>Control</th>
+</tr>
+</thead><tbody><tr>
+<td>Commit</td>
+<td>Secret scanning, signed commits, branch protection and review</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Ephemeral runner, pinned base images, locked dependencies</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>Static analysis (SAST), dependency audit, IaC misconfiguration scan</td>
+</tr>
+<tr>
+<td>Package</td>
+<td>Image scan, SBOM, signature</td>
+</tr>
+<tr>
+<td>Deploy</td>
+<td>Admission policy verifies signature, OIDC short-lived credentials, approvals</td>
+</tr>
+<tr>
+<td>Run</td>
+<td>Runtime monitoring, audit logs, network policy</td>
+</tr>
+</tbody></table></div>
+<p>No single control is enough. Each layer assumes another one may fail.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Securing the pipeline and the software supply... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Secrets in pipelines</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Runners and isolation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Least privilege for deployment</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Securing what you consume</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-queue" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">A layered pipeline</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Secrets in pipelines to Runners and isolation; 2, Runners and isolation to Least privilege for deployment; 3, Least privilege for deployment to Securing what you consume; 4, Securing what you consume to A layered pipeline.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Secrets in pipelines <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Secrets must come from a secret store or the CI system's protected variables, be masked in logs and be scoped to the jobs that need them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running untrusted pull requests with production secrets.</dd></div><div class="dg-item"><dt>Runners and isolation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Build agents run untrusted code, since any pull request may contain a malicious test or build script.</dd><dd><span class="dg-k">If it fails or is weak:</span> Persistent runners that keep state and credentials between jobs.</dd></div><div class="dg-item"><dt>Least privilege for deployment <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The deploy job needs permission to update specific workloads, not to administer the account.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using floating tags for third-party pipeline plugins.</dd></div><div class="dg-item"><dt>Securing what you consume <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Dependencies are code you did not write.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating the pipeline configuration as less important than application code.</dd></div><div class="dg-item"><dt>A layered pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> No single control is enough. Each layer assumes another one may fail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Long-lived admin keys stored as CI variables.</dd></div></dl></figure>
+<h2 id="incident-the-leaked-deploy-key">Incident: the leaked deploy key</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A contractor&#39;s pull request adds a debug line <code>env | sort</code> to a test script. The pipeline runs it and prints every environment variable into a publicly viewable log, including a long-lived cloud access key with admin rights. Within an hour, unfamiliar instances start in an unused region.</p>
+</aside>
+<p>Respond in order: revoke, contain, investigate, then harden.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws iam update-access-key --access-key-id AKIAEXAMPLEKEY123456 --status Inactive --user-name ci-deployer</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudtrail lookup-events --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=AKIAEXAMPLEKEY123456 --max-results 20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-instances --region ap-southeast-2 --query <span class="hljs-string">&#x27;Reservations[].Instances[].InstanceId&#x27;</span></span></code></pre></div>
+<p>Deactivate the key, review everything it did, terminate rogue resources, and delete the log. Then fix the design: replace the static key with OIDC federation, scope the role to deploy only, stop exposing secrets to pull request pipelines, and add a secret scanner that blocks the merge.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Long-lived admin keys stored as CI variables</li>
+<li>Running untrusted pull requests with production secrets</li>
+<li>Persistent runners that keep state and credentials between jobs</li>
+<li>Using floating tags for third-party pipeline plugins</li>
+<li>Treating the pipeline configuration as less important than application code</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/pipeline-security">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../versioning-and-artifacts/">Previous: Versioning, artifacts and release management</a> <a href="../declarative-delivery-with-argo-cd/">Next: Declarative delivery with Argo CD and Flux</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Declarative delivery with Argo CD and Flux | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Move deployment from push to pull, where a controller in the cluster continuously makes the cluster match the desired configuration you store and review. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/declarative-delivery-with-argo-cd/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Declarative delivery with Argo CD and Flux | CI/CD and delivery">
+<meta property="og:description" content="Move deployment from push to pull, where a controller in the cluster continuously makes the cluster match the desired configuration you store and review. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/declarative-delivery-with-argo-cd/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Declarative delivery with Argo CD and Flux | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/declarative-delivery-with-argo-cd/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Declarative delivery with Argo CD and Flux","description":"Move deployment from push to pull, where a controller in the cluster continuously makes the cluster match the desired configuration you store and review.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Declarative delivery with Argo CD and Flux</h1><p class="lede">Move deployment from push to pull, where a controller in the cluster continuously makes the cluster match the desired configuration you store and review.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>In a push pipeline, your CI system holds credentials to the cluster and runs <code>kubectl apply</code>. That works, but those credentials are a target, nobody notices when someone changes the cluster by hand, and the real state of production lives in the memory of whoever ran the last command. <strong>Declarative delivery</strong> reverses the direction: a controller inside the cluster pulls the desired configuration from a reviewed source and keeps the cluster matching it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The pull model and its benefits</li>
+<li>How Argo CD and Flux work</li>
+<li>An Argo CD Application</li>
+<li>Sync, drift correction and rollback</li>
+</ul>
+<h2 id="push-versus-pull">Push versus pull</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th></th>
+<th>Push (pipeline applies)</th>
+<th>Pull (controller applies)</th>
+</tr>
+</thead><tbody><tr>
+<td>Cluster credentials</td>
+<td>Held by the CI system</td>
+<td>Stay inside the cluster</td>
+</tr>
+<tr>
+<td>Manual changes</td>
+<td>Remain until the next deploy, unnoticed</td>
+<td>Detected and reverted or reported</td>
+</tr>
+<tr>
+<td>Source of truth</td>
+<td>The last pipeline run</td>
+<td>The reviewed configuration</td>
+</tr>
+<tr>
+<td>Audit trail</td>
+<td>CI logs</td>
+<td>Change history of the configuration</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>Re-run an older pipeline</td>
+<td>Revert the change; the controller reconciles</td>
+</tr>
+</tbody></table></div>
+<p>This is the same reconcile loop you met in the first Kubernetes lesson, applied to <em>deployment itself</em>.</p>
+<h2 id="the-flow">The flow</h2>
+<ol>
+<li>CI builds and tests the application and publishes an image with a unique tag.</li>
+<li>A change to the <strong>configuration repository</strong> updates the image tag for an environment. This is a normal reviewed change.</li>
+<li>The controller notices the new desired state, compares it with the cluster and applies the difference.</li>
+<li>It reports <code>Synced</code> and <code>Healthy</code>, or shows exactly what differs.</li>
+</ol>
+<p>Keep <strong>application source</strong> and <strong>deployment configuration</strong> in separate repositories when you can. That stops every code commit from being a deploy request, and lets a platform team control environments without touching application code.</p>
+<h2 id="argo-cd-and-flux">Argo CD and Flux</h2>
+<p>Both are widely used, CNCF-hosted controllers for this model.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th></th>
+<th>Argo CD</th>
+<th>Flux</th>
+</tr>
+</thead><tbody><tr>
+<td>Style</td>
+<td>Application-centric with a web UI and CLI</td>
+<td>Set of controllers driven by Kubernetes objects</td>
+</tr>
+<tr>
+<td>Strength</td>
+<td>Visual view of sync and health; easy to explore</td>
+<td>Composable and lightweight; strong automation of image updates</td>
+</tr>
+<tr>
+<td>Config unit</td>
+<td><code>Application</code></td>
+<td>A source object, <code>Kustomization</code>, <code>HelmRelease</code></td>
+</tr>
+</tbody></table></div>
+<p>Choose either; the concepts are identical. The example below uses Argo CD.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">argoproj.io/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Application</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api-prod</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">argocd</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">project:</span> <span class="hljs-string">shop</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">repoURL:</span> <span class="hljs-string">https://source.example.com/platform/shop-deploy</span>
+    <span class="hljs-attr">targetRevision:</span> <span class="hljs-string">main</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">overlays/prod</span>
+  <span class="hljs-attr">destination:</span>
+    <span class="hljs-attr">server:</span> <span class="hljs-string">https://kubernetes.default.svc</span>
+    <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+  <span class="hljs-attr">syncPolicy:</span>
+    <span class="hljs-attr">automated:</span>
+      <span class="hljs-attr">prune:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">selfHeal:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">syncOptions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">CreateNamespace=true</span></code></pre></div>
+<p>Reading it: the controller watches the <code>overlays/prod</code> path of the configuration repository and keeps the <code>shop</code> namespace identical to it. <code>prune: true</code> deletes objects removed from configuration. <code>selfHeal: true</code> reverts manual changes made in the cluster.</p>
+<aside class="callout callout-tip"><div class="callout-title">Tip</div><p>Use automated sync for development and staging. For production, many teams keep <code>selfHeal</code> on but require a manual sync, or an approval, so a person decides when the change goes live.</p>
+</aside>
+<h2 id="everyday-operations">Everyday operations</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app list</span><span class="ln out">NAME            CLUSTER                         NAMESPACE  STATUS     HEALTH</span><span class="ln out">shop-api-prod   https://kubernetes.default.svc  shop       Synced     Healthy</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app diff shop-api-prod</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app <span class="hljs-built_in">sync</span> shop-api-prod</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app <span class="hljs-built_in">history</span> shop-api-prod</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>argocd app rollback shop-api-prod 12</span></code></pre></div>
+<p>Rolling back by reverting the configuration change is better than the <code>rollback</code> command, because it keeps the stored configuration and the cluster in agreement. Where you used <code>rollback</code> in an emergency, record the same change in configuration afterward, or the controller will push the bad version again.</p>
+<h2 id="secrets">Secrets</h2>
+<p>You cannot store plain Secret manifests in a shared configuration repository. Use one of these approaches:</p>
+<ul>
+<li><strong>External secret management</strong>: an operator reads values from your cloud secret manager and creates the Kubernetes Secret</li>
+<li><strong>Sealed or encrypted secrets</strong>: the stored value is encrypted and only the cluster can decrypt it</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Declarative delivery with Argo CD and Flux fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Push versus pull</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The flow</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Argo CD and Flux</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Everyday operations</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Secrets</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Push versus pull to The flow; 2, The flow to Argo CD and Flux; 3, Argo CD and Flux to Everyday operations; 4, Everyday operations to Secrets.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Push versus pull <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> This is the same reconcile loop you met in the first Kubernetes lesson, applied to deployment itself.</dd><dd><span class="dg-k">If it fails or is weak:</span> Storing real secrets in the configuration repository.</dd></div><div class="dg-item"><dt>The flow <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> CI builds and tests the application and publishes an image with a unique tag.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting application commits trigger production changes directly.</dd></div><div class="dg-item"><dt>Argo CD and Flux <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Both are widely used, CNCF-hosted controllers for this model.</dd><dd><span class="dg-k">If it fails or is weak:</span> Turning off selfHeal permanently and returning to drift.</dd></div><div class="dg-item"><dt>Everyday operations <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rolling back by reverting the configuration change is better than the rollback command, because it keeps the stored configuration and the cluster in agreement.</dd><dd><span class="dg-k">If it fails or is weak:</span> Making emergency changes by hand and never recording them.</dd></div><div class="dg-item"><dt>Secrets <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> You cannot store plain Secret manifests in a shared configuration repository.</dd><dd><span class="dg-k">If it fails or is weak:</span> Secrets You cannot store plain Secret manifests in a shared configuration repository.</dd></div></dl></figure>
+<h2 id="incident-the-controller-keeps-undoing-an-urgent-fix">Incident: the controller keeps undoing an urgent fix</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During an outage you scale the deployment to 10 replicas with <code>kubectl scale</code>. A minute later it is back at 3, and the site is still struggling.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl scale deployment/shop-api -n shop --replicas=10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy shop-api -n shop</span><span class="ln out">NAME       READY   UP-TO-DATE   AVAILABLE</span><span class="ln out">shop-api   3/3     3            3</span></code></pre></div>
+<p><code>selfHeal</code> is working as designed: the configuration says 3, so the controller reverted your manual change. In an emergency you have two honest options. Make the change the intended way, by editing the replica count in the configuration and letting the controller apply it, which takes a minute but leaves a reviewable record. Or use the documented break-glass step of pausing automated sync for that application, scaling manually, and re-enabling sync when the incident is over. Either way, finish by making the configuration match what you decided, and review whether the replica count belongs under an autoscaler instead of a fixed number.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Storing real secrets in the configuration repository</li>
+<li>Letting application commits trigger production changes directly</li>
+<li>Turning off <code>selfHeal</code> permanently and returning to drift</li>
+<li>Making emergency changes by hand and never recording them</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/declarative-delivery-with-argo-cd">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pipeline-security/">Previous: Securing the pipeline and the software supply chain</a> <a href="../release-management-and-feature-flags/">Next: Release management, environments and feature flags</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

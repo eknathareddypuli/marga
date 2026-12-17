@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building a pipeline with a Jenkinsfile | CI/CD and delivery | MARGA by EknathaLabs</title>
+<meta name="description" content="Write a declarative Jenkinsfile with build, test, scan and deploy stages, handle credentials safely and read failures. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cicd/building-a-pipeline/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Building a pipeline with a Jenkinsfile | CI/CD and delivery">
+<meta property="og:description" content="Write a declarative Jenkinsfile with build, test, scan and deploy stages, handle credentials safely and read failures. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cicd/building-a-pipeline/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Building a pipeline with a Jenkinsfile | CI/CD and delivery","item":"https://marga.eknathalabs.com/skills/cicd/building-a-pipeline/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Building a pipeline with a Jenkinsfile","description":"Write a declarative Jenkinsfile with build, test, scan and deploy stages, handle credentials safely and read failures.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"CI/CD and delivery","url":"https://marga.eknathalabs.com/skills/cicd/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CI/CD and delivery</a></p><h1>Building a pipeline with a Jenkinsfile</h1><p class="lede">Write a declarative Jenkinsfile with build, test, scan and deploy stages, handle credentials safely and read failures.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Theory becomes useful when you can write the pipeline. This lesson builds a complete declarative Jenkins pipeline for a containerized service. The ideas carry over directly to other CI systems: stages, steps, environment, credentials, conditions and post-actions exist everywhere under different names.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The structure of a declarative pipeline</li>
+<li>Credentials, parameters and conditions</li>
+<li>Parallel stages and post actions</li>
+<li>How to debug a failing build</li>
+</ul>
+<h2 id="a-complete-pipeline">A complete pipeline</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">pipeline {
+  agent { label <span class="hljs-string">&#x27;docker&#x27;</span> }
+
+  options {
+    timeout(<span class="hljs-attr">time:</span> <span class="hljs-number">30</span>, <span class="hljs-attr">unit:</span> <span class="hljs-string">&#x27;MINUTES&#x27;</span>)
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(<span class="hljs-attr">numToKeepStr:</span> <span class="hljs-string">&#x27;30&#x27;</span>))
+  }
+
+  environment {
+    REGISTRY = <span class="hljs-string">&#x27;registry.example.com&#x27;</span>
+    IMAGE    = <span class="hljs-string">&quot;${REGISTRY}/shop-api&quot;</span>
+    TAG      = <span class="hljs-string">&quot;build-${env.BUILD_NUMBER}&quot;</span>
+  }
+
+  stages {
+    stage(<span class="hljs-string">&#x27;Checkout&#x27;</span>) {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage(<span class="hljs-string">&#x27;Test&#x27;</span>) {
+      parallel {
+        stage(<span class="hljs-string">&#x27;Unit tests&#x27;</span>) {
+          steps { sh <span class="hljs-string">&#x27;make test&#x27;</span> }
+        }
+        stage(<span class="hljs-string">&#x27;Lint&#x27;</span>) {
+          steps { sh <span class="hljs-string">&#x27;make lint&#x27;</span> }
+        }
+      }
+    }
+
+    stage(<span class="hljs-string">&#x27;Build image&#x27;</span>) {
+      steps {
+        sh <span class="hljs-string">&#x27;docker build -t &quot;$IMAGE:$TAG&quot; .&#x27;</span>
+      }
+    }
+
+    stage(<span class="hljs-string">&#x27;Scan image&#x27;</span>) {
+      steps {
+        sh <span class="hljs-string">&#x27;trivy image --severity HIGH,CRITICAL --exit-code 1 &quot;$IMAGE:$TAG&quot;&#x27;</span>
+      }
+    }
+
+    stage(<span class="hljs-string">&#x27;Push&#x27;</span>) {
+      when { branch <span class="hljs-string">&#x27;main&#x27;</span> }
+      steps {
+        withCredentials([usernamePassword(<span class="hljs-attr">credentialsId:</span> <span class="hljs-string">&#x27;registry-creds&#x27;</span>,
+                                          <span class="hljs-symbol">usernameVariable:</span> <span class="hljs-string">&#x27;REG_USER&#x27;</span>,
+                                          <span class="hljs-symbol">passwordVariable:</span> <span class="hljs-string">&#x27;REG_PASS&#x27;</span>)]) {
+          sh <span class="hljs-string">&#x27;echo &quot;$REG_PASS&quot; | docker login &quot;$REGISTRY&quot; -u &quot;$REG_USER&quot; --password-stdin&#x27;</span>
+          sh <span class="hljs-string">&#x27;docker push &quot;$IMAGE:$TAG&quot;&#x27;</span>
+        }
+      }
+    }
+
+    stage(<span class="hljs-string">&#x27;Deploy to staging&#x27;</span>) {
+      when { branch <span class="hljs-string">&#x27;main&#x27;</span> }
+      steps {
+        sh <span class="hljs-string">&#x27;kubectl --context staging set image deployment/shop-api api=&quot;$IMAGE:$TAG&quot; -n shop&#x27;</span>
+        sh <span class="hljs-string">&#x27;kubectl --context staging rollout status deployment/shop-api -n shop --timeout=180s&#x27;</span>
+      }
+    }
+  }
+
+  post {
+    failure {
+      echo <span class="hljs-string">&quot;Build ${env.BUILD_NUMBER} failed&quot;</span>
+    }
+    always {
+      sh <span class="hljs-string">&#x27;docker logout &quot;$REGISTRY&quot; || true&#x27;</span>
+    }
+  }
+}</code></pre></div>
+<h2 id="reading-it">Reading it</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Part</th>
+<th>What it does</th>
+</tr>
+</thead><tbody><tr>
+<td><code>agent</code></td>
+<td>Which worker runs the job</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td>Timeout, one build at a time, log retention</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td>Variables for all stages. The image tag is unique per build, so every image is traceable to one run</td>
+</tr>
+<tr>
+<td><code>stages</code> and <code>steps</code></td>
+<td>The ordered work. <code>parallel</code> runs independent stages at the same time</td>
+</tr>
+<tr>
+<td><code>when</code></td>
+<td>Condition. Push and deploy happen only on the main branch</td>
+</tr>
+<tr>
+<td><code>withCredentials</code></td>
+<td>Injects secrets for the block only and masks them in logs</td>
+</tr>
+<tr>
+<td><code>post</code></td>
+<td>Runs after the stages: <code>always</code>, <code>failure</code>, <code>success</code></td>
+</tr>
+</tbody></table></div>
+<p>Notice the single quotes around shell commands that use <code>$IMAGE</code>. With single quotes, the <em>shell</em> expands the variable, so Jenkins never interpolates a secret into the command string. With double quotes, Groovy interpolates first and credentials can leak into the build log or process list.</p>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Do not put credentials in the pipeline file, in environment variables defined in the file, or in the image. Store them in the CI system&#39;s credential store and reference them by ID. Give the registry credential push rights only to the repository it needs.</p>
+</aside>
+<h2 id="habits-that-keep-pipelines-healthy">Habits that keep pipelines healthy</h2>
+<ul>
+<li>Keep the pipeline file small by moving logic into scripts (<code>make test</code>, <code>./ci/deploy.sh</code>) that developers can run locally the same way.</li>
+<li>Fail fast with <code>set -euo pipefail</code> in scripts, as in the scripting module.</li>
+<li>Cache dependencies carefully and key the cache on the lock file.</li>
+<li>Archive test reports and keep logs, so failures can be diagnosed afterward.</li>
+<li>Verify after deploy. <code>rollout status</code> makes the pipeline fail if the new version never becomes ready.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Building a pipeline with a Jenkinsfile fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-queue" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">A complete pipeline</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Reading it</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Habits that keep pipelines healthy</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, A complete pipeline to Reading it; 2, Reading it to Habits that keep pipelines healthy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A complete pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> No timeout, so a hung step blocks the agent forever.</dd></div><div class="dg-item"><dt>Reading it <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Notice the single quotes around shell commands that use $IMAGE.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using double-quoted shell strings with secrets.</dd></div><div class="dg-item"><dt>Habits that keep pipelines healthy <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Keep the pipeline file small by moving logic into scripts (make test, ./ci/deploy.sh) that developers can run locally the same way.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tests that depend on tools installed manually on the worker.</dd></div></dl></figure>
+<h2 id="incident-the-build-passes-locally-but-fails-in-ci">Incident: the build passes locally but fails in CI</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p><code>make test</code> passes on your laptop. In the pipeline the Test stage fails with <code>ModuleNotFoundError: No module named &#39;psycopg2&#39;</code>.</p>
+</aside>
+<p>The console log shows the exact command and the environment it ran in:</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">[Pipeline] sh</span><span class="ln out">+ make test</span><span class="ln out">python -m pytest</span><span class="ln out">ModuleNotFoundError: No module named 'psycopg2'</span><span class="ln out">make: *** [test] Error 1</span></code></pre></div>
+<p>Your laptop has the package installed globally from months ago; the clean CI worker does not. The pipeline had no step that installs the declared dependencies, so it relied on an accident. The cure is to make the build self-contained: install from the lock file in an isolated environment, and ideally run tests inside the same container image you build.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">python -m venv .venv
+. .venv/bin/activate
+pip install --require-hashes -r requirements.lock
+python -m pytest</code></pre></div>
+<p>A good rule: if a step only works on one machine, the pipeline has found an undeclared dependency. That is a feature of CI, not an annoyance.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using double-quoted shell strings with secrets</li>
+<li>No timeout, so a hung step blocks the agent forever</li>
+<li>Deploying from any branch instead of only the main branch</li>
+<li>Tests that depend on tools installed manually on the worker</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cicd/building-a-pipeline">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cicd">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../pipeline-fundamentals/">Previous: Pipeline fundamentals</a> <a href="../testing-and-quality-gates/">Next: Testing strategy and quality gates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
