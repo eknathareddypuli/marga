@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dagger: pipelines as code | Delivery and developer tooling | MARGA by EknathaLabs</title>
+<meta name="description" content="Write build and test pipelines in a real language with Dagger, run the same pipeline on a laptop and in CI, and use its cache to speed up repeated runs. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/delivery-tooling/dagger-pipelines-as-code/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Dagger: pipelines as code | Delivery and developer tooling">
+<meta property="og:description" content="Write build and test pipelines in a real language with Dagger, run the same pipeline on a laptop and in CI, and use its cache to speed up repeated runs. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/delivery-tooling/dagger-pipelines-as-code/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Dagger: pipelines as code | Delivery and developer tooling","item":"https://marga.eknathalabs.com/skills/delivery-tooling/dagger-pipelines-as-code/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Dagger: pipelines as code","description":"Write build and test pipelines in a real language with Dagger, run the same pipeline on a laptop and in CI, and use its cache to speed up repeated runs.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Delivery and developer tooling","url":"https://marga.eknathalabs.com/skills/delivery-tooling/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Delivery and developer tooling</a></p><h1>Dagger: pipelines as code</h1><p class="lede">Write build and test pipelines in a real language with Dagger, run the same pipeline on a laptop and in CI, and use its cache to speed up repeated runs.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most CI systems define pipelines in YAML that only run on the server. Dagger lets you write the pipeline as functions in Go, Python or TypeScript and run them anywhere a container engine exists.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The Dagger engine and functions</li>
+<li>Containers, directories and secrets as objects</li>
+<li>Caching and reuse</li>
+<li>Calling pipelines from CI</li>
+<li>When Dagger is the wrong tool</li>
+</ul>
+<h2 id="functions-that-run-containers">Functions that run containers</h2>
+<p>A Dagger <strong>function</strong> takes inputs, runs steps in containers and returns a result such as a directory, a container or a string. You call it with <code>dagger call</code>. The engine runs each step in an isolated container and tracks the inputs, so unchanged steps can be reused.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> dagger
+<span class="hljs-keyword">from</span> dagger <span class="hljs-keyword">import</span> dag, function, object_type
+
+<span class="hljs-meta">@object_type</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">Ci</span>:
+<span class="hljs-meta">    @function</span>
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">test</span>(<span class="hljs-params">self, src: dagger.Directory</span>) -&gt; <span class="hljs-built_in">str</span>:
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> (
+            dag.container().from_(<span class="hljs-string">&quot;python:3.12-slim&quot;</span>)
+            .with_directory(<span class="hljs-string">&quot;/app&quot;</span>, src).with_workdir(<span class="hljs-string">&quot;/app&quot;</span>)
+            .with_exec([<span class="hljs-string">&quot;pip&quot;</span>, <span class="hljs-string">&quot;install&quot;</span>, <span class="hljs-string">&quot;-r&quot;</span>, <span class="hljs-string">&quot;requirements.txt&quot;</span>])
+            .with_exec([<span class="hljs-string">&quot;pytest&quot;</span>, <span class="hljs-string">&quot;-q&quot;</span>])
+            .stdout()
+        )</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">dagger call <span class="hljs-built_in">test</span> --src=.</code></pre></div>
+<h2 id="secrets-and-caching">Secrets and caching</h2>
+<p>Pass secrets as <code>Secret</code> values so they are not written into image layers or logs. Mount cache volumes for package downloads. The engine caches steps by their inputs, and a persistent cache between CI runs makes the pipeline much faster.</p>
+<h2 id="ci-as-a-trigger">CI as a trigger</h2>
+<p>The CI file installs the Dagger CLI and runs <code>dagger call</code>. Because the logic lives in code, developers can reproduce a failed job locally with the same command.</p>
+<h2 id="limits">Limits</h2>
+<p>Dagger needs a container engine and adds a layer to learn. For a short, simple pipeline a plain CI file is easier. It helps most when pipelines are long, shared between repositories or hard to debug.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">One pipeline, two places to run it</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pipeline code</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Dagger engine</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Laptop run</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">CI run</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Pipeline code to Dagger engine; 2, Dagger engine to Laptop run; 3, Dagger engine to CI run.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pipeline code <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Functions in a language.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hard to read if huge.</dd></div><div class="dg-item"><dt>Dagger engine <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Runs containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Needs a container runtime.</dd></div><div class="dg-item"><dt>Laptop run <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Same command.</dd><dd><span class="dg-k">If it fails or is weak:</span> Local cache differs.</dd></div><div class="dg-item"><dt>CI run <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Same command.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cold cache is slow.</dd></div></dl></figure>
+<h2 id="incident-failures-nobody-could-reproduce">Incident: Failures nobody could reproduce</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A job failed only in CI and each debugging attempt cost a fifteen minute wait.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dagger call <span class="hljs-built_in">test</span> --src=.</span><span class="ln out">..................F</span><span class="ln out">FAILED tests/test_config.py::test_env - KeyError: 'API_URL'</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A team kept its build logic in a long CI YAML file with shell steps. A test failed only on the server. Developers could not run the same steps locally, so every attempt needed a commit and a wait. They rewrote the steps as Dagger functions, ran dagger call test locally, found a missing environment variable in a minute, and kept CI as a thin wrapper.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Putting secrets into image layers or logs</li>
+<li>Using Dagger for a three line pipeline</li>
+<li>Starting every CI run with an empty cache</li>
+<li>Writing one giant function instead of small reusable ones</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/delivery-tooling/dagger-pipelines-as-code">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/delivery-tooling">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../argo-workflows-for-pipelines-and-batch/">Previous: Argo Workflows for pipelines and batch</a> <a href="../tilt-and-skaffold-for-the-inner-loop/">Next: Tilt and Skaffold for the inner loop</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

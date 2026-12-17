@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feature stores and data versioning | MLOps: machine learning in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep training and serving features consistent with a feature store, and version datasets so any model can be reproduced. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/mlops/feature-stores-and-data-versioning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Feature stores and data versioning | MLOps: machine learning in production">
+<meta property="og:description" content="Keep training and serving features consistent with a feature store, and version datasets so any model can be reproduced. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/mlops/feature-stores-and-data-versioning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Feature stores and data versioning | MLOps: machine learning in production","item":"https://marga.eknathalabs.com/skills/mlops/feature-stores-and-data-versioning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Feature stores and data versioning","description":"Keep training and serving features consistent with a feature store, and version datasets so any model can be reproduced.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"MLOps: machine learning in production","url":"https://marga.eknathalabs.com/skills/mlops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">MLOps: machine learning in production</a></p><h1>Feature stores and data versioning</h1><p class="lede">Keep training and serving features consistent with a feature store, and version datasets so any model can be reproduced.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most ML bugs are data bugs. If a feature means one thing in the training notebook and another in the serving code, the model learns something the service cannot reproduce. Shared definitions and versioned data remove that gap.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Training and serving skew and why it happens</li>
+<li>What a feature store provides</li>
+<li>Point-in-time correctness and leakage</li>
+<li>Versioning datasets and lineage</li>
+</ul>
+<h2 id="skew">Skew</h2>
+<p>Training reads history from a warehouse with batch code. Serving computes the same value from live data with different code. Small differences, such as null handling, time zones or rounding, cause a model to behave worse than any offline test suggested.</p>
+<h2 id="one-definition">One definition</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># a feature defined once, used for offline and online</span>
+<span class="hljs-keyword">from</span> datetime <span class="hljs-keyword">import</span> timedelta
+<span class="hljs-keyword">from</span> feast <span class="hljs-keyword">import</span> Entity, FeatureView, Field, FileSource
+<span class="hljs-keyword">from</span> feast.types <span class="hljs-keyword">import</span> Float32, Int64
+
+customer = Entity(name=<span class="hljs-string">&quot;customer_id&quot;</span>, join_keys=[<span class="hljs-string">&quot;customer_id&quot;</span>])
+orders_stats = FeatureView(
+    name=<span class="hljs-string">&quot;orders_stats&quot;</span>,
+    entities=[customer],
+    ttl=timedelta(days=<span class="hljs-number">2</span>),
+    schema=[Field(name=<span class="hljs-string">&quot;orders_7d&quot;</span>, dtype=Int64), Field(name=<span class="hljs-string">&quot;avg_basket&quot;</span>, dtype=Float32)],
+    source=FileSource(path=<span class="hljs-string">&quot;data/orders_stats.parquet&quot;</span>, timestamp_field=<span class="hljs-string">&quot;event_ts&quot;</span>),
+)</code></pre></div>
+<p>The <strong>offline store</strong> holds history for training, and the <strong>online store</strong> serves the latest values with low latency. A materialization job keeps them in sync.</p>
+<h2 id="point-in-time">Point in time</h2>
+<p>When building training rows, use only data that was available <strong>at the time of each label</strong>. Using a later value leaks the future into the model and inflates results. Feature stores provide point-in-time joins for this.</p>
+<h2 id="version-everything">Version everything</h2>
+<p>Record the dataset version, feature definitions, code commit and parameters with every trained model. Tools such as DVC, lakehouse table versions or MLflow datasets let you reload exactly what a model saw.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">dvc add data/train.parquet
+git add data/train.parquet.dvc &amp;&amp; git commit -m <span class="hljs-string">&quot;train data v12&quot;</span>
+mlflow runs describe --run-id <span class="hljs-string">&quot;<span class="hljs-variable">$RUN_ID</span>&quot;</span></code></pre></div>
+<p>Monitor <strong>freshness</strong> of online features. Stale features silently degrade predictions.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Feature stores and data versioning fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Skew</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">One definition</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Point in time</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Version everything</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Skew to One definition; 2, One definition to Point in time; 3, Point in time to Version everything.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Skew <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Training reads history from a warehouse with batch code.</dd><dd><span class="dg-k">If it fails or is weak:</span> Separate code for training and serving features.</dd></div><div class="dg-item"><dt>One definition <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The offline store holds history for training, and the online store serves the latest values with low latency.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using future data in training rows.</dd></div><div class="dg-item"><dt>Point in time <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> When building training rows, use only data that was available at the time of each label.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Version everything <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Record the dataset version, feature definitions, code commit and parameters with every trained model.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring stale online features.</dd></div></dl></figure>
+<h2 id="incident-perfect-offline-poor-online">Incident: Perfect offline, poor online</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A model&#39;s accuracy dropped after launch because of a feature mismatch.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">offline AUC: 0.91</span><span class="ln out">online AUC first week: 0.74</span><span class="ln out">feature avg_basket differs from offline value in 38% of requests</span></code></pre></div>
+<p>The service computed an average with a different window than the training job. Comparing logged online features with the offline values revealed it. The team moved both to one feature definition and added a daily skew check.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Separate code for training and serving features</li>
+<li>Using future data in training rows</li>
+<li>Unversioned datasets</li>
+<li>Ignoring stale online features</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/mlops/feature-stores-and-data-versioning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/mlops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-ml-systems-in-production/">Previous: Debugging ML systems in production</a> <a href="../model-evaluation-ab-tests-and-shadow-deployments/">Next: Model evaluation, A/B tests and shadow deployments</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

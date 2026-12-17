@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing KubeVirt and using virtctl | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Install the KubeVirt operator and custom resource, check hardware virtualization or emulation, and use virtctl to start VMs and open consoles. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/installing-kubevirt-and-using-virtctl/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Installing KubeVirt and using virtctl | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Install the KubeVirt operator and custom resource, check hardware virtualization or emulation, and use virtctl to start VMs and open consoles. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/installing-kubevirt-and-using-virtctl/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Installing KubeVirt and using virtctl | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/installing-kubevirt-and-using-virtctl/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Installing KubeVirt and using virtctl","description":"Install the KubeVirt operator and custom resource, check hardware virtualization or emulation, and use virtctl to start VMs and open consoles.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>Installing KubeVirt and using virtctl</h1><p class="lede">Install the KubeVirt operator and custom resource, check hardware virtualization or emulation, and use virtctl to start VMs and open consoles.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Getting KubeVirt running is quick. Getting it running well means choosing nodes with hardware virtualization and knowing which settings are only for testing.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Prerequisites and the hardware virtualization check</li>
+<li>Installing the operator and the KubeVirt resource</li>
+<li>Using virtctl day to day</li>
+<li>Emulation, feature gates and common install problems</li>
+</ul>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Nodes need hardware virtualization (Intel VT-x or AMD-V) exposed as <code>/dev/kvm</code>. Bare-metal nodes have it. Cloud VMs have it only on instance types that allow nested virtualization. A container runtime that supports the KubeVirt device plugin and a CNI are also required.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># On a node: is hardware virtualization available?</span>
+<span class="hljs-built_in">ls</span> -l /dev/kvm
+grep -c -E <span class="hljs-string">&#x27;vmx|svm&#x27;</span> /proc/cpuinfo</code></pre></div>
+<h2 id="install">Install</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">export</span> VERSION=$(curl -s https://storage.googleapis.com/kubevirt-prow/release/kubevirt/kubevirt/stable.txt)
+kubectl apply -f <span class="hljs-string">&quot;https://github.com/kubevirt/kubevirt/releases/download/<span class="hljs-variable">${VERSION}</span>/kubevirt-operator.yaml&quot;</span>
+kubectl apply -f <span class="hljs-string">&quot;https://github.com/kubevirt/kubevirt/releases/download/<span class="hljs-variable">${VERSION}</span>/kubevirt-cr.yaml&quot;</span>
+kubectl -n kubevirt <span class="hljs-built_in">wait</span> kv kubevirt --<span class="hljs-keyword">for</span> condition=Available --<span class="hljs-built_in">timeout</span>=10m</code></pre></div>
+<p>The operator manifest installs the controller and the CRD. The <code>KubeVirt</code> custom resource tells it to deploy virt-api, virt-controller and virt-handler. Pin the version in production instead of following <code>stable</code>.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">What the two manifests create</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="83.3" y1="16.7" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">kubevirt-operator.yaml</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">KubeVirt resource</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">virt-api, controller, handler</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-edge" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Nodes with /dev/kvm</span><span class="dg-kind">Network edge</span></button></div><p class="sr">Flow in order: 1, kubevirt-operator.yaml to KubeVirt resource; 2, KubeVirt resource to virt-api, controller, handler; 3, virt-api, controller, handler to Nodes with /dev/kvm.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>kubevirt-operator.yaml <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Installs the operator Deployment, RBAC and the KubeVirt CRD.</dd><dd><span class="dg-k">If it fails or is weak:</span> Applying it alone deploys nothing else.</dd></div><div class="dg-item"><dt>KubeVirt resource <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Declares the install, with settings and feature gates.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong setting here affects every VM.</dd></div><div class="dg-item"><dt>virt-api, controller, handler <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The operator deploys these components in the kubevirt namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> virt-handler pods only appear on schedulable nodes.</dd></div><div class="dg-item"><dt>Nodes with /dev/kvm <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Expose the kvm device through the device plugin.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without it VMs fail to schedule or fall back to emulation.</dd></div></dl></figure>
+<h2 id="virtctl">virtctl</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">virtctl start web01
+virtctl console web01
+virtctl vnc web01
+virtctl ssh cloud-user@web01
+virtctl stop web01</code></pre></div>
+<p><code>virtctl</code> is a plugin-style client that adds the VM actions kubectl cannot do. It talks to virt-api for console and VNC streams.</p>
+<h2 id="emulation-and-feature-gates">Emulation and feature gates</h2>
+<p>For a laptop test with no virtualization, patch the <code>KubeVirt</code> resource with <code>spec.configuration.developerConfiguration.useEmulation: true</code>. It is slow and unsupported for real work. Optional features are enabled by name under <code>developerConfiguration.featureGates</code>.</p>
+<h2 id="incident-ten-times-slower-than-expected">Incident: Ten times slower than expected</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Every VM on a new cluster was very slow.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kubevirt get kv kubevirt -o jsonpath=<span class="hljs-string">&#x27;{.spec.configuration.developerConfiguration}&#x27;</span></span><span class="ln out">{&quot;useEmulation&quot;:true}</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> /dev/kvm</span><span class="ln out">ls: cannot access '/dev/kvm': No such file or directory</span></code></pre></div>
+<p>Someone had enabled emulation to get past a failed scheduling error on nodes without nested virtualization. The cluster was rebuilt on instance types that expose hardware virtualization and emulation was turned off.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Following the stable release URL in production</li>
+<li>Enabling emulation to silence a scheduling error</li>
+<li>Installing on nodes without hardware virtualization</li>
+<li>Skipping the wait for the KubeVirt resource to become Available</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/installing-kubevirt-and-using-virtctl">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../why-vms-on-kubernetes-and-how-kubevirt-works/">Previous: Why VMs on Kubernetes and how KubeVirt works</a> <a href="../virtualmachines-vmis-and-run-strategies/">Next: VirtualMachines, VMIs and run strategies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

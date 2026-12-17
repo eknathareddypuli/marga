@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtualMachines, VMIs and run strategies | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Read and write a VirtualMachine manifest, understand how it differs from a VirtualMachineInstance, and pick a run strategy such as Always or Manual. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/virtualmachines-vmis-and-run-strategies/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="VirtualMachines, VMIs and run strategies | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Read and write a VirtualMachine manifest, understand how it differs from a VirtualMachineInstance, and pick a run strategy such as Always or Manual. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/virtualmachines-vmis-and-run-strategies/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"VirtualMachines, VMIs and run strategies | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/virtualmachines-vmis-and-run-strategies/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"VirtualMachines, VMIs and run strategies","description":"Read and write a VirtualMachine manifest, understand how it differs from a VirtualMachineInstance, and pick a run strategy such as Always or Manual.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>VirtualMachines, VMIs and run strategies</h1><p class="lede">Read and write a VirtualMachine manifest, understand how it differs from a VirtualMachineInstance, and pick a run strategy such as Always or Manual.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Two objects confuse newcomers: VirtualMachine and VirtualMachineInstance. Think of a Deployment and a Pod. One is the intent, the other is the running thing.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>VirtualMachine versus VirtualMachineInstance</li>
+<li>The structure of a VM manifest</li>
+<li>Run strategies and what each does</li>
+<li>Phases and where to look when a VM does not start</li>
+</ul>
+<h2 id="vm-and-vmi">VM and VMI</h2>
+<p>A <strong>VirtualMachine</strong> is stored in the cluster and survives stops and restarts. When it should run, KubeVirt creates a <strong>VirtualMachineInstance</strong> from its template. When it stops, the VMI is deleted and the VM remains. Changes to the template apply at the next start, except for a few hot-pluggable settings.</p>
+<h2 id="a-minimal-vm">A minimal VM</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kubevirt.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualMachine</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web01</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">runStrategy:</span> <span class="hljs-string">Halted</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">domain:</span>
+        <span class="hljs-attr">cpu:</span>
+          <span class="hljs-attr">cores:</span> <span class="hljs-number">2</span>
+        <span class="hljs-attr">memory:</span>
+          <span class="hljs-attr">guest:</span> <span class="hljs-string">4Gi</span>
+        <span class="hljs-attr">devices:</span>
+          <span class="hljs-attr">disks:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">rootdisk</span>
+              <span class="hljs-attr">disk:</span>
+                <span class="hljs-attr">bus:</span> <span class="hljs-string">virtio</span>
+          <span class="hljs-attr">interfaces:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+              <span class="hljs-attr">masquerade:</span> {}
+      <span class="hljs-attr">networks:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+          <span class="hljs-attr">pod:</span> {}
+      <span class="hljs-attr">volumes:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">rootdisk</span>
+          <span class="hljs-attr">persistentVolumeClaim:</span>
+            <span class="hljs-attr">claimName:</span> <span class="hljs-string">web01-root</span></code></pre></div>
+<h2 id="run-strategies">Run strategies</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Strategy</th>
+<th>Behaviour</th>
+</tr>
+</thead><tbody><tr>
+<td><code>Always</code></td>
+<td>Start and keep the VM running; restart it if it stops</td>
+</tr>
+<tr>
+<td><code>RerunOnFailure</code></td>
+<td>Restart only after a crash, not after a clean shutdown</td>
+</tr>
+<tr>
+<td><code>Manual</code></td>
+<td>Start and stop only on request with virtctl</td>
+</tr>
+<tr>
+<td><code>Halted</code></td>
+<td>Keep the VM stopped</td>
+</tr>
+<tr>
+<td><code>Once</code></td>
+<td>Run once and do not restart</td>
+</tr>
+</tbody></table></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Lifecycle of a VirtualMachine</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="83.3" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="83.3" x2="16.7" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Halted</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Scheduling</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Running</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Stopping</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Halted to Scheduling; 2, Scheduling to Running; 3, Running to Stopping; 4, Stopping to Halted.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Halted <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The VM object exists with no instance.</dd><dd><span class="dg-k">If it fails or is weak:</span> Disks and config remain; nothing runs.</dd></div><div class="dg-item"><dt>Scheduling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A VMI and launcher pod are created and placed on a node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stuck here means no node fits, or storage is not ready.</dd></div><div class="dg-item"><dt>Running <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The guest is booted and the VMI has an IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Guest crashes are visible through the Ready condition.</dd></div><div class="dg-item"><dt>Stopping <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> virt-handler shuts the guest down and the VMI is removed.</dd><dd><span class="dg-k">If it fails or is weak:</span> A force stop can corrupt the guest filesystem.</dd></div></dl></figure>
+<h2 id="when-it-will-not-start">When it will not start</h2>
+<p>Read the conditions first: <code>kubectl get vm,vmi</code> and <code>kubectl describe vmi web01</code>. Pending storage, an unsatisfiable node selector and a missing image are the common causes. <code>kubectl get events</code> often names the exact reason.</p>
+<h2 id="incident-a-change-that-disappeared">Incident: A change that disappeared</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Extra memory added to a running VMI vanished after a restart.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl edit vmi web01</span><span class="ln out">virtualmachineinstance.kubevirt.io/web01 edited</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>virtctl restart web01</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get vmi web01 -o jsonpath=<span class="hljs-string">&#x27;{.spec.domain.memory.guest}&#x27;</span></span><span class="ln out">4Gi</span></code></pre></div>
+<p>The edit changed only the instance. On restart, KubeVirt built a new VMI from the VirtualMachine, which still said 4Gi. Editing the VirtualMachine and restarting kept the change.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Editing the VMI instead of the VM</li>
+<li>Using Always for a VM that must stay stopped during maintenance</li>
+<li>Leaving the guest memory smaller than the application needs</li>
+<li>Ignoring events when a VM stays in Scheduling</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/virtualmachines-vmis-and-run-strategies">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../installing-kubevirt-and-using-virtctl/">Previous: Installing KubeVirt and using virtctl</a> <a href="../vm-disks-datavolumes-and-cdi/">Next: VM disks, DataVolumes and CDI</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

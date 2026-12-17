@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VM snapshots, backup and restore | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Take consistent VM snapshots with CSI, restore and clone them, export disks, and combine snapshots with Velero for real backups. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/vm-snapshots-backup-and-restore/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="VM snapshots, backup and restore | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Take consistent VM snapshots with CSI, restore and clone them, export disks, and combine snapshots with Velero for real backups. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/vm-snapshots-backup-and-restore/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"VM snapshots, backup and restore | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/vm-snapshots-backup-and-restore/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"VM snapshots, backup and restore","description":"Take consistent VM snapshots with CSI, restore and clone them, export disks, and combine snapshots with Velero for real backups.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>VM snapshots, backup and restore</h1><p class="lede">Take consistent VM snapshots with CSI, restore and clone them, export disks, and combine snapshots with Velero for real backups.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Backing up a VM is not the same as backing up a container. The disk holds a running operating system with open files, so how you take the copy matters as much as where you store it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Snapshots with the guest agent</li>
+<li>Restore and clone</li>
+<li>Backups that leave the cluster</li>
+<li>Testing a restore</li>
+</ul>
+<h2 id="snapshots">Snapshots</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">snapshot.kubevirt.io/v1beta1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualMachineSnapshot</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web01-before-upgrade</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">apiGroup:</span> <span class="hljs-string">kubevirt.io</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualMachine</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">web01</span></code></pre></div>
+<p>KubeVirt creates a CSI VolumeSnapshot for each disk. With <code>qemu-guest-agent</code> running, it asks the guest to freeze its file systems briefly, so the snapshot is consistent. Without the agent, the snapshot is only crash consistent, like pulling the power. Applications such as databases need pre and post hooks for a clean state.</p>
+<h2 id="restore">Restore</h2>
+<p>A <code>VirtualMachineRestore</code> object points a VM at a snapshot. The VM must be stopped, and its disks are replaced from the snapshot. To keep the original, create a new VM from the snapshot instead. The snapshot also records the VM definition, so the configuration returns with the data.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Snapshot versus backup</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="62.5" y2="83.3"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Running VM</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Guest agent freeze</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">CSI snapshot</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backup on object storage</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Restore</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Running VM to Guest agent freeze; 2, Guest agent freeze to CSI snapshot; 3, CSI snapshot to Backup on object storage; 4, CSI snapshot to Restore; 5, Backup on object storage to Restore.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Running VM <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> A guest with open files and memory state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Copying the disk while it runs gives a torn copy.</dd></div><div class="dg-item"><dt>Guest agent freeze <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pauses writes for a moment.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without it the snapshot is crash consistent.</dd></div><div class="dg-item"><dt>CSI snapshot <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A fast point in time copy on the same storage.</dd><dd><span class="dg-k">If it fails or is weak:</span> A storage failure removes disk and snapshot together.</dd></div><div class="dg-item"><dt>Backup on object storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A copy in another place, made by Velero or an export.</dd><dd><span class="dg-k">If it fails or is weak:</span> An untested backup is only a hope.</dd></div><div class="dg-item"><dt>Restore <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Returns the VM from a snapshot or backup.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restoring over a running VM can overwrite newer data.</dd></div></dl></figure>
+<h2 id="backups-that-leave-the-cluster">Backups that leave the cluster</h2>
+<p>Velero with the KubeVirt plugin backs up VM objects and, with a CSI data mover, copies volume snapshot data to object storage. <code>VirtualMachineExport</code> serves a disk over HTTP for ad hoc copies. Schedule backups, set retention, and keep at least one copy in another failure domain.</p>
+<h2 id="test-restores">Test restores</h2>
+<p>Schedule a restore into a test namespace each month and boot the VM. Check application data, not only that the VM starts.</p>
+<h2 id="incident-the-backup-on-the-same-pool">Incident: The backup on the same pool</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A storage pool failed and both the disks and snapshots were lost.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get volumesnapshotcontent -o custom-columns=NAME:.metadata.name,POOL:.status.snapshotHandle</span><span class="ln out">NAME             POOL</span><span class="ln out">snapcontent-1   ceph-pool-a/csi-snap-77</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph health</span><span class="ln out">HEALTH_ERR 1 pool inconsistent</span></code></pre></div>
+<p>Every snapshot lived in the same Ceph pool as the disks it protected. The team added Velero backups to object storage in another site and a monthly restore test.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating snapshots as backups</li>
+<li>Taking snapshots without the guest agent for databases</li>
+<li>Never testing a restore</li>
+<li>Restoring over a running VM without a plan</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/vm-snapshots-backup-and-restore">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cpu-memory-hugepages-and-vm-performance/">Previous: CPU, memory, hugepages and VM performance</a> <a href="../operating-kubevirt-monitoring-upgrades-and-troubleshooting/">Next: Operating KubeVirt: monitoring, upgrades and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

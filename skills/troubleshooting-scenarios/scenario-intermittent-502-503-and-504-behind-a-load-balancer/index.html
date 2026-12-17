@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario: intermittent 502, 503 and 504 behind a load balancer | Troubleshooting scenarios | MARGA by EknathaLabs</title>
+<meta name="description" content="Separate the causes of gateway errors: idle timeout and keep alive mismatches, unhealthy targets, slow upstreams, connection limits and deployments that drop connections. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-intermittent-502-503-and-504-behind-a-load-balancer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scenario: intermittent 502, 503 and 504 behind a load balancer | Troubleshooting scenarios">
+<meta property="og:description" content="Separate the causes of gateway errors: idle timeout and keep alive mismatches, unhealthy targets, slow upstreams, connection limits and deployments that drop connections. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-intermittent-502-503-and-504-behind-a-load-balancer/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scenario: intermittent 502, 503 and 504 behind a load balancer | Troubleshooting scenarios","item":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-intermittent-502-503-and-504-behind-a-load-balancer/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scenario: intermittent 502, 503 and 504 behind a load balancer","description":"Separate the causes of gateway errors: idle timeout and keep alive mismatches, unhealthy targets, slow upstreams, connection limits and deployments that drop connections.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Troubleshooting scenarios","url":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Troubleshooting scenarios</a></p><h1>Scenario: intermittent 502, 503 and 504 behind a load balancer</h1><p class="lede">Separate the causes of gateway errors: idle timeout and keep alive mismatches, unhealthy targets, slow upstreams, connection limits and deployments that drop connections.</p><p class="small">6 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A few percent of failed requests are harder to find than a total outage. The status code and who produced it tell you which hop is unhappy.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What 502, 503 and 504 each suggest</li>
+<li>Who generated the error: client, balancer or backend</li>
+<li>Keep alive and idle timeout mismatches</li>
+<li>Health checks, draining and deployments</li>
+<li>Capacity: connection limits and queues</li>
+</ul>
+<h2 id="the-codes">The codes</h2>
+<p>A 502 means the balancer got an invalid or no response from a backend, often because a connection was closed. A 503 means no healthy backend was available or the service was overloaded and refused work. A 504 means the backend did not answer within the timeout. Treat the code as a pointer, not as proof.</p>
+<h2 id="who-produced-it">Who produced it</h2>
+<p>Read the balancer access log fields that show the balancer status, the backend status and the timings. If the balancer status is 502 and the backend status is empty, the backend never answered. If both are present, the backend itself returned the error. Logs on both sides, joined by a request id, remove the guesswork.</p>
+<h2 id="keep-alive">Keep alive</h2>
+<p>If the balancer reuses a connection that the backend has already closed because of its own idle timeout, the next request fails with a 502 at random. The rule is that the backend idle timeout must be longer than the balancer idle timeout. Check both settings and make the application server follow the rule.</p>
+<h2 id="health-and-draining">Health and draining</h2>
+<p>During a deployment, a pod that is stopped while still in the target list receives requests that fail. Use readiness checks, a preStop delay so that the endpoint is removed first, and connection draining on the balancer. Ask whether the errors line up with deployment times.</p>
+<h2 id="capacity">Capacity</h2>
+<p>A backend that reaches its worker or connection limit queues requests, and the balancer times out. Look at saturation: active connections, thread pool use and queue length. Scale out, add a limit that fails fast with a clear 503 or find the slow dependency that holds the workers.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Scenario: intermittent 502, 503 and 504 behind a load balancer</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Client</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Load balancer</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backend pods</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Dependency</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Client to Load balancer; 2, Load balancer to Backend pods; 3, Backend pods to Dependency.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Request id.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retries.</dd></div><div class="dg-item"><dt>Load balancer <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Idle timeout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reuse closed.</dd></div><div class="dg-item"><dt>Backend pods <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Keep alive.</dd><dd><span class="dg-k">If it fails or is weak:</span> Closes early.</dd></div><div class="dg-item"><dt>Dependency <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Slow call.</dd><dd><span class="dg-k">If it fails or is weak:</span> Holds workers.</dd></div></dl></figure>
+<h2 id="incident-random-502s-every-few-minutes">Incident: Random 502s every few minutes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>About half a percent of requests returned 502 with no pattern in the application logs.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep <span class="hljs-string">&#x27; 502 &#x27;</span> lb-access.log | <span class="hljs-built_in">head</span> -1</span><span class="ln out">2026-11-12T10:14:03Z lb-1 502 - 0.001 backend=10.2.4.17:8080 error=connection closed</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -E <span class="hljs-string">&quot;keepalive_timeout|idle_timeout&quot;</span> app.conf lb.conf</span><span class="ln out">app.conf: keepalive_timeout 5s;</span><span class="ln out">lb.conf:  idle_timeout 60s;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The application server closed idle connections after five seconds, while the balancer kept them for sixty. Whenever a request was sent on a connection that had just been closed, the balancer logged a 502 with no backend status. The team set the application keep alive to seventy five seconds, longer than the balancer, and the errors stopped. They added the rule to the service template.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Backend idle timeout shorter than the balancer</li>
+<li>Stopping pods before they leave the target list</li>
+<li>No request id across hops</li>
+<li>Retrying without limits</li>
+<li>Treating every 5xx as an application bug</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/troubleshooting-scenarios/scenario-intermittent-502-503-and-504-behind-a-load-balancer">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/troubleshooting-scenarios">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scenario-dns-and-service-discovery-failures/">Previous: Scenario: DNS and service discovery failures</a> <a href="../scenario-slower-after-a-deploy-pools-gc-locks-and-neighbours/">Next: Scenario: slower after a deploy: pools, garbage collection, locks and neighbours</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

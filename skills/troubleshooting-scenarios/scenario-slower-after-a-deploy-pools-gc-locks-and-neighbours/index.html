@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario: slower after a deploy: pools, garbage collection, locks and neighbours | Troubleshooting scenarios | MARGA by EknathaLabs</title>
+<meta name="description" content="Find the cause of a latency regression by comparing before and after: dependency calls, connection pools, garbage collection, lock contention, cache hit rate and noisy neighbours. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-slower-after-a-deploy-pools-gc-locks-and-neighbours/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scenario: slower after a deploy: pools, garbage collection, locks and neighbours | Troubleshooting scenarios">
+<meta property="og:description" content="Find the cause of a latency regression by comparing before and after: dependency calls, connection pools, garbage collection, lock contention, cache hit rate and noisy neighbours. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-slower-after-a-deploy-pools-gc-locks-and-neighbours/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scenario: slower after a deploy: pools, garbage collection, locks and neighbours | Troubleshooting scenarios","item":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-slower-after-a-deploy-pools-gc-locks-and-neighbours/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scenario: slower after a deploy: pools, garbage collection, locks and neighbours","description":"Find the cause of a latency regression by comparing before and after: dependency calls, connection pools, garbage collection, lock contention, cache hit rate and noisy neighbours.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Troubleshooting scenarios","url":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Troubleshooting scenarios</a></p><h1>Scenario: slower after a deploy: pools, garbage collection, locks and neighbours</h1><p class="lede">Find the cause of a latency regression by comparing before and after: dependency calls, connection pools, garbage collection, lock contention, cache hit rate and noisy neighbours.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Latency regressions are rarely a single slow line. They are usually a queue somewhere that filled. The job is to find the queue by looking at where time is spent.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Define the regression with percentiles and a baseline</li>
+<li>Where the time goes: traces and breakdowns</li>
+<li>Connection pools and thread pools</li>
+<li>Garbage collection and memory behaviour</li>
+<li>Locks, caches and noisy neighbours</li>
+</ul>
+<h2 id="define-it">Define it</h2>
+<p>Compare the same endpoint before and after, at the same traffic level, using p50, p95 and p99. A change only in the tail points to queuing or pauses. A change in the median points to more work per request. Check traffic first, because a surge can look like a regression.</p>
+<h2 id="where-time-goes">Where time goes</h2>
+<p>Use a trace for a slow request and read the spans: time in the application, in each dependency and waiting. If there is a gap between spans, the request was waiting for a thread, a connection or the scheduler. Compare a slow and a fast trace side by side, and look for the new call or the call that became slower.</p>
+<h2 id="pools">Pools</h2>
+<p>A connection pool or thread pool that is too small makes requests wait, and one that is too large overloads the database. Look at pool wait time, active and idle counts and rejected requests. A new feature that holds a connection longer, or a leak that never returns one, drains the pool and latency rises with load.</p>
+<h2 id="garbage-collection">Garbage collection</h2>
+<p>In managed runtimes, long or frequent pauses add to the tail. Check pause time and frequency, heap size against the container limit, and allocation rate. A deployment that increased object creation or reduced the heap can move the application into constant collection. Fix allocation or sizing, not the symptom.</p>
+<h2 id="locks-caches-and-neighbours">Locks, caches and neighbours</h2>
+<p>A new lock in a hot path serialises requests. A cache key change can drop the hit rate to near zero and send all load to the database. A noisy neighbour on the same node can take CPU or disk, which shows as throttling or steal time. Check each with a metric before changing code.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Scenario: slower after a deploy: pools, garbage collection, locks and neighbours</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Before and after</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Trace breakdown</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pools and GC</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Dependencies</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Before and after to Trace breakdown; 2, Trace breakdown to Pools and GC; 3, Pools and GC to Dependencies.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Before and after <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Same traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Surge.</dd></div><div class="dg-item"><dt>Trace breakdown <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Where time goes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Gaps.</dd></div><div class="dg-item"><dt>Pools and GC <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Waiting.</dd><dd><span class="dg-k">If it fails or is weak:</span> Exhausted.</dd></div><div class="dg-item"><dt>Dependencies <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Cache and DB.</dd><dd><span class="dg-k">If it fails or is weak:</span> Miss.</dd></div></dl></figure>
+<h2 id="incident-p99-tripled-after-a-harmless-change">Incident: p99 tripled after a harmless change</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A release that changed only a cache key format made the 99th percentile latency three times worse.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:9090/metrics | grep -E <span class="hljs-string">&quot;cache_(hits|misses)_total&quot;</span></span><span class="ln out">cache_hits_total 1204</span><span class="ln out">cache_misses_total 98233</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The new key format did not match the keys already stored, and a bug added a random part to each key, so almost every lookup missed and went to the database. The database became the queue, and the tail latency rose. The team fixed the key, warmed the cache before the next release and added hit rate to the deployment checks and an alert on a sudden drop.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Comparing at different traffic levels</li>
+<li>Looking only at averages</li>
+<li>Ignoring pool wait time</li>
+<li>Changing code before measuring</li>
+<li>Not checking cache hit rate after key changes</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/troubleshooting-scenarios/scenario-slower-after-a-deploy-pools-gc-locks-and-neighbours">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/troubleshooting-scenarios">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scenario-intermittent-502-503-and-504-behind-a-load-balancer/">Previous: Scenario: intermittent 502, 503 and 504 behind a load balancer</a> <a href="../scenario-cloud-api-failures-access-denied-quotas-and-throttling/">Next: Scenario: cloud API failures: access denied, quotas and throttling</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

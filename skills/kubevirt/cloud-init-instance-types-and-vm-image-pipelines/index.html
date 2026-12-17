@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud-init, instance types and VM image pipelines | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure a VM on first boot with cloud-init, size VMs with instance types and preferences, and build a repeatable image pipeline. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/cloud-init-instance-types-and-vm-image-pipelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Cloud-init, instance types and VM image pipelines | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Configure a VM on first boot with cloud-init, size VMs with instance types and preferences, and build a repeatable image pipeline. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/cloud-init-instance-types-and-vm-image-pipelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Cloud-init, instance types and VM image pipelines | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/cloud-init-instance-types-and-vm-image-pipelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Cloud-init, instance types and VM image pipelines","description":"Configure a VM on first boot with cloud-init, size VMs with instance types and preferences, and build a repeatable image pipeline.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>Cloud-init, instance types and VM image pipelines</h1><p class="lede">Configure a VM on first boot with cloud-init, size VMs with instance types and preferences, and build a repeatable image pipeline.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A VM you configured by hand is a pet. A VM built from an image, an instance type and a cloud-init file can be recreated at any time.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Cloud-init volumes and what they can set</li>
+<li>Instance types and preferences</li>
+<li>Building and testing golden images</li>
+<li>Keeping secrets out of userData</li>
+</ul>
+<h2 id="cloud-init">Cloud-init</h2>
+<p>Most Linux cloud images run cloud-init at first boot. In KubeVirt, a <code>cloudInitNoCloud</code> volume carries the data as a small disk. Typical settings are a user, an SSH key, package installs and commands.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-attr">volumes:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">cloudinit</span>
+          <span class="hljs-attr">cloudInitNoCloud:</span>
+            <span class="hljs-attr">userData:</span> <span class="hljs-string">|
+              #cloud-config
+              users:
+                - name: ops
+                  ssh_authorized_keys:
+                    - ssh-ed25519 AAAAC3Nza... ops@example
+              package_update: true
+              packages:
+                - qemu-guest-agent
+              runcmd:
+                - systemctl enable --now qemu-guest-agent</span></code></pre></div>
+<p>Install <code>qemu-guest-agent</code> in every image. KubeVirt uses it for the guest IP, clean shutdown and filesystem freeze for snapshots.</p>
+<h2 id="instance-types-and-preferences">Instance types and preferences</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">instancetype.kubevirt.io/v1beta1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VirtualMachineClusterInstancetype</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">medium</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">cpu:</span>
+    <span class="hljs-attr">guest:</span> <span class="hljs-number">4</span>
+  <span class="hljs-attr">memory:</span>
+    <span class="hljs-attr">guest:</span> <span class="hljs-string">8Gi</span></code></pre></div>
+<p>A VM references it with <code>spec.instancetype.name: medium</code>. A <code>VirtualMachinePreference</code> sets device defaults such as the disk bus and network model. Changing sizes then means choosing another type, not editing CPU and memory in every VM.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A VM assembled from reusable parts</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="87.5" y2="50.0"/><line x1="37.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="87.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Golden image</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Instance type</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Preference</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cloud-init data</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">VirtualMachine</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Golden image to VirtualMachine; 2, Instance type to VirtualMachine; 3, Preference to VirtualMachine; 4, Cloud-init data to VirtualMachine.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Golden image <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The operating system disk, built and tested once.</dd><dd><span class="dg-k">If it fails or is weak:</span> An untested image breaks every VM cloned from it.</dd></div><div class="dg-item"><dt>Instance type <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> CPU and memory such as medium.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing it affects VMs created later, not running ones.</dd></div><div class="dg-item"><dt>Preference <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Disk bus, NIC model and other device defaults.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong bus can stop Windows booting.</dd></div><div class="dg-item"><dt>Cloud-init data <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Users, keys and first-boot commands.</dd><dd><span class="dg-k">If it fails or is weak:</span> Secrets in userData are readable by anyone who can read the VM.</dd></div><div class="dg-item"><dt>VirtualMachine <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The result: a consistent, repeatable VM.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drift returns if people log in and change it by hand.</dd></div></dl></figure>
+<h2 id="image-pipelines">Image pipelines</h2>
+<p>Build images with a tool such as Packer or a CI job: start from a vendor cloud image, apply updates, install the guest agent, test boot in a throwaway VM, then publish the disk to a registry or PVC. Version the images and keep the last few.</p>
+<h2 id="secrets">Secrets</h2>
+<p>Do not put passwords or tokens in <code>userData</code>. Use a Secret referenced by <code>userDataSecretRef</code>, or fetch secrets at runtime from a manager such as Vault.</p>
+<h2 id="incident-fifty-different-sizes">Incident: Fifty different sizes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A capacity review found VMs with 3, 5 and 7 CPUs and no pattern.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get vm -o custom-columns=NAME:.metadata.name,CPU:.spec.template.spec.domain.cpu.cores</span><span class="ln out">NAME    CPU</span><span class="ln out">app01   3</span><span class="ln out">app02   5</span><span class="ln out">app03   7</span></code></pre></div>
+<p>Every VM was created by copying a nearby manifest and editing numbers. The team defined small, medium and large instance types, migrated VMs to them at their next restart, and sizing reviews became a single table.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Building images by logging in and installing things</li>
+<li>Leaving qemu-guest-agent out of the image</li>
+<li>Putting secrets in userData</li>
+<li>Expecting an instance type change to resize a running VM</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/cloud-init-instance-types-and-vm-image-pipelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vm-networking-masquerade-bridge-and-multus/">Previous: VM networking: masquerade, bridge and Multus</a> <a href="../live-migration-node-drains-and-eviction/">Next: Live migration, node drains and eviction</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

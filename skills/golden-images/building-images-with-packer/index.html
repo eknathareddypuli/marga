@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building images with Packer | Golden OS images | MARGA by EknathaLabs</title>
+<meta name="description" content="Write a repeatable image build with Packer: sources, builders, provisioners and post-processors, and run the same template for several platforms. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/golden-images/building-images-with-packer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Building images with Packer | Golden OS images">
+<meta property="og:description" content="Write a repeatable image build with Packer: sources, builders, provisioners and post-processors, and run the same template for several platforms. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/golden-images/building-images-with-packer/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Building images with Packer | Golden OS images","item":"https://marga.eknathalabs.com/skills/golden-images/building-images-with-packer/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Building images with Packer","description":"Write a repeatable image build with Packer: sources, builders, provisioners and post-processors, and run the same template for several platforms.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Golden OS images","url":"https://marga.eknathalabs.com/skills/golden-images/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Golden OS images</a></p><h1>Building images with Packer</h1><p class="lede">Write a repeatable image build with Packer: sources, builders, provisioners and post-processors, and run the same template for several platforms.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Packer is a tool that builds machine images from a template. You describe a source image, the steps to run on it and where to save the result, and Packer starts a temporary machine, runs your steps, captures the disk and removes the temporary machine. Because it is code, the build can be reviewed, repeated and run by a pipeline.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Sources, builds, provisioners and post-processors</li>
+<li>Using one template for several platforms</li>
+<li>Pinning the base image and versions</li>
+<li>Keeping builds repeatable</li>
+<li>Where to run builds</li>
+</ul>
+<h2 id="the-parts-of-a-template">The parts of a template</h2>
+<p>A modern Packer template is written in HCL. A <strong>source</strong> says where to start and what kind of image to make, for example an Amazon Linux AMI, an Azure image or a local ISO for a virtual machine. A <strong>build</strong> block connects sources to steps. <strong>Provisioners</strong> are the steps: shell scripts, Ansible runs or file copies. <strong>Post-processors</strong> act on the result, for instance to write a manifest or compress a file.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">packer {
+  required_plugins {
+<span class="hljs-attr">    amazon</span> = {
+<span class="hljs-attr">      version</span> = <span class="hljs-string">&quot;&gt;= 1.3.0&quot;</span>
+<span class="hljs-attr">      source</span>  = <span class="hljs-string">&quot;github.com/hashicorp/amazon&quot;</span>
+    }
+  }
+}
+
+source <span class="hljs-string">&quot;amazon-ebs&quot;</span> <span class="hljs-string">&quot;base&quot;</span> {
+<span class="hljs-attr">  region</span>        = <span class="hljs-string">&quot;eu-west-1&quot;</span>
+<span class="hljs-attr">  instance_type</span> = <span class="hljs-string">&quot;t3.small&quot;</span>
+<span class="hljs-attr">  source_ami</span>    = <span class="hljs-string">&quot;ami-0123456789abcdef0&quot;</span>
+<span class="hljs-attr">  ssh_username</span>  = <span class="hljs-string">&quot;ec2-user&quot;</span>
+<span class="hljs-attr">  ami_name</span>      = <span class="hljs-string">&quot;web-base-{{timestamp}}&quot;</span>
+}
+
+build {
+<span class="hljs-attr">  sources</span> = [<span class="hljs-string">&quot;source.amazon-ebs.base&quot;</span>]
+
+  provisioner <span class="hljs-string">&quot;shell&quot;</span> {
+<span class="hljs-attr">    script</span> = <span class="hljs-string">&quot;scripts/harden.sh&quot;</span>
+  }
+
+  post-processor <span class="hljs-string">&quot;manifest&quot;</span> {
+<span class="hljs-attr">    output</span> = <span class="hljs-string">&quot;manifest.json&quot;</span>
+  }
+}</code></pre></div>
+<h2 id="one-template-several-platforms">One template, several platforms</h2>
+<p>Add more sources to the same build and Packer produces one image per platform from the same steps: an AMI for AWS, a managed image for Azure, a template for VMware, a qcow2 disk for KVM or bare metal. The provisioning scripts stay the same, so the machines behave the same wherever they run. Platform specific steps, such as installing a cloud agent, can be limited to one source.</p>
+<h2 id="pin-and-keep-repeatable">Pin and keep repeatable</h2>
+<p>Pin everything that can move: the base image ID, the plugin versions and package versions where it matters. If a build pulls the latest of everything, two builds a week apart differ even though the template did not change. Make provisioning scripts idempotent, so a partly failed run can be repeated. Write the build number, source commit and build date into the image tags and into a file in the image.</p>
+<h2 id="where-builds-run">Where builds run</h2>
+<p>Run builds in CI, not on a laptop. A pipeline gives you logs, a clean runner, controlled credentials and a record of who triggered what. Use short lived cloud credentials for the build, and make sure the temporary build machine is in a locked down network and is always cleaned up, even on failure. Orphaned build machines cost money and can expose a build time secret.</p>
+<h2 id="alternatives">Alternatives</h2>
+<p>Cloud providers offer native builders such as EC2 Image Builder and Azure Image Builder. They suit teams that live in one cloud. Packer suits teams that need the same recipe across clouds and on premises. The concepts, source, steps, test, publish, are the same.</p>
+<h2 id="how-the-parts-fit">How the parts fit</h2>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A Packer build</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Source</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Provisioners</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Temporary machine</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Output</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Source to Provisioners; 2, Provisioners to Temporary machine; 3, Temporary machine to Output.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Source <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Pinned base image.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using latest.</dd></div><div class="dg-item"><dt>Provisioners <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Idempotent scripts or Ansible.</dd><dd><span class="dg-k">If it fails or is weak:</span> Steps that fail on rerun.</dd></div><div class="dg-item"><dt>Temporary machine <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Captured then deleted.</dd><dd><span class="dg-k">If it fails or is weak:</span> Left running.</dd></div><div class="dg-item"><dt>Output <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Image ID, tags and manifest.</dd><dd><span class="dg-k">If it fails or is weak:</span> No commit recorded.</dd></div></dl></figure>
+<h2 id="incident-the-image-nobody-could-rebuild">Incident: The image nobody could rebuild</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new region needed the production image and the only copy was a hand made one.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws ec2 describe-images --image-ids ami-0aa11bb22cc33dd44 --query <span class="hljs-string">&#x27;Images[0].Name&#x27;</span></span><span class="ln out">&quot;prod-web-final-FINAL-2&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> image-build/</span><span class="ln out">ls: cannot access 'image-build/': No such file or directory</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The image had been made by hand, so no one knew what it held. The team captured its package list, wrote a Packer template that produced the same result, tagged builds with the commit and date, and ran it from CI. The next region took one pipeline run.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Building images by hand on a laptop and keeping no template.</li>
+<li>Using latest base images and unpinned plugins so builds drift.</li>
+<li>Leaving build machines and credentials behind after a failed run.</li>
+<li>Writing provisioning scripts that fail when run twice.</li>
+<li>Not recording the commit and build date inside the image.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/golden-images/building-images-with-packer">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/golden-images">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../what-a-golden-image-is-and-when-not-to-use-one/">Previous: What a golden image is and when not to use one</a> <a href="../hardening-a-base-image/">Next: Hardening a base image</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

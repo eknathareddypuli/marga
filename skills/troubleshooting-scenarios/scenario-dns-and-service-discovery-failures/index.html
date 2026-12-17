@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario: DNS and service discovery failures | Troubleshooting scenarios | MARGA by EknathaLabs</title>
+<meta name="description" content="Diagnose name resolution problems in Kubernetes and cloud networks: CoreDNS health, search domains and ndots, conntrack races, caching and private zones. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-dns-and-service-discovery-failures/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scenario: DNS and service discovery failures | Troubleshooting scenarios">
+<meta property="og:description" content="Diagnose name resolution problems in Kubernetes and cloud networks: CoreDNS health, search domains and ndots, conntrack races, caching and private zones. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-dns-and-service-discovery-failures/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scenario: DNS and service discovery failures | Troubleshooting scenarios","item":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/scenario-dns-and-service-discovery-failures/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scenario: DNS and service discovery failures","description":"Diagnose name resolution problems in Kubernetes and cloud networks: CoreDNS health, search domains and ndots, conntrack races, caching and private zones.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Troubleshooting scenarios","url":"https://marga.eknathalabs.com/skills/troubleshooting-scenarios/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Troubleshooting scenarios</a></p><h1>Scenario: DNS and service discovery failures</h1><p class="lede">Diagnose name resolution problems in Kubernetes and cloud networks: CoreDNS health, search domains and ndots, conntrack races, caching and private zones.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>It is always DNS is a joke because it is often true. A slow or failing lookup looks like a slow or failing application, so test resolution early.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How a name is resolved in a pod</li>
+<li>Search domains, ndots and extra queries</li>
+<li>CoreDNS: health, scaling and upstreams</li>
+<li>Intermittent failures and timeouts</li>
+<li>Private zones and split horizon in clouds</li>
+</ul>
+<h2 id="resolution-in-a-pod">Resolution in a pod</h2>
+<p>A pod uses the resolver settings in resolv.conf, which point to the cluster DNS service and list search domains. A short name such as db is tried with each search suffix before the name is tried as it is. The first answer is used, and the results may be cached by the client or by a node level cache.</p>
+<h2 id="search-domains-and-ndots">Search domains and ndots</h2>
+<p>The ndots option says how many dots a name needs before it is tried as absolute. With the default of five, a name such as api.example.com is first tried with several cluster suffixes, producing several failed queries per lookup. This adds latency and load. Use a trailing dot for external names, or lower ndots for such workloads.</p>
+<h2 id="coredns">CoreDNS</h2>
+<p>CoreDNS serves cluster names and forwards others to upstream resolvers. Watch its request rate, error codes, latency and cache hit rate. Scale it with the cluster, run a node local cache to cut cross node traffic and make sure that the upstream is reachable from the nodes. A crash loop in CoreDNS breaks every service that resolves names.</p>
+<h2 id="intermittent-failures">Intermittent failures</h2>
+<p>Occasional five second delays can come from lost UDP packets, connection tracking races on busy nodes, or a single bad upstream among several. Check the packet counters and conntrack insert failures, test with tcp and udp, and query each upstream directly. A node local cache or using tcp for retries often reduces the problem.</p>
+<h2 id="private-zones">Private zones</h2>
+<p>In clouds a private zone returns internal addresses only to linked networks. A query from an unlinked network, or from a pod that forwards to a public resolver, gets the public answer or none. Check which resolver the workload actually uses, and whether the zone is linked and has a rule for the right network.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Scenario: DNS and service discovery failures</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod resolver</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Node cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CoreDNS</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-external" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Upstream and zones</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Pod resolver to Node cache; 2, Node cache to CoreDNS; 3, CoreDNS to Upstream and zones.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pod resolver <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Search and ndots.</dd><dd><span class="dg-k">If it fails or is weak:</span> Extra queries.</dd></div><div class="dg-item"><dt>Node cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Local answers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale.</dd></div><div class="dg-item"><dt>CoreDNS <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Cluster names.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overload.</dd></div><div class="dg-item"><dt>Upstream and zones <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> External names.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong view.</dd></div></dl></figure>
+<h2 id="incident-slow-calls-to-a-payment-provider">Incident: Slow calls to a payment provider</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Calls to an external API took five seconds in about one case in twenty.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/checkout -n shop -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln out">search shop.svc.cluster.local svc.cluster.local cluster.local</span><span class="ln out">nameserver 10.96.0.10</span><span class="ln out">options ndots:5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/checkout -n shop -- sh -c <span class="hljs-string">&quot;time getent hosts api.partner.example&quot;</span></span><span class="ln out">203.0.113.20 api.partner.example</span><span class="ln out">real 0m5.010s</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Each lookup of the external name first tried the cluster suffixes, and some of those queries were lost on a busy node, so the resolver waited for its five second timeout before retrying. The team lowered ndots for that workload, used a fully qualified name, enabled a node local cache and added an alert on the CoreDNS latency. The slow calls disappeared.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Not testing DNS first in a slow service</li>
+<li>Default ndots for workloads that call external names</li>
+<li>Under sized CoreDNS</li>
+<li>Ignoring packet loss on a busy node</li>
+<li>Assuming the private zone is linked</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/troubleshooting-scenarios/scenario-dns-and-service-discovery-failures">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/troubleshooting-scenarios">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scenario-pods-that-will-not-start-pending-image-pull-and-crash-loops/">Previous: Scenario: pods that will not start: Pending, image pull and crash loops</a> <a href="../scenario-intermittent-502-503-and-504-behind-a-load-balancer/">Next: Scenario: intermittent 502, 503 and 504 behind a load balancer</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

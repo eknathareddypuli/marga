@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capstone: from commit to a signed, released image | Golden OS images | MARGA by EknathaLabs</title>
+<meta name="description" content="Design a pipeline that turns a commit into a tested, scanned, signed and promoted image, with rollback and cleanup, and explain each decision. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/golden-images/capstone-commit-to-signed-released-image/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Capstone: from commit to a signed, released image | Golden OS images">
+<meta property="og:description" content="Design a pipeline that turns a commit into a tested, scanned, signed and promoted image, with rollback and cleanup, and explain each decision. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/golden-images/capstone-commit-to-signed-released-image/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Capstone: from commit to a signed, released image | Golden OS images","item":"https://marga.eknathalabs.com/skills/golden-images/capstone-commit-to-signed-released-image/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Capstone: from commit to a signed, released image","description":"Design a pipeline that turns a commit into a tested, scanned, signed and promoted image, with rollback and cleanup, and explain each decision.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Golden OS images","url":"https://marga.eknathalabs.com/skills/golden-images/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Golden OS images</a></p><h1>Capstone: from commit to a signed, released image</h1><p class="lede">Design a pipeline that turns a commit into a tested, scanned, signed and promoted image, with rollback and cleanup, and explain each decision.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>This capstone joins the earlier lessons into one design. You will describe a pipeline for a fleet of Linux servers that runs in a cloud and in a datacentre, and check that every stage has a gate, evidence and an owner. Treat it as a design review you could present to a team.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Putting the stages in order</li>
+<li>Choosing the evidence each stage produces</li>
+<li>Deciding what blocks a release</li>
+<li>Planning rollout, rollback and cleanup</li>
+<li>Reviewing the design for silent failures</li>
+</ul>
+<h2 id="the-brief">The brief</h2>
+<p>Your company runs 400 Linux servers: 300 virtual machines in a cloud and 100 physical servers in a datacentre. Today images are built by hand and patching takes weeks. You must design a pipeline that builds one hardened image for both, produces a trustworthy record of what is in it, and lets the team patch the whole fleet in days.</p>
+<h2 id="the-stages">The stages</h2>
+<ol>
+<li><strong>Trigger.</strong> A reviewed change to the template, scripts or base image pin starts a build. A weekly schedule rebuilds to pick up fixes.</li>
+<li><strong>Build.</strong> Packer builds from pinned inputs on a clean runner, producing a cloud image and a raw disk for bare metal from the same steps.</li>
+<li><strong>Harden and test.</strong> The hardening script runs, then configuration tests and an application smoke test on a fresh machine for each platform.</li>
+<li><strong>Scan and record.</strong> Generate an SBOM, scan for known flaws and save the benchmark report.</li>
+<li><strong>Sign.</strong> The pipeline signs the image and stores provenance linking it to the commit and runner.</li>
+<li><strong>Promote.</strong> Dev, then staging, then production, moving the same artifact through tags.</li>
+<li><strong>Roll out.</strong> Waves with health checks and automatic stop, one rack or zone at a time.</li>
+<li><strong>Observe and clean.</strong> Drift checks, usage reports, deprecation and deletion with owners.</li>
+</ol>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Image pipeline gates</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Commit</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Build and harden</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Test and scan</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Sign and promote</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Roll out</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Commit to Build and harden; 2, Build and harden to Test and scan; 3, Test and scan to Sign and promote; 4, Sign and promote to Roll out.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Commit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A reviewed change or schedule.</dd><dd><span class="dg-k">If it fails or is weak:</span> Direct pushes to the template.</dd></div><div class="dg-item"><dt>Build and harden <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pinned inputs, hardened result.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unpinned base.</dd></div><div class="dg-item"><dt>Test and scan <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Tests, SBOM and scan saved.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping tests under pressure.</dd></div><div class="dg-item"><dt>Sign and promote <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Signature and tag change.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rebuilding per environment.</dd></div><div class="dg-item"><dt>Roll out <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Waves, health checks, rollback.</dd><dd><span class="dg-k">If it fails or is weak:</span> All hosts at once.</dd></div></dl></figure>
+<h2 id="your-tasks">Your tasks</h2>
+<ul>
+<li>List the evidence each stage produces and where it is stored.</li>
+<li>State exactly which failures block promotion.</li>
+<li>Decide how a critical vulnerability changes the schedule.</li>
+<li>Explain how bare metal hosts take the image: through MAAS or Ironic, writing a raw image and running cloud-init.</li>
+<li>Plan the first rollout wave and the rollback trigger.</li>
+<li>Say which people may approve, publish and use images.</li>
+<li>Write the retention rule.</li>
+</ul>
+<h2 id="review-questions">Review questions</h2>
+<p>Ask of every stage: what if it fails silently, who finds out, and what is the evidence that it ran? A pipeline that cannot answer these is a script, not a control. Finish with a one page summary a new engineer could read in ten minutes.</p>
+<h2 id="incident-three-bad-images-that-never-reached-a-host">Incident: Three bad images that never reached a host</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new pipeline stopped three faulty images in its first month.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pipeline report --last 30d</span><span class="ln out">builds: 14  promoted: 11  blocked: 3</span><span class="ln out">blocked: smoke-test (2), critical-cve (1)</span><span class="ln out">hosts affected by blocked images: 0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Two images failed the application smoke test and one carried a critical vulnerability found by the scan. Before the pipeline, all three would have reached production because the checks were manual and rarely run. The record also made the monthly review short, since every decision had evidence.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Designing stages with no gate or no owner.</li>
+<li>Using separate builds for cloud and datacentre that drift apart.</li>
+<li>Letting a pipeline run with no record of what it produced.</li>
+<li>Treating the capstone as a diagram only, with no failure cases.</li>
+<li>Forgetting retention and cleanup in the design.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/golden-images/capstone-commit-to-signed-released-image">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/golden-images">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../image-sprawl-retention-and-cost/">Previous: Image sprawl, retention and cost</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model evaluation, A/B tests and shadow deployments | MLOps: machine learning in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Judge a model with offline metrics, slices, shadow traffic and controlled online experiments, and decide when to ship or roll back. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/mlops/model-evaluation-ab-tests-and-shadow-deployments/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Model evaluation, A/B tests and shadow deployments | MLOps: machine learning in production">
+<meta property="og:description" content="Judge a model with offline metrics, slices, shadow traffic and controlled online experiments, and decide when to ship or roll back. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/mlops/model-evaluation-ab-tests-and-shadow-deployments/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Model evaluation, A/B tests and shadow deployments | MLOps: machine learning in production","item":"https://marga.eknathalabs.com/skills/mlops/model-evaluation-ab-tests-and-shadow-deployments/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Model evaluation, A/B tests and shadow deployments","description":"Judge a model with offline metrics, slices, shadow traffic and controlled online experiments, and decide when to ship or roll back.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"MLOps: machine learning in production","url":"https://marga.eknathalabs.com/skills/mlops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">MLOps: machine learning in production</a></p><h1>Model evaluation, A/B tests and shadow deployments</h1><p class="lede">Judge a model with offline metrics, slices, shadow traffic and controlled online experiments, and decide when to ship or roll back.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Shipping a model is a change to a live system, so it deserves the same discipline as any release. The extra difficulty is that quality is statistical and can differ between groups of users.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choosing metrics that match the goal</li>
+<li>Slice analysis and fairness checks</li>
+<li>Shadow deployments</li>
+<li>A/B tests, guardrails and rollback</li>
+</ul>
+<h2 id="metrics-and-slices">Metrics and slices</h2>
+<p>Pick a primary metric tied to the business goal and add guardrails such as latency, cost and error rate. Overall averages hide problems, so compute metrics by <strong>slice</strong>: new versus returning users, region, device, language and rare classes.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> pandas <span class="hljs-keyword">as</span> pd
+df = pd.read_parquet(<span class="hljs-string">&quot;eval_predictions.parquet&quot;</span>)
+by_slice = df.groupby(<span class="hljs-string">&quot;segment&quot;</span>).apply(<span class="hljs-keyword">lambda</span> g: (g.pred == g.label).mean())
+<span class="hljs-built_in">print</span>(by_slice.sort_values().head())</code></pre></div>
+<h2 id="shadow-deployment">Shadow deployment</h2>
+<p>In <strong>shadow mode</strong> the new model receives a copy of live requests, but its output is not used. Compare outputs, latency and errors with the current model. This catches crashes, performance problems and surprising predictions without risking users.</p>
+<h2 id="online-experiments">Online experiments</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">experiment:</span> <span class="hljs-string">ranker-v7</span>
+<span class="hljs-attr">split:</span> {<span class="hljs-attr">control:</span> <span class="hljs-number">90</span>, <span class="hljs-attr">treatment:</span> <span class="hljs-number">10</span>}
+<span class="hljs-attr">primary_metric:</span> <span class="hljs-string">purchase_rate</span>
+<span class="hljs-attr">guardrails:</span> {<span class="hljs-attr">p95_latency_ms:</span> <span class="hljs-string">&quot;&lt;= 250&quot;</span>, <span class="hljs-attr">error_rate:</span> <span class="hljs-string">&quot;&lt;= 0.5%&quot;</span>}
+<span class="hljs-attr">min_duration_days:</span> <span class="hljs-number">14</span>
+<span class="hljs-attr">stop_rules:</span> {<span class="hljs-attr">guardrail_breach:</span> <span class="hljs-string">abort</span>}</code></pre></div>
+<p>Decide the duration and sample size before starting, so you do not stop when the numbers look good. Random assignment must be stable per user. Watch guardrails continuously and abort on a breach. After a win, ramp up gradually and keep the old model available for quick rollback.</p>
+<h2 id="record">Record</h2>
+<p>Store the evaluation report with the model version, data version and decision. This helps future reviews and audits.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Model evaluation, A/B tests and shadow deployments fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Metrics and slices</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Shadow deployment</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Online experiments</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Record</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Metrics and slices to Shadow deployment; 2, Shadow deployment to Online experiments; 3, Online experiments to Record.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Metrics and slices <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Pick a primary metric tied to the business goal and add guardrails such as latency, cost and error rate.</dd><dd><span class="dg-k">If it fails or is weak:</span> Judging only by overall averages.</dd></div><div class="dg-item"><dt>Shadow deployment <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> In shadow mode the new model receives a copy of live requests, but its output is not used.</dd><dd><span class="dg-k">If it fails or is weak:</span> This catches crashes, performance problems and surprising predictions without risking users.</dd></div><div class="dg-item"><dt>Online experiments <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Decide the duration and sample size before starting, so you do not stop when the numbers look good.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stopping an experiment when it first looks good.</dd></div><div class="dg-item"><dt>Record <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Store the evaluation report with the model version, data version and decision.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-better-on-average-worse-for-new-users">Incident: Better on average, worse for new users</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A model improved overall metrics but hurt a user segment.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">overall conversion: +1.8%</span><span class="ln out">new users: -6.2%</span><span class="ln out">returning users: +3.1%</span></code></pre></div>
+<p>The model relied on purchase history that new users did not have. The overall average hid the drop because new users were a minority. The team added a slice report to every evaluation and a fallback model for users with no history.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Judging only by overall averages</li>
+<li>Stopping an experiment when it first looks good</li>
+<li>No guardrail metrics</li>
+<li>No way to roll back quickly</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/mlops/model-evaluation-ab-tests-and-shadow-deployments">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/mlops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../feature-stores-and-data-versioning/">Previous: Feature stores and data versioning</a> <a href="../ml-pipelines-and-workflow-orchestration/">Next: ML pipelines and workflow orchestration</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

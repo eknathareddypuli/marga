@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage for VMs: access modes, block mode and snapshots | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose StorageClasses, access modes and volume modes for VM disks, and understand why live migration needs shared ReadWriteMany storage. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/storage-for-vms-access-modes-block-mode-and-snapshots/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Storage for VMs: access modes, block mode and snapshots | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Choose StorageClasses, access modes and volume modes for VM disks, and understand why live migration needs shared ReadWriteMany storage. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/storage-for-vms-access-modes-block-mode-and-snapshots/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Storage for VMs: access modes, block mode and snapshots | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/storage-for-vms-access-modes-block-mode-and-snapshots/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Storage for VMs: access modes, block mode and snapshots","description":"Choose StorageClasses, access modes and volume modes for VM disks, and understand why live migration needs shared ReadWriteMany storage.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>Storage for VMs: access modes, block mode and snapshots</h1><p class="lede">Choose StorageClasses, access modes and volume modes for VM disks, and understand why live migration needs shared ReadWriteMany storage.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Compute is the easy part of running VMs on Kubernetes. Storage decides what you can actually do with them: migrate, snapshot, clone and survive a node failure.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Access modes and why migration needs ReadWriteMany</li>
+<li>Block mode versus filesystem mode</li>
+<li>What to ask of a CSI driver</li>
+<li>Reading the LiveMigratable condition</li>
+</ul>
+<h2 id="access-modes">Access modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Mode</th>
+<th>Meaning for a VM</th>
+</tr>
+</thead><tbody><tr>
+<td><code>ReadWriteOnce</code></td>
+<td>One node at a time: a running VM cannot move without stopping</td>
+</tr>
+<tr>
+<td><code>ReadWriteMany</code></td>
+<td>Several nodes at once: required for live migration with shared storage</td>
+</tr>
+<tr>
+<td><code>ReadWriteOncePod</code></td>
+<td>One pod: not suitable for migration</td>
+</tr>
+</tbody></table></div>
+<p>During live migration the source and target virt-launcher pods both attach the disk, so the storage must allow it. Ceph RBD in block mode, many SAN CSI drivers and some NFS setups do. Plain local disks do not.</p>
+<h2 id="volume-mode">Volume mode</h2>
+<p><code>volumeMode: Block</code> hands the raw device to QEMU, which avoids a second file system layer and usually gives better latency. <code>Filesystem</code> mode stores a disk image file in a mounted volume; it is simpler but slower and does not support RWX on most block backends. For production VMs prefer Block with an RWX capable driver.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PersistentVolumeClaim</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">db1-data</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">accessModes:</span> [<span class="hljs-string">ReadWriteMany</span>]
+  <span class="hljs-attr">volumeMode:</span> <span class="hljs-string">Block</span>
+  <span class="hljs-attr">storageClassName:</span> <span class="hljs-string">ceph-rbd</span>
+  <span class="hljs-attr">resources:</span>
+    <span class="hljs-attr">requests:</span>
+      <span class="hljs-attr">storage:</span> <span class="hljs-string">100Gi</span></code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Why migration needs a shared disk</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="83.3" y1="50.0" x2="50.0" y2="16.7"/><line x1="50.0" y1="16.7" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Source node</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Target node</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Shared RWX disk</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">CSI driver</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Source node to Shared RWX disk; 2, Target node to Shared RWX disk; 3, Shared RWX disk to CSI driver.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Source node <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Runs the VM and has the disk attached.</dd><dd><span class="dg-k">If it fails or is weak:</span> A failing node ends the VM if the disk cannot attach elsewhere.</dd></div><div class="dg-item"><dt>Target node <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Starts a second launcher and attaches the same disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> With RWO the second attach is refused.</dd></div><div class="dg-item"><dt>Shared RWX disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> One block device reachable from both nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> A slow storage network slows every VM.</dd></div><div class="dg-item"><dt>CSI driver <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Provides snapshots, clones and expansion.</dd><dd><span class="dg-k">If it fails or is weak:</span> A driver without snapshots blocks VM backup.</dd></div></dl></figure>
+<h2 id="what-to-ask-of-the-driver">What to ask of the driver</h2>
+<p>Does it support RWX Block, snapshots, cloning and online expansion? Is there a fast clone path for golden images? Can it be monitored and what is the failure mode when a node loses the storage network?</p>
+<h2 id="the-livemigratable-condition">The LiveMigratable condition</h2>
+<p>KubeVirt marks each VMI with a <code>LiveMigratable</code> condition. If it is False the message says why, for example &quot;cannot migrate VMI which does not use a shared ReadWriteMany PVC&quot;. Check it before a maintenance window, not during.</p>
+<h2 id="incident-the-drain-that-stopped-every-vm">Incident: The drain that stopped every VM</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Draining a node for maintenance shut down all its VMs.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get vmi db1 -o jsonpath=<span class="hljs-string">&#x27;{.status.conditions[?(@.type==&quot;LiveMigratable&quot;)].message}&#x27;</span></span><span class="ln out">cannot migrate VMI which does not use a shared ReadWriteMany PVC</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pvc db1-data -o jsonpath=<span class="hljs-string">&#x27;{.spec.accessModes}&#x27;</span></span><span class="ln out">[&quot;ReadWriteOnce&quot;]</span></code></pre></div>
+<p>The disks were created on a ReadWriteOnce class, so KubeVirt could not migrate them during the drain. The team moved the disks to an RWX block class and rehearsed a drain before the next window.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Choosing ReadWriteOnce and expecting live migration</li>
+<li>Using filesystem mode for latency sensitive databases</li>
+<li>Not testing a drain before maintenance</li>
+<li>Picking a CSI driver without snapshot support</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/storage-for-vms-access-modes-block-mode-and-snapshots">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vm-disks-datavolumes-and-cdi/">Previous: VM disks, DataVolumes and CDI</a> <a href="../vm-networking-masquerade-bridge-and-multus/">Next: VM networking: masquerade, bridge and Multus</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

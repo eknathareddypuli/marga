@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU, memory, hugepages and VM performance | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Size VM CPU and memory correctly, understand overhead and limits, and use dedicated CPUs, hugepages and NUMA for latency sensitive workloads. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/cpu-memory-hugepages-and-vm-performance/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CPU, memory, hugepages and VM performance | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Size VM CPU and memory correctly, understand overhead and limits, and use dedicated CPUs, hugepages and NUMA for latency sensitive workloads. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/cpu-memory-hugepages-and-vm-performance/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CPU, memory, hugepages and VM performance | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/cpu-memory-hugepages-and-vm-performance/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CPU, memory, hugepages and VM performance","description":"Size VM CPU and memory correctly, understand overhead and limits, and use dedicated CPUs, hugepages and NUMA for latency sensitive workloads.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>CPU, memory, hugepages and VM performance</h1><p class="lede">Size VM CPU and memory correctly, understand overhead and limits, and use dedicated CPUs, hugepages and NUMA for latency sensitive workloads.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most VM performance problems come from sizing and contention, not from the hypervisor. Know what the pod limits mean, then decide whether pinning or hugepages are worth the loss of flexibility.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Requests, limits and memory overhead</li>
+<li>Dedicated CPUs and NUMA</li>
+<li>Hugepages</li>
+<li>Overcommit and noisy neighbours</li>
+</ul>
+<h2 id="requests-limits-and-overhead">Requests, limits and overhead</h2>
+<p>The virt-launcher pod needs memory for the guest plus overhead for QEMU, libvirt and device emulation. KubeVirt adds an overhead to the pod request automatically, and it grows with CPU count and devices. A pod limit equal to guest memory causes out-of-memory kills. A VM with CPU limits can be throttled even when the node is idle.</p>
+<h2 id="dedicated-cpus">Dedicated CPUs</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-attr">domain:</span>
+        <span class="hljs-attr">cpu:</span>
+          <span class="hljs-attr">cores:</span> <span class="hljs-number">4</span>
+          <span class="hljs-attr">dedicatedCpuPlacement:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">resources:</span>
+          <span class="hljs-attr">requests:</span>
+            <span class="hljs-attr">memory:</span> <span class="hljs-string">8Gi</span></code></pre></div>
+<p>With the kubelet CPU manager set to <code>static</code> and a Guaranteed QoS pod (requests equal limits), the VM gets exclusive cores. That removes scheduling jitter from other pods. The cost is that those cores are no longer shared, so the node holds fewer VMs.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">What the VM pod needs from the node</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="83.3" y2="50.0"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/><line x1="16.7" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Guest memory</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">QEMU and libvirt overhead</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod request and limit</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Dedicated CPUs</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Hugepages</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Guest memory to Pod request and limit; 2, QEMU and libvirt overhead to Pod request and limit; 3, Dedicated CPUs to Pod request and limit; 4, Hugepages to Pod request and limit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Guest memory <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The memory the guest operating system sees.</dd><dd><span class="dg-k">If it fails or is weak:</span> If the app needs more, the guest swaps or kills processes.</dd></div><div class="dg-item"><dt>QEMU and libvirt overhead <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Extra memory for emulation, page tables and devices.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing from the limit, it causes OOM kills.</dd></div><div class="dg-item"><dt>Pod request and limit <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The sum the scheduler and kubelet enforce.</dd><dd><span class="dg-k">If it fails or is weak:</span> A limit below the sum kills the container.</dd></div><div class="dg-item"><dt>Dedicated CPUs <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Exclusive cores from the static CPU manager.</dd><dd><span class="dg-k">If it fails or is weak:</span> Needs Guaranteed QoS and integer CPU counts.</dd></div><div class="dg-item"><dt>Hugepages <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Large memory pages reserved on the node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Pages must be preallocated or the VM will not start.</dd></div></dl></figure>
+<h2 id="hugepages">Hugepages</h2>
+<p><code>memory.hugepages.pageSize: 1Gi</code> or <code>2Mi</code> backs guest memory with large pages, reducing translation overhead for databases and low latency software. The node must have hugepages reserved at boot or by configuration.</p>
+<h2 id="overcommit-and-noisy-neighbours">Overcommit and noisy neighbours</h2>
+<p>Requests lower than limits pack more VMs per node, but a busy neighbour can steal CPU. Watch CPU steal and throttling metrics, keep critical VMs on Guaranteed QoS, and separate noisy workloads with node pools.</p>
+<h2 id="incident-the-vm-killed-by-its-own-pod">Incident: The VM killed by its own pod</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A healthy VM restarted overnight with OOMKilled.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe pod virt-launcher-app01 | grep -A3 <span class="hljs-string">&#x27;Last State&#x27;</span></span><span class="ln out">    Last State:  Terminated</span><span class="ln out">      Reason:    OOMKilled</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod virt-launcher-app01 -o jsonpath=<span class="hljs-string">&#x27;{.spec.containers[0].resources.limits.memory}&#x27;</span></span><span class="ln out">8Gi</span></code></pre></div>
+<p>The guest had 8 GiB and the pod limit was also 8 GiB. QEMU overhead pushed the container over its limit. Raising the pod memory limit above the guest size stopped the kills.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting the pod memory limit equal to the guest memory</li>
+<li>Pinning CPUs for every VM</li>
+<li>Using hugepages without reserving them first</li>
+<li>Ignoring CPU throttling on VMs with CPU limits</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/cpu-memory-hugepages-and-vm-performance">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../live-migration-node-drains-and-eviction/">Previous: Live migration, node drains and eviction</a> <a href="../vm-snapshots-backup-and-restore/">Next: VM snapshots, backup and restore</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

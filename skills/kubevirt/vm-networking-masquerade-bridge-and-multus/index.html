@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VM networking: masquerade, bridge and Multus | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Connect VMs to the pod network with masquerade, attach them to VLANs with bridge and Multus secondary networks, and expose them with Services. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/vm-networking-masquerade-bridge-and-multus/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="VM networking: masquerade, bridge and Multus | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Connect VMs to the pod network with masquerade, attach them to VLANs with bridge and Multus secondary networks, and expose them with Services. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/vm-networking-masquerade-bridge-and-multus/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"VM networking: masquerade, bridge and Multus | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/vm-networking-masquerade-bridge-and-multus/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"VM networking: masquerade, bridge and Multus","description":"Connect VMs to the pod network with masquerade, attach them to VLANs with bridge and Multus secondary networks, and expose them with Services.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>VM networking: masquerade, bridge and Multus</h1><p class="lede">Connect VMs to the pod network with masquerade, attach them to VLANs with bridge and Multus secondary networks, and expose them with Services.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Networking is where VMs differ most from containers. Guests expect network interfaces, MAC addresses and often fixed IPs. KubeVirt maps those wishes onto Kubernetes networking.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The pod network and masquerade binding</li>
+<li>Secondary networks with Multus and bridge</li>
+<li>Exposing a VM with Services</li>
+<li>Live migration and addresses</li>
+</ul>
+<h2 id="the-pod-network">The pod network</h2>
+<p>Every VM can attach to the default pod network. With <strong>masquerade</strong> binding, the guest gets a private address and KubeVirt NATs traffic to the pod&#39;s IP. Pods and Services can then reach the VM, and the VM reaches the cluster and the internet. Masquerade also supports live migration, because the guest keeps its private address while the pod address changes. The older <code>bridge</code> binding on the pod network is limited and not recommended.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-attr">networks:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+          <span class="hljs-attr">pod:</span> {}
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">vlan100</span>
+          <span class="hljs-attr">multus:</span>
+            <span class="hljs-attr">networkName:</span> <span class="hljs-string">vlan100-bridge</span>
+      <span class="hljs-attr">domain:</span>
+        <span class="hljs-attr">devices:</span>
+          <span class="hljs-attr">interfaces:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+              <span class="hljs-attr">masquerade:</span> {}
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">vlan100</span>
+              <span class="hljs-attr">bridge:</span> {}</code></pre></div>
+<h2 id="secondary-networks">Secondary networks</h2>
+<p>A <code>NetworkAttachmentDefinition</code> describes an extra network, for example a Linux bridge connected to VLAN 100 on the node. Multus creates the second interface. With <code>bridge</code> binding the guest sees a real L2 network and can keep its own IP or get DHCP from the VLAN. Migration across nodes then needs the same bridge and VLAN on every node.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">One VM on two networks</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="50.0" y2="50.0"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="83.3" y1="16.7" x2="16.7" y2="16.7"/><line x1="16.7" y1="83.3" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Guest OS</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-edge" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod network (masquerade)</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">VLAN 100 bridge</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-edge" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Service / Ingress</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-external" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Physical network</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Pod network (masquerade) to Guest OS; 2, VLAN 100 bridge to Guest OS; 3, Service / Ingress to Pod network (masquerade); 4, VLAN 100 bridge to Physical network.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Guest OS <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Sees two NICs, eth0 and eth1.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong interface names in cloud-init break first boot.</dd></div><div class="dg-item"><dt>Pod network (masquerade) <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> NATed address, reachable by Services and pods.</dd><dd><span class="dg-k">If it fails or is weak:</span> The guest IP is private, so inbound needs a Service.</dd></div><div class="dg-item"><dt>VLAN 100 bridge <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Real L2 network with its own addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> The bridge must exist on every node for migration.</dd></div><div class="dg-item"><dt>Service / Ingress <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Exposes VM ports to the cluster or outside.</dd><dd><span class="dg-k">If it fails or is weak:</span> A selector must match the VMI labels.</dd></div><div class="dg-item"><dt>Physical network <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Carries the VLAN to the data centre.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing trunk port blocks all VLAN traffic.</dd></div></dl></figure>
+<h2 id="services-and-ports">Services and ports</h2>
+<p><code>virtctl expose vm web01 --port=80 --name=web01-svc</code> creates a Service that selects the VMI. Network policies apply to the pod network but not to a Multus secondary interface, so secondary networks need their own controls.</p>
+<h2 id="incident-the-vlan-that-only-worked-on-one-node">Incident: The VLAN that only worked on one node</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A VM reached its VLAN, but after a migration it lost the network.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get vmi web01 -o wide</span><span class="ln out">NAME    PHASE     NODENAME</span><span class="ln out">web01   Running   node3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh node3 <span class="hljs-string">&#x27;ip link show br100&#x27;</span></span><span class="ln out">Device &quot;br100&quot; does not exist.</span></code></pre></div>
+<p>Only two of six nodes had the br100 bridge that the NetworkAttachmentDefinition named. The VM migrated to node3, which had no bridge, and lost its VLAN. The bridge was added to every node by the node configuration tool.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using pod-network bridge binding instead of masquerade</li>
+<li>Forgetting the secondary bridge must exist on all nodes</li>
+<li>Expecting NetworkPolicy to cover Multus interfaces</li>
+<li>Hard-coding guest IPs on the pod network</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/vm-networking-masquerade-bridge-and-multus">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../storage-for-vms-access-modes-block-mode-and-snapshots/">Previous: Storage for VMs: access modes, block mode and snapshots</a> <a href="../cloud-init-instance-types-and-vm-image-pipelines/">Next: Cloud-init, instance types and VM image pipelines</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

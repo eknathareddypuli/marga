@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VM disks, DataVolumes and CDI | KubeVirt: VMs on Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Provide VM disks with PersistentVolumeClaims, import images with the Containerized Data Importer and DataVolumes, and clone golden images. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/kubevirt/vm-disks-datavolumes-and-cdi/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="VM disks, DataVolumes and CDI | KubeVirt: VMs on Kubernetes">
+<meta property="og:description" content="Provide VM disks with PersistentVolumeClaims, import images with the Containerized Data Importer and DataVolumes, and clone golden images. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/kubevirt/vm-disks-datavolumes-and-cdi/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"VM disks, DataVolumes and CDI | KubeVirt: VMs on Kubernetes","item":"https://marga.eknathalabs.com/skills/kubevirt/vm-disks-datavolumes-and-cdi/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"VM disks, DataVolumes and CDI","description":"Provide VM disks with PersistentVolumeClaims, import images with the Containerized Data Importer and DataVolumes, and clone golden images.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"KubeVirt: VMs on Kubernetes","url":"https://marga.eknathalabs.com/skills/kubevirt/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">KubeVirt: VMs on Kubernetes</a></p><h1>VM disks, DataVolumes and CDI</h1><p class="lede">Provide VM disks with PersistentVolumeClaims, import images with the Containerized Data Importer and DataVolumes, and clone golden images.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A VM disk is a block of data presented to the guest. In KubeVirt that data lives in a PVC. CDI is the helper that gets an operating system image into that PVC.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Disk and volume types</li>
+<li>DataVolumes and the CDI import flow</li>
+<li>Golden images and cloning</li>
+<li>Uploading your own image</li>
+</ul>
+<h2 id="disks-and-volumes">Disks and volumes</h2>
+<p>In the VM spec, a <strong>disk</strong> is what the guest sees (bus, boot order) and a <strong>volume</strong> is where the data comes from. Common volume types: <code>persistentVolumeClaim</code> for durable disks, <code>dataVolume</code> for a CDI-managed PVC, <code>containerDisk</code> for a read-only image pulled from a registry (changes are lost at restart), and <code>cloudInitNoCloud</code> for first-boot configuration.</p>
+<h2 id="datavolumes">DataVolumes</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">cdi.kubevirt.io/v1beta1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">DataVolume</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">fedora-golden</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">http:</span>
+      <span class="hljs-attr">url:</span> <span class="hljs-string">https://download.example.com/fedora-cloud.qcow2</span>
+  <span class="hljs-attr">storage:</span>
+    <span class="hljs-attr">resources:</span>
+      <span class="hljs-attr">requests:</span>
+        <span class="hljs-attr">storage:</span> <span class="hljs-string">20Gi</span></code></pre></div>
+<p>CDI starts an importer pod that downloads the image, converts it to raw, and writes it into the PVC. The DataVolume goes through phases such as <code>ImportScheduled</code>, <code>ImportInProgress</code> and <code>Succeeded</code>.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">From image to VM disk</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="62.5" y2="83.3"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Image source</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CDI importer pod</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Golden PVC</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">VM disk PVC</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">VirtualMachine</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Image source to CDI importer pod; 2, CDI importer pod to Golden PVC; 3, Golden PVC to VM disk PVC; 4, VM disk PVC to VirtualMachine.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Image source <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> An http URL, a registry image or an uploaded file.</dd><dd><span class="dg-k">If it fails or is weak:</span> An unreachable URL leaves the import failing.</dd></div><div class="dg-item"><dt>CDI importer pod <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Downloads, converts to raw and writes into the PVC.</dd><dd><span class="dg-k">If it fails or is weak:</span> Large images need enough scratch space.</dd></div><div class="dg-item"><dt>Golden PVC <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The prepared base image kept in one namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing it silently affects every later clone.</dd></div><div class="dg-item"><dt>VM disk PVC <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> A clone created for one VM from the golden PVC.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cloning across StorageClasses is slower.</dd></div><div class="dg-item"><dt>VirtualMachine <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Boots from its own PVC.</dd><dd><span class="dg-k">If it fails or is weak:</span> A full clone uses the full disk size.</dd></div></dl></figure>
+<h2 id="golden-images-and-clones">Golden images and clones</h2>
+<p>Import an operating system image once into a PVC. Create each VM disk with a DataVolume whose source is that PVC. With a CSI driver that supports snapshots or clones, CDI uses a fast copy. <code>DataImportCron</code> keeps golden images fresh from a registry on a schedule.</p>
+<h2 id="uploading">Uploading</h2>
+<p>For a disk image on your laptop, <code>virtctl image-upload dv my-disk --size=20Gi --image-path=./disk.qcow2</code> sends it through the CDI upload proxy into a new DataVolume.</p>
+<h2 id="incident-the-import-that-never-finished">Incident: The import that never finished</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A DataVolume stayed in ImportInProgress for an hour.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get dv fedora-golden</span><span class="ln out">NAME            PHASE              PROGRESS   RESTARTS</span><span class="ln out">fedora-golden   ImportInProgress   3.20%      6</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs importer-fedora-golden | <span class="hljs-built_in">tail</span> -n 2</span><span class="ln out">E1107 08:14:02 data-processor.go: failed to write: no space left on device</span></code></pre></div>
+<p>The scratch space for converting the qcow2 image was smaller than the image. A StorageClass with enough room for scratch data fixed it, and the import finished in a few minutes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Downloading the same image for every VM</li>
+<li>Using containerDisk for data that must survive a restart</li>
+<li>Cloning a golden image across different storage backends without checking speed</li>
+<li>Not sizing the PVC larger than the image</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/kubevirt/vm-disks-datavolumes-and-cdi">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/kubevirt">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../virtualmachines-vmis-and-run-strategies/">Previous: VirtualMachines, VMIs and run strategies</a> <a href="../storage-for-vms-access-modes-block-mode-and-snapshots/">Next: Storage for VMs: access modes, block mode and snapshots</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
