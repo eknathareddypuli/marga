@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRE automation: parsing logs and building incident timelines | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Parse structured and plain logs with Python, count and group errors, and merge events from several sources into one sorted timeline for an incident review. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/sre-automation-parsing-logs-and-building-incident-timelines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SRE automation: parsing logs and building incident timelines | Python for automation">
+<meta property="og:description" content="Parse structured and plain logs with Python, count and group errors, and merge events from several sources into one sorted timeline for an incident review. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/sre-automation-parsing-logs-and-building-incident-timelines/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SRE automation: parsing logs and building incident timelines | Python for automation","item":"https://marga.eknathalabs.com/skills/python/sre-automation-parsing-logs-and-building-incident-timelines/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SRE automation: parsing logs and building incident timelines","description":"Parse structured and plain logs with Python, count and group errors, and merge events from several sources into one sorted timeline for an incident review.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>SRE automation: parsing logs and building incident timelines</h1><p class="lede">Parse structured and plain logs with Python, count and group errors, and merge events from several sources into one sorted timeline for an incident review.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>During an incident the evidence is spread across application logs, load balancer logs, deploy history and alerts. Python can collect it into one timeline in minutes, and the same script can be reused for the next post-mortem.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Parse JSON lines and plain text lines safely</li>
+<li>Count and group by status, endpoint or time bucket</li>
+<li>Normalize time zones and merge several sources</li>
+<li>Stream large files without loading them into memory</li>
+</ul>
+<h2 id="read-and-parse-safely">Read and parse safely</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> json, re
+<span class="hljs-keyword">from</span> datetime <span class="hljs-keyword">import</span> datetime, timezone
+
+LINE = re.<span class="hljs-built_in">compile</span>(<span class="hljs-string">r&#x27;^(?P&lt;ts&gt;\S+) (?P&lt;level&gt;[A-Z]+) (?P&lt;msg&gt;.*){{BODY}}#x27;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">parse</span>(<span class="hljs-params">line</span>):
+    line = line.strip()
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> line:
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span>
+    <span class="hljs-keyword">if</span> line.startswith(<span class="hljs-string">&quot;{&quot;</span>):
+        <span class="hljs-keyword">try</span>:
+            d = json.loads(line)
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;ts&quot;</span>: d.get(<span class="hljs-string">&quot;ts&quot;</span>), <span class="hljs-string">&quot;level&quot;</span>: d.get(<span class="hljs-string">&quot;level&quot;</span>, <span class="hljs-string">&quot;&quot;</span>), <span class="hljs-string">&quot;msg&quot;</span>: d.get(<span class="hljs-string">&quot;msg&quot;</span>, <span class="hljs-string">&quot;&quot;</span>)}
+        <span class="hljs-keyword">except</span> json.JSONDecodeError:
+            <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span>
+    m = LINE.<span class="hljs-keyword">match</span>(line)
+    <span class="hljs-keyword">return</span> m.groupdict() <span class="hljs-keyword">if</span> m <span class="hljs-keyword">else</span> <span class="hljs-literal">None</span></code></pre></div>
+<p>Logs are messy: partial lines, mixed formats, binary noise. Return <code>None</code> for lines you cannot parse and count them, instead of crashing. If many lines fail, the format has changed, which is itself a finding.</p>
+<h2 id="count-and-group">Count and group</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> collections <span class="hljs-keyword">import</span> Counter
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">top_errors</span>(<span class="hljs-params">path, n=<span class="hljs-number">5</span></span>):
+    c = Counter()
+    <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(path, errors=<span class="hljs-string">&quot;replace&quot;</span>) <span class="hljs-keyword">as</span> fh:
+        <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> fh:
+            e = parse(line)
+            <span class="hljs-keyword">if</span> e <span class="hljs-keyword">and</span> e[<span class="hljs-string">&quot;level&quot;</span>] == <span class="hljs-string">&quot;ERROR&quot;</span>:
+                c[re.sub(<span class="hljs-string">r&quot;\d+&quot;</span>, <span class="hljs-string">&quot;N&quot;</span>, e[<span class="hljs-string">&quot;msg&quot;</span>])[:<span class="hljs-number">80</span>]] += <span class="hljs-number">1</span>
+    <span class="hljs-keyword">return</span> c.most_common(n)</code></pre></div>
+<p>Replace numbers and ids with a placeholder so that similar messages group together. Iterating the file line by line streams it, so memory stays small even for gigabytes. For time buckets, truncate timestamps to the minute and count per bucket to see when the rate changed.</p>
+<h2 id="one-timeline">One timeline</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">to_utc</span>(<span class="hljs-params">text</span>):
+    dt = datetime.fromisoformat(text.replace(<span class="hljs-string">&quot;Z&quot;</span>, <span class="hljs-string">&quot;+00:00&quot;</span>))
+    <span class="hljs-keyword">return</span> dt.astimezone(timezone.utc)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">merge</span>(<span class="hljs-params">sources</span>):
+    events = []
+    <span class="hljs-keyword">for</span> name, rows <span class="hljs-keyword">in</span> sources.items():
+        <span class="hljs-keyword">for</span> ts, text <span class="hljs-keyword">in</span> rows:
+            events.append((to_utc(ts), name, text))
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">sorted</span>(events)</code></pre></div>
+<p>Convert every timestamp to UTC before sorting; mixed time zones are the most common reason timelines look wrong. Combine app errors, load balancer 5xx counts, deploy markers and alert times, and mark the moments of detection, mitigation and recovery. The output (a sorted list or a CSV) is the factual base of the post-mortem.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two log sources look 5.5 hours apart for the same event. What is the likely cause?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> One source uses local time (for example India) and the other UTC. Normalize both to UTC before merging.</p><p>Always compare in one time zone.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SRE automation: parsing logs and building... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Read and parse safely</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Count and group</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">One timeline</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Read and parse safely to Count and group; 2, Count and group to One timeline.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Read and parse safely <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Logs are messy: partial lines, mixed formats, binary noise.</dd><dd><span class="dg-k">If it fails or is weak:</span> Crashing on one malformed line.</dd></div><div class="dg-item"><dt>Count and group <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Replace numbers and ids with a placeholder so that similar messages group together.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sorting events with mixed time zones.</dd></div><div class="dg-item"><dt>One timeline <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Convert every timestamp to UTC before sorting; mixed time zones are the most common reason timelines look wrong.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hand-copying times into a document instead of generating them.</dd></div></dl></figure>
+<h2 id="incident-the-timeline-that-blamed-the-wrong-release">Incident: The timeline that blamed the wrong release</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A post-mortem draft said errors started 10 minutes before the deploy, so the team nearly ruled out the release.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">head</span> -1 app.log lb.log</span><span class="ln out">==&gt; app.log &lt;==</span><span class="ln out">2026-03-04T14:02:11+00:00 ERROR upstream timeout</span><span class="ln out">==&gt; lb.log &lt;==</span><span class="ln out">2026-03-04 19:32:40 status=502</span></code></pre></div>
+<p>The load balancer wrote local time (UTC plus 5:30) without an offset. After converting both to UTC, the first 502 came 30 seconds after the deploy finished, not before. The team added a timeline script that requires explicit offsets and marks the source of each event, and the review then focused on the release&#39;s connection pool change.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Sorting events with mixed time zones</li>
+<li>Loading a huge file into memory</li>
+<li>Crashing on one malformed line</li>
+<li>Hand-copying times into a document instead of generating them</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/sre-automation-parsing-logs-and-building-incident-timelines">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../sre-automation-retries-backoff-timeouts-and-idempotency/">Previous: SRE automation: retries, backoff, timeouts and idempotency</a> <a href="../sre-automation-chatops-alert-handlers-and-webhooks/">Next: SRE automation: chatops, alert handlers and webhooks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging with strace: watch system calls | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use strace to see which files, sockets and system calls a stuck or failing program uses, and read the output to find the real cause. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/debugging-with-strace-system-calls/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging with strace: watch system calls | Linux for engineers">
+<meta property="og:description" content="Use strace to see which files, sockets and system calls a stuck or failing program uses, and read the output to find the real cause. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/debugging-with-strace-system-calls/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging with strace: watch system calls | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/debugging-with-strace-system-calls/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging with strace: watch system calls","description":"Use strace to see which files, sockets and system calls a stuck or failing program uses, and read the output to find the real cause.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Debugging with strace: watch system calls</h1><p class="lede">Use strace to see which files, sockets and system calls a stuck or failing program uses, and read the output to find the real cause.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Every program talks to Linux through system calls: open a file, connect to a socket, read, write, wait. strace prints those calls as they happen, so it can explain failures that logs never mention. It is often the fastest way to learn what a program is really doing.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a system call is and how strace shows it</li>
+<li>Reading open, connect and read calls and their error codes</li>
+<li>Following child processes and timing calls</li>
+<li>Attaching to a running process and using strace safely</li>
+</ul>
+<h2 id="what-strace-shows">What strace shows</h2>
+<p>A program cannot touch files, the network or memory directly; it asks the kernel through <strong>system calls</strong>. <code>strace</code> starts a program (or attaches to one) and prints each call, its arguments and the result.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>strace -f -tt -e trace=file,network ./myapp 2&gt;&amp;1 | <span class="hljs-built_in">head</span></span><span class="ln out">12:01:03.114 openat(AT_FDCWD, &quot;/etc/app/config.yml&quot;, O_RDONLY) = -1 ENOENT (No such file or directory)</span><span class="ln out">12:01:03.115 openat(AT_FDCWD, &quot;/usr/local/etc/app.yml&quot;, O_RDONLY) = -1 ENOENT (No such file or directory)</span><span class="ln out">12:01:03.116 connect(3, {sa_family=AF_INET, sin_port=htons(5432), sin_addr=inet_addr(&quot;10.0.0.5&quot;)}, 16) = -1 ECONNREFUSED</span></code></pre></div>
+<p>A result of <code>-1</code> followed by an error name is a failure. The name is the clue.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Error</th>
+<th>Meaning</th>
+<th>Usual cause</th>
+</tr>
+</thead><tbody><tr>
+<td>ENOENT</td>
+<td>No such file or directory</td>
+<td>Wrong path or missing file</td>
+</tr>
+<tr>
+<td>EACCES</td>
+<td>Permission denied</td>
+<td>Owner, mode or security profile</td>
+</tr>
+<tr>
+<td>ECONNREFUSED</td>
+<td>Nothing listens on that port</td>
+<td>Service down or wrong port</td>
+</tr>
+<tr>
+<td>ETIMEDOUT</td>
+<td>No answer</td>
+<td>Firewall or routing</td>
+</tr>
+<tr>
+<td>EADDRINUSE</td>
+<td>Port already used</td>
+<td>Another process holds it</td>
+</tr>
+</tbody></table></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How strace sits between a program and the kernel</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="83.3" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="50.0" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Your program</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">strace</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Kernel</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Trace output</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Your program to strace; 2, strace to Kernel; 3, Kernel to strace; 4, strace to Trace output.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Your program <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Runs normally but each system call is intercepted.</dd><dd><span class="dg-k">If it fails or is weak:</span> A crash inside the program may show only a signal at the end.</dd></div><div class="dg-item"><dt>strace <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pauses the program at each call, prints it, then lets it continue.</dd><dd><span class="dg-k">If it fails or is weak:</span> It can slow the program 10 times or more, so use it briefly on production.</dd></div><div class="dg-item"><dt>Kernel <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Performs the real file, network or memory work.</dd><dd><span class="dg-k">If it fails or is weak:</span> Its error code is the answer you are looking for.</dd></div><div class="dg-item"><dt>Trace output <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Calls with arguments, results and timing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Millions of lines hide the cause; filter with -e trace.</dd></div></dl></figure>
+<h2 id="useful-options">Useful options</h2>
+<ul>
+<li><code>-f</code> follows child processes, essential for shells and servers that fork.</li>
+<li><code>-tt</code> adds timestamps; <code>-T</code> shows time spent in each call.</li>
+<li><code>-e trace=file</code> or <code>network</code> or <code>process</code> limits the output to a group of calls.</li>
+<li><code>-p PID</code> attaches to a running process; <code>-c</code> prints a summary table of calls and time.</li>
+<li><code>-o trace.txt</code> writes to a file so the program&#39;s own output stays readable.</li>
+</ul>
+<h2 id="reading-a-hang">Reading a hang</h2>
+<p>A process that does nothing is usually blocked in one call. <code>strace -p PID</code> shows it: <code>futex(...)</code> waiting for another thread, <code>read(5, ...)</code> waiting for a socket, or <code>poll</code> waiting for events. File descriptor 5 can be matched to a socket with <code>ls -l /proc/PID/fd/5</code>.</p>
+<h2 id="incident-the-service-that-could-not-find-its-config">Incident: The service that could not find its config</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new unit file started the app from a different directory and it exited with no log line.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl status app</span><span class="ln out">Active: failed (Result: exit-code)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>strace -f -e trace=file ./app 2&gt;&amp;1 | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">openat(AT_FDCWD, &quot;config.yml&quot;, O_RDONLY) = -1 ENOENT (No such file or directory)</span></code></pre></div>
+<p>The app used a relative path and the unit file set no WorkingDirectory. Adding WorkingDirectory=/opt/app fixed it in one line. Without strace the team had been reading the application code for an hour.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Tracing without -f so the work in child processes is missed</li>
+<li>Reading the first lines of a huge trace instead of filtering</li>
+<li>Leaving strace attached to a busy production process</li>
+<li>Ignoring the error name and looking only at the call</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/debugging-with-strace-system-calls">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../troubleshooting-playbook-boot-failures-and-services-that-wont-start/">Previous: Troubleshooting playbook: boot failures and services that will not start</a> <a href="../seeing-the-network-with-ss-and-tcpdump/">Next: Seeing the network with ss and tcpdump</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

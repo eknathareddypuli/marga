@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LVM and software RAID | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Grow storage without downtime using LVM, protect against disk failure with mdadm RAID, and know which problem each one solves. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/lvm-and-raid/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="LVM and software RAID | Linux for engineers">
+<meta property="og:description" content="Grow storage without downtime using LVM, protect against disk failure with mdadm RAID, and know which problem each one solves. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/lvm-and-raid/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"LVM and software RAID | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/lvm-and-raid/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"LVM and software RAID","description":"Grow storage without downtime using LVM, protect against disk failure with mdadm RAID, and know which problem each one solves.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>LVM and software RAID</h1><p class="lede">Grow storage without downtime using LVM, protect against disk failure with mdadm RAID, and know which problem each one solves.</p><p class="small">12 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Partitions are rigid. When /var fills up, a plain partition forces you to back up, repartition and restore. <strong>LVM</strong> (Logical Volume Manager) adds a flexible layer between disks and filesystems, and <strong>software RAID</strong> protects data against disk failure. Production Linux servers commonly use one or both.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The LVM layers: physical volumes, volume groups and logical volumes</li>
+<li>Creating, extending and snapshotting a logical volume</li>
+<li>RAID levels and when each is appropriate</li>
+<li>Replacing a failed disk in an mdadm array</li>
+</ul>
+<h2 id="the-three-lvm-layers">The three LVM layers</h2>
+<p>Think of LVM as a pool of storage you carve up. A <strong>physical volume (PV)</strong> is a disk or partition handed to LVM. A <strong>volume group (VG)</strong> pools one or more PVs together. A <strong>logical volume (LV)</strong> is a slice of the pool that you format and mount like a partition, but that can later grow or shrink.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> pvcreate /dev/sdb /dev/sdc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> vgcreate data_vg /dev/sdb /dev/sdc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvcreate -n logs_lv -L 50G data_vg</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mkfs.ext4 /dev/data_vg/logs_lv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">mkdir</span> -p /var/applogs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mount /dev/data_vg/logs_lv /var/applogs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> pvs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> vgs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvs</span></code></pre></div>
+<p>Add a line to <code>/etc/fstab</code> using the device mapper path or the UUID from <code>blkid</code> so the volume mounts at boot. Use the <code>nofail</code> option for non-critical volumes so a missing disk does not stop the boot.</p>
+<h2 id="growing-a-volume-online">Growing a volume online</h2>
+<p>This is why LVM exists. If the volume group has free space, extend the logical volume and the filesystem in one command:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> vgs data_vg</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvextend -r -L +20G /dev/data_vg/logs_lv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var/applogs</span></code></pre></div>
+<p>The <code>-r</code> flag resizes the filesystem too. If the group is full, add a new disk first with <code>pvcreate</code> and <code>vgextend data_vg /dev/sdd</code>. Growing is safe on a mounted ext4 or XFS filesystem. <strong>Shrinking</strong> is riskier: XFS cannot shrink at all, and ext4 must be unmounted and checked first.</p>
+<h2 id="snapshots">Snapshots</h2>
+<p>An LVM snapshot freezes a point-in-time view of a volume using copy-on-write, handy before a risky upgrade or for a consistent backup.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvcreate -s -n logs_snap -L 5G /dev/data_vg/logs_lv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mount -o ro /dev/data_vg/logs_snap /mnt/snap</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> umount /mnt/snap &amp;&amp; <span class="hljs-built_in">sudo</span> lvremove -y /dev/data_vg/logs_snap</span></code></pre></div>
+<p>Snapshots are not backups. They live on the same disks, and a snapshot that fills its allocated space becomes invalid. Remove them when you are done.</p>
+<h2 id="raid-in-one-table">RAID in one table</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>Disks</th>
+<th>Survives</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>RAID 0</td>
+<td>2+</td>
+<td>Nothing</td>
+<td>Speed only, any disk failure loses everything</td>
+</tr>
+<tr>
+<td>RAID 1</td>
+<td>2</td>
+<td>1 disk</td>
+<td>Mirror, simple and safe</td>
+</tr>
+<tr>
+<td>RAID 5</td>
+<td>3+</td>
+<td>1 disk</td>
+<td>Capacity of n-1, slow rebuilds on big disks</td>
+</tr>
+<tr>
+<td>RAID 6</td>
+<td>4+</td>
+<td>2 disks</td>
+<td>Safer for large disks</td>
+</tr>
+<tr>
+<td>RAID 10</td>
+<td>4+</td>
+<td>1 per mirror</td>
+<td>Fast and resilient, half the capacity</td>
+</tr>
+</tbody></table></div>
+<p>RAID is about <strong>availability</strong>, not backup. It does not protect against deletion, corruption or ransomware.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/mdstat</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --detail /dev/md0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --detail --scan | <span class="hljs-built_in">sudo</span> <span class="hljs-built_in">tee</span> -a /etc/mdadm/mdadm.conf</span></code></pre></div>
+<h2 id="replacing-a-failed-disk">Replacing a failed disk</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --manage /dev/md0 --fail /dev/sdc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --manage /dev/md0 --remove /dev/sdc</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --manage /dev/md0 --add /dev/sdd</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>watch <span class="hljs-built_in">cat</span> /proc/mdstat</span></code></pre></div>
+<p>The array resynchronises in the background. Until it finishes you have no redundancy, so watch the progress and avoid heavy jobs.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How LVM and software RAID fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The three LVM layers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Growing a volume online</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Snapshots</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">RAID in one table</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Replacing a failed disk</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, The three LVM layers to Growing a volume online; 2, Growing a volume online to Snapshots; 3, Snapshots to RAID in one table; 4, RAID in one table to Replacing a failed disk.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The three LVM layers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Think of LVM as a pool of storage you carve up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using up all free extents so you cannot extend or snapshot later.</dd></div><div class="dg-item"><dt>Growing a volume online <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> This is why LVM exists.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trying to shrink XFS.</dd></div><div class="dg-item"><dt>Snapshots <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An LVM snapshot freezes a point-in-time view of a volume using copy-on-write, handy before a risky upgrade or for a consistent backup.</dd><dd><span class="dg-k">If it fails or is weak:</span> Letting a snapshot fill up and become invalid.</dd></div><div class="dg-item"><dt>RAID in one table <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RAID is about availability, not backup. It does not protect against deletion, corruption or ransomware.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating RAID as a backup.</dd></div><div class="dg-item"><dt>Replacing a failed disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The array resynchronises in the background.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting to update fstab or mdadm.conf, so volumes vanish after a reboot.</dd></div></dl></figure>
+<h2 id="incident-var-is-full-and-the-disk-is-not">Incident: /var is full and the disk is not</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The database host stops writing because /var is 100% full. The server has a free 200 GB disk, but /var is a plain partition on a different disk, and the team plans a maintenance window to repartition.</p>
+</aside>
+<p>If /var had been an LVM volume, the fix would take a minute. The team can still reduce risk: stop the writer, move the data directory to a new LVM volume built on the free disk, and mount it in place. Going forward, put growth-prone paths such as /var, /var/lib/docker and /data on logical volumes and leave 10 to 20 percent of each volume group unallocated for emergencies.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> vgs</span><span class="ln out">  VG      #PV #LV #SN Attr   VSize   VFree</span><span class="ln out">  data_vg   2   2   0 wz--n- 400.00g 120.00g</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lvextend -r -L +50G /dev/data_vg/db_lv</span></code></pre></div>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating RAID as a backup</li>
+<li>Using up all free extents so you cannot extend or snapshot later</li>
+<li>Forgetting to update fstab or mdadm.conf, so volumes vanish after a reboot</li>
+<li>Letting a snapshot fill up and become invalid</li>
+<li>Trying to shrink XFS</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/lvm-and-raid">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../disks-and-filesystems/">Previous: Disks and filesystems</a> <a href="../package-management/">Next: Package management and repositories</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

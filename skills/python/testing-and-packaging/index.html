@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing and packaging a command-line tool | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Build a real CLI with argparse, test it with pytest including mocks, and package it so teammates can install it with one command. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/testing-and-packaging/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Testing and packaging a command-line tool | Python for automation">
+<meta property="og:description" content="Build a real CLI with argparse, test it with pytest including mocks, and package it so teammates can install it with one command. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/testing-and-packaging/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Testing and packaging a command-line tool | Python for automation","item":"https://marga.eknathalabs.com/skills/python/testing-and-packaging/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Testing and packaging a command-line tool","description":"Build a real CLI with argparse, test it with pytest including mocks, and package it so teammates can install it with one command.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>Testing and packaging a command-line tool</h1><p class="lede">Build a real CLI with argparse, test it with pytest including mocks, and package it so teammates can install it with one command.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A script becomes a tool when it has arguments, tests and a way to install it. These habits turn a one-off helper into something your team trusts at 3 a.m.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Building a command-line interface with <code>argparse</code></li>
+<li>Writing tests with <code>pytest</code> and mocking external calls</li>
+<li>Packaging with <code>pyproject.toml</code> and installing the tool</li>
+<li>Running linters and tests in a pipeline</li>
+</ul>
+<h2 id="a-small-cli">A small CLI</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> argparse
+<span class="hljs-keyword">import</span> sys
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">parse_args</span>(<span class="hljs-params">argv=<span class="hljs-literal">None</span></span>):
+    p = argparse.ArgumentParser(prog=<span class="hljs-string">&quot;diskwatch&quot;</span>, description=<span class="hljs-string">&quot;Warn when disks are nearly full&quot;</span>)
+    p.add_argument(<span class="hljs-string">&quot;paths&quot;</span>, nargs=<span class="hljs-string">&quot;+&quot;</span>, <span class="hljs-built_in">help</span>=<span class="hljs-string">&quot;mount points to check&quot;</span>)
+    p.add_argument(<span class="hljs-string">&quot;--threshold&quot;</span>, <span class="hljs-built_in">type</span>=<span class="hljs-built_in">int</span>, default=<span class="hljs-number">85</span>, <span class="hljs-built_in">help</span>=<span class="hljs-string">&quot;percent used that triggers a warning&quot;</span>)
+    p.add_argument(<span class="hljs-string">&quot;--json&quot;</span>, action=<span class="hljs-string">&quot;store_true&quot;</span>, <span class="hljs-built_in">help</span>=<span class="hljs-string">&quot;print machine-readable output&quot;</span>)
+    <span class="hljs-keyword">return</span> p.parse_args(argv)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">percent_used</span>(<span class="hljs-params">path: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">int</span>:
+    <span class="hljs-keyword">import</span> shutil
+    usage = shutil.disk_usage(path)
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">round</span>(usage.used / usage.total * <span class="hljs-number">100</span>)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>(<span class="hljs-params">argv=<span class="hljs-literal">None</span></span>) -&gt; <span class="hljs-built_in">int</span>:
+    args = parse_args(argv)
+    bad = [(p, percent_used(p)) <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> args.paths <span class="hljs-keyword">if</span> percent_used(p) &gt;= args.threshold]
+    <span class="hljs-keyword">for</span> path, pct <span class="hljs-keyword">in</span> bad:
+        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;WARN <span class="hljs-subst">{path}</span> is <span class="hljs-subst">{pct}</span>% full&quot;</span>)
+    <span class="hljs-keyword">return</span> <span class="hljs-number">1</span> <span class="hljs-keyword">if</span> bad <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>
+
+
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:
+    sys.exit(main())</code></pre></div>
+<p><code>argparse</code> generates <code>--help</code>, validates types and gives clear errors for free. Returning a non-zero exit code when a check fails lets cron, monitoring and pipelines react.</p>
+<h2 id="testing-with-pytest">Testing with pytest</h2>
+<p>Keep logic in small functions, then test them. Replace anything slow or dangerous, such as disks or HTTP calls, with a <strong>mock</strong>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> unittest <span class="hljs-keyword">import</span> mock
+<span class="hljs-keyword">import</span> diskwatch
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_warns_when_over_threshold</span>(<span class="hljs-params">capsys</span>):
+    <span class="hljs-keyword">with</span> mock.patch(<span class="hljs-string">&quot;diskwatch.percent_used&quot;</span>, return_value=<span class="hljs-number">91</span>):
+        code = diskwatch.main([<span class="hljs-string">&quot;/data&quot;</span>, <span class="hljs-string">&quot;--threshold&quot;</span>, <span class="hljs-string">&quot;85&quot;</span>])
+    <span class="hljs-keyword">assert</span> code == <span class="hljs-number">1</span>
+    <span class="hljs-keyword">assert</span> <span class="hljs-string">&quot;WARN /data is 91% full&quot;</span> <span class="hljs-keyword">in</span> capsys.readouterr().out
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_ok_when_under_threshold</span>():
+    <span class="hljs-keyword">with</span> mock.patch(<span class="hljs-string">&quot;diskwatch.percent_used&quot;</span>, return_value=<span class="hljs-number">40</span>):
+        <span class="hljs-keyword">assert</span> diskwatch.main([<span class="hljs-string">&quot;/data&quot;</span>]) == <span class="hljs-number">0</span>
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_requires_a_path</span>():
+    <span class="hljs-keyword">import</span> pytest
+    <span class="hljs-keyword">with</span> pytest.raises(SystemExit):
+        diskwatch.parse_args([])</code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pip install pytest</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pytest -q</span><span class="ln out">...                                                                [100%]</span><span class="ln out">3 passed in 0.04s</span></code></pre></div>
+<p>Test the failure paths as hard as the happy path: that is where operations scripts hurt.</p>
+<h2 id="packaging">Packaging</h2>
+<p>A <code>pyproject.toml</code> describes the project. Installing it creates a real command on the PATH.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">[build-system]
+requires = [&quot;setuptools&gt;=68&quot;]
+build-backend = &quot;setuptools.build_meta&quot;
+
+[project]
+name = &quot;diskwatch&quot;
+version = &quot;0.1.0&quot;
+requires-python = &quot;&gt;=3.9&quot;
+
+[project.scripts]
+diskwatch = &quot;diskwatch:main&quot;</code></pre></div>
+<p>The <code>[project.scripts]</code> table maps the command name to the function, so <code>pip install .</code> creates the <code>diskwatch</code> command. Install it into a virtual environment, or with <code>pipx</code> so it stays isolated:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pip install .</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>diskwatch /var --threshold 80</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>diskwatch --<span class="hljs-built_in">help</span></span></code></pre></div>
+<h2 id="checks-in-a-pipeline">Checks in a pipeline</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">test:</span>
+  <span class="hljs-attr">image:</span> <span class="hljs-string">python:3.12-slim</span>
+  <span class="hljs-attr">script:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">python</span> <span class="hljs-string">-m</span> <span class="hljs-string">pip</span> <span class="hljs-string">install</span> <span class="hljs-string">-r</span> <span class="hljs-string">requirements.txt</span> <span class="hljs-string">pytest</span> <span class="hljs-string">ruff</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">ruff</span> <span class="hljs-string">check</span> <span class="hljs-string">.</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">python</span> <span class="hljs-string">-m</span> <span class="hljs-string">pytest</span> <span class="hljs-string">-q</span></code></pre></div>
+<p>Linting catches mistakes before runtime, and the test job blocks a merge when behaviour breaks.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Testing and packaging a command-line tool fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A small CLI</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Testing with pytest</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Packaging</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Checks in a pipeline</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, A small CLI to Testing with pytest; 2, Testing with pytest to Packaging; 3, Packaging to Checks in a pipeline.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A small CLI <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> argparse generates --help, validates types and gives clear errors for free.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting all logic under if __name__ == &quot;__main__&quot; where it cannot be tested.</dd></div><div class="dg-item"><dt>Testing with pytest <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Keep logic in small functions, then test them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Testing against real servers or production data.</dd></div><div class="dg-item"><dt>Packaging <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A pyproject.toml describes the project. Installing it creates a real command on the PATH.</dd><dd><span class="dg-k">If it fails or is weak:</span> Pinning nothing, so a new dependency release breaks the build.</dd></div><div class="dg-item"><dt>Checks in a pipeline <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Linting catches mistakes before runtime, and the test job blocks a merge when behaviour breaks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Checks in a pipeline Linting catches mistakes before runtime, and the test job blocks a merge when behaviour breaks.</dd></div></dl></figure>
+<h2 id="incident-the-quiet-change-to-a-shared-script">Incident: the quiet change to a shared script</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Someone improves a shared <code>rotate_logs.py</code> to compress files in place. Nobody tests it. The next night it raises an exception on a file name with spaces, stops halfway, and leaves partial archives. Disk fills up on three hosts by morning.</p>
+</aside>
+<p>With a test suite the problem is found in seconds: add a test with an awkward file name that fails, fix the code, and keep the test forever.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> pathlib <span class="hljs-keyword">import</span> Path
+<span class="hljs-keyword">import</span> rotate_logs
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">test_handles_spaces</span>(<span class="hljs-params">tmp_path: Path</span>):
+    f = tmp_path / <span class="hljs-string">&quot;app log 1.txt&quot;</span>
+    f.write_text(<span class="hljs-string">&quot;data&quot;</span>)
+    rotate_logs.compress(f)
+    <span class="hljs-keyword">assert</span> (tmp_path / <span class="hljs-string">&quot;app log 1.txt.gz&quot;</span>).exists()</code></pre></div>
+<p><code>tmp_path</code> gives each test a clean temporary directory, so tests never touch real data.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Putting all logic under <code>if __name__ == &quot;__main__&quot;</code> where it cannot be tested</li>
+<li>Testing against real servers or production data</li>
+<li>Not returning meaningful exit codes</li>
+<li>Pinning nothing, so a new dependency release breaks the build</li>
+<li>Skipping tests for the error paths</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/testing-and-packaging">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cloud-sdks/">Previous: Cloud SDKs: boto3 and the Azure SDK</a> <a href="../concurrency-for-operations/">Next: Concurrency for operations: threads, asyncio and subprocesses</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

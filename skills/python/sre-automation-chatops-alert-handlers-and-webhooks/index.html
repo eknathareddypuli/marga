@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRE automation: chatops, alert handlers and webhooks | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Build a small webhook receiver that verifies signatures, deduplicates alerts and posts useful messages, and keep automated actions safe with allow lists and approvals. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/sre-automation-chatops-alert-handlers-and-webhooks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SRE automation: chatops, alert handlers and webhooks | Python for automation">
+<meta property="og:description" content="Build a small webhook receiver that verifies signatures, deduplicates alerts and posts useful messages, and keep automated actions safe with allow lists and approvals. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/sre-automation-chatops-alert-handlers-and-webhooks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SRE automation: chatops, alert handlers and webhooks | Python for automation","item":"https://marga.eknathalabs.com/skills/python/sre-automation-chatops-alert-handlers-and-webhooks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SRE automation: chatops, alert handlers and webhooks","description":"Build a small webhook receiver that verifies signatures, deduplicates alerts and posts useful messages, and keep automated actions safe with allow lists and approvals.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>SRE automation: chatops, alert handlers and webhooks</h1><p class="lede">Build a small webhook receiver that verifies signatures, deduplicates alerts and posts useful messages, and keep automated actions safe with allow lists and approvals.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Many teams connect alerts, chat and automation: an alert posts to a channel, and a button or command runs a runbook step. The idea is simple, but the receiver is an internet-facing program that can run actions, so it needs care.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Receive a webhook and verify that it is genuine</li>
+<li>Deduplicate and group alerts so channels stay readable</li>
+<li>Post structured messages with context and links</li>
+<li>Keep actions behind allow lists, approval and an audit trail</li>
+</ul>
+<h2 id="a-minimal-receiver-with-verification">A minimal receiver with verification</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> hmac, hashlib, json
+<span class="hljs-keyword">from</span> http.server <span class="hljs-keyword">import</span> BaseHTTPRequestHandler, HTTPServer
+
+SECRET = <span class="hljs-string">b&quot;read-this-from-a-secret-store&quot;</span>
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">Hook</span>(<span class="hljs-title class_ inherited__">BaseHTTPRequestHandler</span>):
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">do_POST</span>(<span class="hljs-params">self</span>):
+        size = <span class="hljs-built_in">int</span>(<span class="hljs-variable language_">self</span>.headers.get(<span class="hljs-string">&quot;Content-Length&quot;</span>, <span class="hljs-number">0</span>))
+        body = <span class="hljs-variable language_">self</span>.rfile.read(<span class="hljs-built_in">min</span>(size, <span class="hljs-number">1_000_000</span>))
+        sent = <span class="hljs-variable language_">self</span>.headers.get(<span class="hljs-string">&quot;X-Signature&quot;</span>, <span class="hljs-string">&quot;&quot;</span>)
+        want = hmac.new(SECRET, body, hashlib.sha256).hexdigest()
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> hmac.compare_digest(sent, want):
+            <span class="hljs-variable language_">self</span>.send_response(<span class="hljs-number">401</span>); <span class="hljs-variable language_">self</span>.end_headers(); <span class="hljs-keyword">return</span>
+        handle(json.loads(body))
+        <span class="hljs-variable language_">self</span>.send_response(<span class="hljs-number">202</span>); <span class="hljs-variable language_">self</span>.end_headers()
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handle</span>(<span class="hljs-params">event</span>):
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;alert&quot;</span>, event.get(<span class="hljs-string">&quot;name&quot;</span>), event.get(<span class="hljs-string">&quot;severity&quot;</span>))
+
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:
+    HTTPServer((<span class="hljs-string">&quot;127.0.0.1&quot;</span>, <span class="hljs-number">8080</span>), Hook).serve_forever()</code></pre></div>
+<p>A webhook URL can leak, so never trust the body alone. The sender signs the body with a shared secret, and you recompute the HMAC and compare in constant time with <code>hmac.compare_digest</code>. Limit the body size, answer quickly with <code>202</code>, and do slow work in a queue or a thread. In production use a real framework behind TLS, with the secret in a secret manager.</p>
+<h2 id="keep-the-channel-readable">Keep the channel readable</h2>
+<p>Send one message per incident, not per alert. Use a <strong>fingerprint</strong> (service, alert name and environment) as the key. If it was seen in the last few minutes, update the existing message or increase a counter instead of posting again. Include what matters: severity, service, a one-line symptom, a dashboard link, the runbook link and who is on call. Avoid walls of JSON.</p>
+<h2 id="actions-with-guard-rails">Actions with guard rails</h2>
+<p>A button that restarts a service is useful and dangerous. Define an <strong>allow list</strong> of actions (restart service X in staging, scale Y between 2 and 10), check who pressed the button against a group, ask for a second approval for production, and write an audit line with person, action, target and result. Make actions idempotent and time-limited, and never let chat text become a shell command: map a fixed action name to a fixed function.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A chat command says &quot;restart $SERVICE&quot; and the script runs os.system(&quot;systemctl restart &quot; + name). What is wrong?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> User text reaches a shell, so a crafted name can run any command. Use an allow list and pass arguments as a list without a shell.</p><p>Never build commands from chat input.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SRE automation: chatops, alert handlers and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-observe" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">A minimal receiver with verification</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Keep the channel readable</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Actions with guard rails</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A minimal receiver with verification to Keep the channel readable; 2, Keep the channel readable to Actions with guard rails.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A minimal receiver with verification <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A webhook URL can leak, so never trust the body alone.</dd><dd><span class="dg-k">If it fails or is weak:</span> Accepting webhooks without a signature check.</dd></div><div class="dg-item"><dt>Keep the channel readable <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Send one message per incident, not per alert.</dd><dd><span class="dg-k">If it fails or is weak:</span> Posting every alert as a separate message.</dd></div><div class="dg-item"><dt>Actions with guard rails <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A button that restarts a service is useful and dangerous.</dd><dd><span class="dg-k">If it fails or is weak:</span> Actions without approval or an audit trail.</dd></div></dl></figure>
+<h2 id="incident-the-channel-nobody-read">Incident: The channel nobody read</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During a real outage the on-call engineer missed the key alert because the channel had 900 messages in an hour.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;DiskPressure&quot;</span> alerts.log</span><span class="ln out">312</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;PaymentsDown&quot;</span> alerts.log</span><span class="ln out">1</span></code></pre></div>
+<p>One flapping node alert posted 312 times and buried the single message that mattered. The team added fingerprint-based grouping with a cooldown, routed severity-high alerts to paging and the rest to a quiet channel, and added a rule that a flapping alert posts once with a counter. The next incident had a short, readable timeline.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Accepting webhooks without a signature check</li>
+<li>Posting every alert as a separate message</li>
+<li>Letting chat input reach a shell</li>
+<li>Actions without approval or an audit trail</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/sre-automation-chatops-alert-handlers-and-webhooks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../sre-automation-parsing-logs-and-building-incident-timelines/">Previous: SRE automation: parsing logs and building incident timelines</a> <a href="../sre-automation-safe-bulk-operations-and-audit-trails/">Next: SRE automation: safe bulk operations and audit trails</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

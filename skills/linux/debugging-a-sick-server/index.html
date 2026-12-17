@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging a sick Linux server | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use a fixed order of checks (CPU, memory, disk, network, logs) to find why a server is slow or failing, and know which command answers which question. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/debugging-a-sick-server/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging a sick Linux server | Linux for engineers">
+<meta property="og:description" content="Use a fixed order of checks (CPU, memory, disk, network, logs) to find why a server is slow or failing, and know which command answers which question. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/debugging-a-sick-server/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging a sick Linux server | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/debugging-a-sick-server/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging a sick Linux server","description":"Use a fixed order of checks (CPU, memory, disk, network, logs) to find why a server is slow or failing, and know which command answers which question.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Debugging a sick Linux server</h1><p class="lede">Use a fixed order of checks (CPU, memory, disk, network, logs) to find why a server is slow or failing, and know which command answers which question.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A server is &quot;slow&quot;. That word hides a dozen different problems: a runaway process, memory pressure, a full disk, a saturated network link, or a dependency that stopped answering. Guessing wastes time. Experienced engineers walk the same short checklist every time, so that the machine itself tells them where the trouble is.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A repeatable order of checks for a sick server</li>
+<li>The one command that answers each question</li>
+<li>How to read load, memory, disk and network numbers without being fooled</li>
+<li>How to attach to a misbehaving process and see what it is doing</li>
+</ul>
+<h2 id="start-with-the-questions-not-the-tools">Start with the questions, not the tools</h2>
+<p>Ask four things, in this order: what changed recently, what do the logs say, which resource is saturated, and which process is responsible. The <strong>USE method</strong> helps with the third: for every resource, check Utilisation, Saturation and Errors.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Resource</th>
+<th>Quick check</th>
+<th>Warning sign</th>
+</tr>
+</thead><tbody><tr>
+<td>CPU</td>
+<td><code>uptime</code>, <code>top</code></td>
+<td>Load average far above the number of cores</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><code>free -m</code>, <code>dmesg -T</code></td>
+<td>Very little available memory, swap in use, OOM kills</td>
+</tr>
+<tr>
+<td>Disk space</td>
+<td><code>df -h</code> and <code>df -i</code></td>
+<td>100 percent used, or no free inodes</td>
+</tr>
+<tr>
+<td>Disk speed</td>
+<td><code>iostat -x 1 3</code></td>
+<td>High <code>%util</code> and long <code>await</code> times</td>
+</tr>
+<tr>
+<td>Network</td>
+<td><code>ss -s</code>, <code>ip -s link</code></td>
+<td>Many connections in odd states, errors or drops</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-first-two-minutes">The first two minutes</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">uptime</span></span><span class="ln out"> 14:03:11 up 41 days,  3:12,  2 users,  load average: 9.80, 8.40, 5.10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">nproc</span></span><span class="ln out">4</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>top -b -n1 | <span class="hljs-built_in">head</span> -12</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>free -m</span><span class="ln out">              total   used   free  shared  buff/cache  available</span><span class="ln out">Mem:           7822   7410    112      12         300         95</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /var; <span class="hljs-built_in">df</span> -i /var</span></code></pre></div>
+<p>A load of 9.8 on 4 cores means work is queueing. Load counts processes that want CPU and also those blocked on disk, so look at <code>top</code> to see which it is: high <code>%us</code>/<code>%sy</code> means CPU; high <code>%wa</code> means waiting for disk. In <code>free -m</code>, trust the <strong>available</strong> column, not &quot;free&quot;, because the kernel uses spare memory as cache.</p>
+<h2 id="find-the-process-and-see-what-it-does">Find the process and see what it does</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ps aux --<span class="hljs-built_in">sort</span>=-%mem | <span class="hljs-built_in">head</span> -5          <span class="hljs-comment"># biggest memory users</span>
+ss -tnp state established | <span class="hljs-built_in">head</span>       <span class="hljs-comment"># who is connected, and which process owns it</span>
+lsof -p 4321 | <span class="hljs-built_in">head</span> -20                <span class="hljs-comment"># files and sockets a process has open</span>
+<span class="hljs-built_in">sudo</span> strace -p 4321 -f -tt -e trace=network,file   <span class="hljs-comment"># live system calls (use briefly, it slows the process)</span>
+journalctl -u shop --since <span class="hljs-string">&quot;-15min&quot;</span>    <span class="hljs-comment"># what the service itself reported</span></code></pre></div>
+<p><code>strace</code> shows what a process is asking the kernel to do. If it repeats the same failing call, you have found the loop. Remove it as soon as you have the answer.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> df -h shows 40 percent free space on /var, yet the application logs &quot;No space left on device&quot;. What should you check next?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Run df -i to see whether the filesystem has run out of inodes.</p><p>A filesystem can be out of inodes (file entries) while still having free blocks. Millions of tiny files, such as session files or mail queues, cause this. Find the directory with many files and clean or rotate it.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A fixed order for a sick server</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What changed?</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Logs and kernel messages</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">CPU, memory, disk, network</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Responsible process</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix and verify</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What changed? to Logs and kernel messages; 2, What changed? to CPU, memory, disk, network; 3, Logs and kernel messages to Responsible process; 4, CPU, memory, disk, network to Responsible process; 5, Responsible process to Fix and verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What changed? <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Deploys, config edits, package updates and traffic changes in the last hours.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping this step means hours spent on a cause that was introduced this morning.</dd></div><div class="dg-item"><dt>Logs and kernel messages <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> journalctl and dmesg show crashes, OOM kills and disk errors with timestamps.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logs rotated away or never kept leave you guessing.</dd></div><div class="dg-item"><dt>CPU, memory, disk, network <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> uptime, free, df, iostat and ss find the saturated resource.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading the wrong column, such as free instead of available memory, misleads you.</dd></div><div class="dg-item"><dt>Responsible process <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ps, top, lsof and strace link the saturation to one program.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing the wrong process fixes nothing and may hide the evidence.</dd></div><div class="dg-item"><dt>Fix and verify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Change one thing, then confirm the metric returns to normal.</dd><dd><span class="dg-k">If it fails or is weak:</span> Several changes at once leave you unsure what worked.</dd></div></dl></figure>
+<h2 id="incident-the-server-with-free-space-and-no-space">Incident: the server with free space and no space</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Uploads fail at 09:40 with &quot;No space left on device&quot;. Disk graphs show 60 percent free.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /srv</span><span class="ln out">/dev/sdb1   200G  120G   80G  60% /srv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -i /srv</span><span class="ln out">Filesystem   Inodes   IUsed IFree IUse% Mounted on</span><span class="ln out">/dev/sdb1   13107200 13107200    0  100% /srv</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> find /srv/sessions -<span class="hljs-built_in">type</span> f | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">12984311</span></code></pre></div>
+<p>The session directory held almost 13 million tiny files, and a cleanup job had been failing for weeks. The team removed files older than a day, fixed the job, added an alert on inode use, and moved sessions to a store designed for them.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting the service before collecting evidence (logs, a thread dump, <code>ss</code> output)</li>
+<li>Reading &quot;free&quot; memory instead of &quot;available&quot;</li>
+<li>Changing several settings at once</li>
+<li>Leaving <code>strace</code> or debug logging on after the investigation</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/debugging-a-sick-server">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../networking-in-the-kernel-sockets-and-conntrack/">Previous: Networking in the kernel: sockets, queues and conntrack</a> <a href="../troubleshooting-playbook-method-and-first-five-minutes/">Next: Troubleshooting playbook: method and the first five minutes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

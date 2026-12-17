@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel messages, the journal and core dumps | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read dmesg and journalctl for kernel and service events, find out-of-memory kills, and collect a core dump after a crash. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/kernel-messages-journal-and-core-dumps/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kernel messages, the journal and core dumps | Linux for engineers">
+<meta property="og:description" content="Read dmesg and journalctl for kernel and service events, find out-of-memory kills, and collect a core dump after a crash. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/kernel-messages-journal-and-core-dumps/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kernel messages, the journal and core dumps | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/kernel-messages-journal-and-core-dumps/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kernel messages, the journal and core dumps","description":"Read dmesg and journalctl for kernel and service events, find out-of-memory kills, and collect a core dump after a crash.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Kernel messages, the journal and core dumps</h1><p class="lede">Read dmesg and journalctl for kernel and service events, find out-of-memory kills, and collect a core dump after a crash.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>The program&#39;s own log tells you what it knew. The kernel and the init system tell you what happened to it from outside: killed for memory, hit a segmentation fault, reset by a driver. Knowing these logs turns a mystery restart into a named cause.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What dmesg shows and how to read the OOM killer</li>
+<li>Filtering the systemd journal by unit, priority and boot</li>
+<li>Making the journal survive a reboot</li>
+<li>Finding and opening a core dump</li>
+</ul>
+<h2 id="the-kernel-ring-buffer">The kernel ring buffer</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | grep -iE <span class="hljs-string">&#x27;oom|killed|error&#x27;</span> | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">[Tue Nov  3 02:14:09 2026] Out of memory: Killed process 4411 (java) total-vm:9421112kB, anon-rss:7884112kB</span><span class="ln out">[Tue Nov  3 02:14:09 2026] oom_reaper: reaped process 4411 (java)</span><span class="ln out">[Tue Nov  3 02:15:30 2026] EXT4-fs error (device sdb1): ext4_find_entry: reading directory</span></code></pre></div>
+<p>The <strong>OOM killer</strong> picks a process when memory runs out; the line names the victim and its memory. Disk and driver errors also appear here.</p>
+<h2 id="the-journal">The journal</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u app.service --since <span class="hljs-string">&quot;02:00&quot;</span> --<span class="hljs-keyword">until</span> <span class="hljs-string">&quot;02:30&quot;</span> -p warning</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -b -1 -p err        <span class="hljs-comment"># errors from the previous boot</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -k                  <span class="hljs-comment"># kernel messages only</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">mkdir</span> -p /var/log/journal &amp;&amp; <span class="hljs-built_in">sudo</span> systemctl restart systemd-journald</span></code></pre></div>
+<p>By default some systems keep the journal in memory only; creating <code>/var/log/journal</code> makes it persistent so you can read the boot before a crash.</p>
+<h2 id="core-dumps">Core dumps</h2>
+<p>When a program crashes with a signal such as SIGSEGV, the system can save a <strong>core dump</strong>. With systemd-coredump:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>coredumpctl list</span><span class="ln out">TIME                 PID  SIG  EXE</span><span class="ln out">Tue 2026-11-03 02:14 4411 SEGV /usr/bin/app</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>coredumpctl gdb 4411</span><span class="ln out">(gdb) bt</span></code></pre></div>
+<p><code>bt</code> prints the stack at the moment of the crash, which a developer can match to code. Core files can contain secrets from memory, so store them with care and delete them when done.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Where evidence of a crash lives</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Process dies</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">dmesg</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">journald</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Core dump</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">coredumpctl and gdb</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Process dies to dmesg; 2, dmesg to journald; 3, journald to Core dump; 4, Core dump to coredumpctl and gdb.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Process dies <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Killed by the OOM killer, a signal or a driver fault.</dd><dd><span class="dg-k">If it fails or is weak:</span> The process cannot log its own sudden death.</dd></div><div class="dg-item"><dt>dmesg <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Kernel ring buffer with OOM, disk and driver messages.</dd><dd><span class="dg-k">If it fails or is weak:</span> It is a fixed-size buffer; old lines are overwritten.</dd></div><div class="dg-item"><dt>journald <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Collects service output and unit state changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not persistent by default on some systems.</dd></div><div class="dg-item"><dt>Core dump <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A saved memory image for crashes by signal.</dd><dd><span class="dg-k">If it fails or is weak:</span> Large and may hold secrets; control access.</dd></div><div class="dg-item"><dt>coredumpctl and gdb <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Lists crashes and prints the stack.</dd><dd><span class="dg-k">If it fails or is weak:</span> Needs debug symbols for readable names.</dd></div></dl></figure>
+<h2 id="incident-the-service-killed-by-the-kernel">Incident: The service killed by the kernel</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A Java service disappeared every few days with a clean application log.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl status app</span><span class="ln out">Main PID: 4411 (code=killed, signal=KILL)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | grep -i killed</span><span class="ln out">Out of memory: Killed process 4411 (java) anon-rss:7884112kB</span></code></pre></div>
+<p>The heap setting was larger than the memory limit of the host. They set the heap below the limit, added a memory alert, and made the journal persistent so the next incident would leave a trail.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking only in the application log for a killed process</li>
+<li>Leaving the journal in memory so a reboot erases the evidence</li>
+<li>Sharing a core dump without checking it for secrets</li>
+<li>Reading old dmesg lines after the buffer wrapped</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/kernel-messages-journal-and-core-dumps">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../finding-cpu-memory-and-io-hogs/">Previous: Finding CPU, memory and I/O hogs</a> <a href="../ebpf-and-bpftrace-live-questions/">Next: eBPF and bpftrace: ask live questions of a running system</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

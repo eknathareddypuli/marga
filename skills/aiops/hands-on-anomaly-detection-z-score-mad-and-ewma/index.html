@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hands-on anomaly detection: z-score, MAD and EWMA | AIOps: algorithms for operations | MARGA by EknathaLabs</title>
+<meta name="description" content="Build three small detectors in Python, see where each one fails on spiky and seasonal data, and learn how to pick one by testing it against past incidents. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/aiops/hands-on-anomaly-detection-z-score-mad-and-ewma/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Hands-on anomaly detection: z-score, MAD and EWMA | AIOps: algorithms for operations">
+<meta property="og:description" content="Build three small detectors in Python, see where each one fails on spiky and seasonal data, and learn how to pick one by testing it against past incidents. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/aiops/hands-on-anomaly-detection-z-score-mad-and-ewma/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Hands-on anomaly detection: z-score, MAD and EWMA | AIOps: algorithms for operations","item":"https://marga.eknathalabs.com/skills/aiops/hands-on-anomaly-detection-z-score-mad-and-ewma/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hands-on anomaly detection: z-score, MAD and EWMA","description":"Build three small detectors in Python, see where each one fails on spiky and seasonal data, and learn how to pick one by testing it against past incidents.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"AIOps: algorithms for operations","url":"https://marga.eknathalabs.com/skills/aiops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AIOps: algorithms for operations</a></p><h1>Hands-on anomaly detection: z-score, MAD and EWMA</h1><p class="lede">Build three small detectors in Python, see where each one fails on spiky and seasonal data, and learn how to pick one by testing it against past incidents.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>You do not need a platform to detect anomalies. Three short functions cover most useful cases, and writing them once teaches you what commercial tools are doing under the hood.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Write a z-score, a MAD and an EWMA detector</li>
+<li>See how a spike corrupts a z-score and why MAD resists it</li>
+<li>Add seasonality by comparing with the same hour on earlier days</li>
+<li>Replay past incidents against a detector before trusting it</li>
+</ul>
+<h2 id="the-z-score">The z-score</h2>
+<p>The z-score says how many standard deviations a point is from the mean of a window. A value above 3 is unusual if the data is roughly bell-shaped. It is quick and easy to explain, but both the mean and the standard deviation are pulled by outliers, so a big spike inside the window makes the detector deaf to the next one.</p>
+<h2 id="mad-the-robust-version">MAD, the robust version</h2>
+<p>Replace the mean with the median and the standard deviation with the median absolute deviation. A single extreme point barely moves either. The &quot;modified z-score&quot; scales the result so that 3.5 is a common cut-off.</p>
+<h2 id="ewma-a-detector-with-memory">EWMA, a detector with memory</h2>
+<p>An exponentially weighted moving average gives recent points more weight. It reacts to a slow drift that a fixed window would miss, and it is cheap to update one point at a time, which suits streaming. The smoothing factor decides how fast it forgets.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> statistics <span class="hljs-keyword">as</span> st
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">zscore</span>(<span class="hljs-params">window, x</span>):
+    mu = st.fmean(window)
+    sd = st.pstdev(window) <span class="hljs-keyword">or</span> <span class="hljs-number">1e-9</span>
+    <span class="hljs-keyword">return</span> (x - mu) / sd
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">modified_z</span>(<span class="hljs-params">window, x</span>):
+    med = st.median(window)
+    mad = st.median([<span class="hljs-built_in">abs</span>(v - med) <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> window]) <span class="hljs-keyword">or</span> <span class="hljs-number">1e-9</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0.6745</span> * (x - med) / mad
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">ewma_flags</span>(<span class="hljs-params">series, alpha=<span class="hljs-number">0.3</span>, k=<span class="hljs-number">3.0</span></span>):
+    mean, var, flags = series[<span class="hljs-number">0</span>], <span class="hljs-number">0.0</span>, []
+    <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> series[<span class="hljs-number">1</span>:]:
+        diff = x - mean
+        flags.append(<span class="hljs-built_in">abs</span>(diff) &gt; k * (var ** <span class="hljs-number">0.5</span>) <span class="hljs-keyword">and</span> var &gt; <span class="hljs-number">0</span>)
+        mean += alpha * diff
+        var = (<span class="hljs-number">1</span> - alpha) * (var + alpha * diff * diff)
+    <span class="hljs-keyword">return</span> flags
+
+cpu = [<span class="hljs-number">41</span>, <span class="hljs-number">43</span>, <span class="hljs-number">40</span>, <span class="hljs-number">42</span>, <span class="hljs-number">44</span>, <span class="hljs-number">41</span>, <span class="hljs-number">95</span>, <span class="hljs-number">42</span>, <span class="hljs-number">43</span>, <span class="hljs-number">41</span>, <span class="hljs-number">40</span>, <span class="hljs-number">88</span>]
+<span class="hljs-built_in">print</span>(<span class="hljs-built_in">round</span>(zscore(cpu[:-<span class="hljs-number">1</span>], cpu[-<span class="hljs-number">1</span>]), <span class="hljs-number">1</span>), <span class="hljs-built_in">round</span>(modified_z(cpu[:-<span class="hljs-number">1</span>], cpu[-<span class="hljs-number">1</span>]), <span class="hljs-number">1</span>))</code></pre></div>
+<p>The 95 earlier in the window inflates the standard deviation, so the z-score for the final 88 comes out at about 2.7 and stays below the usual limit of 3. The modified z-score for the same point is about 31. That difference is the whole argument for robust statistics on spiky data.</p>
+<h2 id="adding-seasonality">Adding seasonality</h2>
+<p>For traffic-like metrics, compare a point with the values at the same time on the previous days. Build the baseline from, say, the same hour on the last 7 days, then apply MAD to that small set. This removes most daily-cycle false alarms without a model.</p>
+<h2 id="test-before-you-trust">Test before you trust</h2>
+<p>Collect a few weeks of a metric and a list of real incidents with start times. Run each detector over the history and count three things: incidents caught, how early, and false alarms per week. A detector that catches everything but fires 40 times a week will be ignored. Tune the threshold and the minimum duration until the false alarms are tolerable, then keep the replay as a regression test.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Choosing and testing a detector</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Metric history</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Z-score</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">MAD</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">EWMA</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replay on history</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Chosen detector</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Metric history to Z-score; 2, Metric history to MAD; 3, Metric history to EWMA; 4, Z-score to Replay on history; 5, MAD to Replay on history; 6, EWMA to Replay on history; 7, Replay on history to Chosen detector.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Metric history <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Weeks of the series plus a list of real incident times.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too little history to see the weekly cycle.</dd></div><div class="dg-item"><dt>Z-score <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Mean and standard deviation of a window.</dd><dd><span class="dg-k">If it fails or is weak:</span> One spike widens the band and hides the next.</dd></div><div class="dg-item"><dt>MAD <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Median based, resists outliers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Scale can be zero on flat data.</dd></div><div class="dg-item"><dt>EWMA <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Recent points weigh more, good for drift.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow smoothing hides a sudden jump.</dd></div><div class="dg-item"><dt>Replay on history <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Score each detector against known incidents.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tuning on the same incidents you test on.</dd></div><div class="dg-item"><dt>Chosen detector <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The simplest one that meets recall and false alarm goals.</dd><dd><span class="dg-k">If it fails or is weak:</span> No owner, so it is never retuned.</dd></div></dl></figure>
+<h2 id="incident-the-detector-that-went-deaf">Incident: The detector that went deaf</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A z-score detector on error rate stayed quiet through a real outage that began right after a smaller spike.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python3 replay.py --metric errors --detector zscore --incident 2026-10-02T09:10</span><span class="ln out">incident start: 09:10  first alert: none</span><span class="ln out">window stddev at 09:10: 18.4 (normally 2.1)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A short spike at 09:02 had inflated the standard deviation almost ninefold, so the real outage looked normal. Switching to MAD with a 5 minute minimum duration caught the outage at 09:12, and the replay was added to the test suite.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using a z-score on spiky data</li>
+<li>Choosing a threshold by feel and never replaying history</li>
+<li>Tuning and testing on the same incidents</li>
+<li>Ignoring seasonality on traffic metrics</li>
+<li>Alerting on one point instead of a sustained change</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/aiops/hands-on-anomaly-detection-z-score-mad-and-ewma">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/aiops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../statistics-for-ops-percentiles-seasonality-and-correlation/">Previous: Statistics for ops: percentiles, seasonality and correlation</a> <a href="../change-point-and-trend-detection/">Next: Change-point and trend detection</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

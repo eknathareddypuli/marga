@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting playbook: high load and CPU saturation | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Tell CPU saturation from I/O waits and steal time, find the busy process or thread, and decide whether to fix, limit or scale. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-high-load-and-cpu-saturation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Troubleshooting playbook: high load and CPU saturation | Linux for engineers">
+<meta property="og:description" content="Tell CPU saturation from I/O waits and steal time, find the busy process or thread, and decide whether to fix, limit or scale. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-high-load-and-cpu-saturation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Troubleshooting playbook: high load and CPU saturation | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-high-load-and-cpu-saturation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Troubleshooting playbook: high load and CPU saturation","description":"Tell CPU saturation from I/O waits and steal time, find the busy process or thread, and decide whether to fix, limit or scale.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Troubleshooting playbook: high load and CPU saturation</h1><p class="lede">Tell CPU saturation from I/O waits and steal time, find the busy process or thread, and decide whether to fix, limit or scale.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>&quot;The load is 30&quot; can mean three very different problems: the CPUs are busy, processes are stuck waiting on disk or network storage, or a noisy neighbour is taking CPU from a virtual machine. Each has a different cure, so the first job is to tell them apart.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Read load average correctly, including tasks in uninterruptible sleep</li>
+<li>Split CPU time into user, system, iowait and steal</li>
+<li>Find the busy process, thread or kernel path</li>
+<li>Choose between fixing, limiting and scaling</li>
+</ul>
+<h2 id="what-load-average-counts">What load average counts</h2>
+<p>Load average is the average number of tasks that are runnable <strong>or</strong> in uninterruptible sleep (state <code>D</code>, usually waiting for I/O) over 1, 5 and 15 minutes. Compare it with the CPU count from <code>nproc</code>. A load of 16 on 16 cores is a full machine; a load of 16 on 2 cores is a queue. A high load with low CPU use points to blocked tasks, not computation.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">nproc</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">uptime</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mpstat -P ALL 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps -eo state,pid,cmd | awk <span class="hljs-string">&#x27;$1 ~ /^D/&#x27;</span> | <span class="hljs-built_in">head</span></span></code></pre></div>
+<h2 id="read-the-cpu-split">Read the CPU split</h2>
+<p>In <code>mpstat</code> or <code>top</code>:</p>
+<ul>
+<li><code>%usr</code> high: application code is computing. Profile it.</li>
+<li><code>%sys</code> high: time in the kernel, often many system calls, context switches, network packets or locks.</li>
+<li><code>%iowait</code> high: CPUs are idle because tasks wait for storage. Look at disks and network filesystems, not at CPU.</li>
+<li><code>%steal</code> high: the hypervisor is giving your virtual CPU to someone else. Ask for more capacity or move the VM.</li>
+<li>One core at 100 percent while others idle: a single-threaded task is the limit, and adding cores will not help.</li>
+</ul>
+<h2 id="find-the-culprit">Find the culprit</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>top -H -o %CPU</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pidstat -u -t 1 3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> perf top -p 2314</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /proc/2314/status | grep -i ctxt</span></code></pre></div>
+<p><code>top -H</code> shows threads, which matters for runtimes with thread pools. <code>pidstat -t</code> lists per-thread CPU. <code>perf top</code> shows which functions burn CPU. A very high count of voluntary context switches suggests lock waits or I/O; non-voluntary switches suggest CPU contention.</p>
+<h2 id="decide-fix-limit-or-scale">Decide: fix, limit or scale</h2>
+<p>If one process is wrong (an infinite loop, a bad query, a retry storm), fix or restart it and keep evidence. If a legitimate job competes with a service, limit it with <code>nice</code>, <code>ionice</code> or a systemd <code>CPUQuota=</code>. If demand is real and steady, scale out or up. Scale only after you know the bottleneck: more cores do nothing for an I/O wait.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Load is 24 on 4 CPUs, %iowait is 85 and %usr is 5. Will adding CPUs help?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. The CPUs are waiting for storage. Investigate the disk or network filesystem latency and the processes in D state.</p><p>More cores do not fix I/O waits.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Troubleshooting playbook: high load and CPU... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-edge" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What load average counts</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read the CPU split</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find the culprit</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Decide: fix, limit or scale</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, What load average counts to Read the CPU split; 2, Read the CPU split to Find the culprit; 3, Find the culprit to Decide: fix, limit or scale.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What load average counts <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Load average is the average number of tasks that are runnable or in uninterruptible sleep (state D, usually waiting for I/O) over 1, 5 and 15 minutes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading load average without comparing it with the core count.</dd></div><div class="dg-item"><dt>Read the CPU split <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> In mpstat or top.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding CPUs for a problem that is I/O wait.</dd></div><div class="dg-item"><dt>Find the culprit <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> top -H shows threads, which matters for runtimes with thread pools.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Decide: fix, limit or scale <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If one process is wrong (an infinite loop, a bad query, a retry storm), fix or restart it and keep evidence.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting the service before capturing stack or profile evidence.</dd></div></dl></figure>
+<h2 id="incident-load-80-and-an-idle-cpu">Incident: Load 80 and an idle CPU</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A build server showed load 80, yet <code>top</code> reported 95 percent idle, and builds hung.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps -eo state,pid,cmd | awk <span class="hljs-string">&#x27;$1 ~ /^D/&#x27;</span> | <span class="hljs-built_in">head</span> -3</span><span class="ln out">D 4410 /usr/bin/git-archive-helper</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>mount | grep nfs</span><span class="ln out">10.0.8.5:/builds on /mnt/builds type nfs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | grep -i <span class="hljs-string">&quot;not responding&quot;</span></span><span class="ln out">nfs: server 10.0.8.5 not responding, still trying</span></code></pre></div>
+<p>Dozens of processes were in <code>D</code> state, waiting for an NFS server that had stopped answering. The CPU was idle because nothing could run. The fix was on the storage side, plus soft mount options with timeouts for the build share and an alert on NFS &quot;not responding&quot; messages. Killing processes would not have helped, because tasks in <code>D</code> state cannot be killed until the I/O returns.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Adding CPUs for a problem that is I/O wait</li>
+<li>Reading load average without comparing it with the core count</li>
+<li>Ignoring steal time on virtual machines</li>
+<li>Restarting the service before capturing stack or profile evidence</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/troubleshooting-playbook-high-load-and-cpu-saturation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../troubleshooting-playbook-method-and-first-five-minutes/">Previous: Troubleshooting playbook: method and the first five minutes</a> <a href="../troubleshooting-playbook-memory-pressure-swap-and-the-oom-killer/">Next: Troubleshooting playbook: memory pressure, swap and the OOM killer</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

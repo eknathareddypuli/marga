@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduling with cron and systemd timers | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Run jobs on a schedule with cron and systemd timers, avoid the classic environment traps, and make scheduled work observable. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/cron-and-timers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scheduling with cron and systemd timers | Linux for engineers">
+<meta property="og:description" content="Run jobs on a schedule with cron and systemd timers, avoid the classic environment traps, and make scheduled work observable. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/cron-and-timers/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scheduling with cron and systemd timers | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/cron-and-timers/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scheduling with cron and systemd timers","description":"Run jobs on a schedule with cron and systemd timers, avoid the classic environment traps, and make scheduled work observable.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT16M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Scheduling with cron and systemd timers</h1><p class="lede">Run jobs on a schedule with cron and systemd timers, avoid the classic environment traps, and make scheduled work observable.</p><p class="small">16 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Backups, certificate renewals, log cleanup and reports all run on a schedule. Scheduled jobs fail silently more often than any other kind of automation, so the way you set them up matters as much as what they do.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Cron syntax and where crontabs live</li>
+<li>Why cron jobs fail with &quot;works in my shell&quot;</li>
+<li>systemd timers and when they are better</li>
+<li>Locking, logging and alerting for scheduled jobs</li>
+</ul>
+<h2 id="cron-syntax">Cron syntax</h2>
+<p>A crontab line has five time fields and a command: minute, hour, day of month, month, day of week.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"># m  h  dom mon dow  command
+*/5  *  *   *   *    /usr/local/bin/check-queue.sh
+30   2  *   *   1-5  /usr/local/bin/backup.sh
+0    4  1   *   *    /usr/local/bin/monthly-report.sh
+@reboot               /usr/local/bin/warm-cache.sh</code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crontab -l</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crontab -e</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> crontab -u deploy -l</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> /etc/cron.d /etc/cron.daily</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> grep CRON /var/log/syslog | <span class="hljs-built_in">tail</span> -5</span></code></pre></div>
+<p>Per-user crontabs are edited with <code>crontab -e</code>. System-wide jobs live in <code>/etc/cron.d/</code> and have an extra <strong>user</strong> field after the time fields. Use a site like crontab.guru to double-check an unfamiliar expression, and remember that cron uses the server&#39;s timezone, which in the cloud is usually UTC.</p>
+<h2 id="why-cron-jobs-fail">Why cron jobs fail</h2>
+<p>Cron starts jobs with a <strong>tiny environment</strong>: a minimal PATH, no profile files, no interactive variables, and the current directory is the home directory. A script that works when you run it by hand can fail under cron.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=ops@example.com
+
+30 2 * * * /opt/backup/run.sh &gt;&gt; /var/log/backup.log 2&gt;&amp;1</code></pre></div>
+<p>Set <code>PATH</code> explicitly, use absolute paths for every command and file, and redirect output. Output that goes nowhere is lost, and output that goes to local mail is usually never read.</p>
+<h2 id="preventing-overlap-with-locks">Preventing overlap with locks</h2>
+<p>If a job takes longer than its interval, cron starts a second copy on top of the first. Use <code>flock</code> so only one runs at a time:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>flock -n /var/lock/backup.lock /opt/backup/run.sh || <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;previous run still active&quot;</span></span></code></pre></div>
+<p>In a crontab: <code>*/10 * * * * flock -n /var/lock/sync.lock /opt/sync.sh</code>. The <code>-n</code> flag makes the second instance exit immediately instead of waiting.</p>
+<h2 id="systemd-timers">systemd timers</h2>
+<p>A timer is a unit that triggers a service unit. You get journal logging, dependency handling, resource limits and a status command for free.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Unit]</span>
+<span class="hljs-attr">Description</span>=Nightly backup
+
+<span class="hljs-section">[Service]</span>
+<span class="hljs-attr">Type</span>=<span class="hljs-literal">on</span>eshot
+<span class="hljs-attr">ExecStart</span>=/opt/backup/run.sh
+<span class="hljs-attr">User</span>=backup</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Unit]</span>
+<span class="hljs-attr">Description</span>=Run backup nightly
+
+<span class="hljs-section">[Timer]</span>
+<span class="hljs-attr">OnCalendar</span>=*-*-* <span class="hljs-number">02</span>:<span class="hljs-number">30</span>:<span class="hljs-number">00</span>
+<span class="hljs-attr">Persistent</span>=<span class="hljs-literal">true</span>
+<span class="hljs-attr">RandomizedDelaySec</span>=<span class="hljs-number">300</span>
+
+<span class="hljs-section">[Install]</span>
+<span class="hljs-attr">WantedBy</span>=timers.target</code></pre></div>
+<p>Save them as <code>backup.service</code> and <code>backup.timer</code> in <code>/etc/systemd/system/</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl daemon-reload</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl <span class="hljs-built_in">enable</span> --now backup.timer</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl list-timers --all</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl status backup.service</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u backup.service --since today</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemd-analyze calendar <span class="hljs-string">&quot;Mon..Fri 02:30&quot;</span></span></code></pre></div>
+<p><code>Persistent=true</code> runs a missed job after the machine comes back from downtime, which cron does not do. <code>RandomizedDelaySec</code> spreads load when many hosts share a schedule.</p>
+<h2 id="know-when-it-did-not-run">Know when it did not run</h2>
+<p>A job that never ran is invisible. Make success observable: have the job ping a monitoring URL or write a metric on success, and alert when the signal is missing for longer than expected (a dead man&#39;s switch).</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>/opt/backup/run.sh &amp;&amp; curl -fsS -m 10 https://hc.example.com/ping/abc123</span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Scheduling with cron and systemd timers fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cron syntax</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Why cron jobs fail</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Preventing overlap with locks</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">systemd timers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Know when it did not run</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Cron syntax to Why cron jobs fail; 2, Why cron jobs fail to Preventing overlap with locks; 3, Preventing overlap with locks to systemd timers; 4, systemd timers to Know when it did not run.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Cron syntax <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A crontab line has five time fields and a command: minute, hour, day of month, month, day of week.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming the cron timezone matches yours.</dd></div><div class="dg-item"><dt>Why cron jobs fail <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cron starts jobs with a tiny environment: a minimal PATH, no profile files, no interactive variables, and the current directory is the home directory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Relying on the interactive PATH and environment.</dd></div><div class="dg-item"><dt>Preventing overlap with locks <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> If a job takes longer than its interval, cron starts a second copy on top of the first.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overlapping runs of a slow job.</dd></div><div class="dg-item"><dt>systemd timers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A timer is a unit that triggers a service unit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Having no alert when the job stops running.</dd></div><div class="dg-item"><dt>Know when it did not run <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A job that never ran is invisible. Make success observable: have the job ping a monitoring URL or write a metric on success, and alert when the signal is missing for...</dd><dd><span class="dg-k">If it fails or is weak:</span> Know when it did not run A job that never ran is invisible.</dd></div></dl></figure>
+<h2 id="incident-the-certificate-that-did-not-renew">Incident: the certificate that did not renew</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The certificate renewal cron job has been failing for two months. It worked when tested by hand. Now the production certificate expires at midnight and customers see browser warnings.</p>
+</aside>
+<p>The job used <code>certbot</code> from <code>/usr/local/bin</code>, which cron&#39;s default PATH did not include, and output was mailed to a root mailbox nobody reads. Fix it properly:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> grep -r certbot /etc/cron.d /var/spool/cron 2&gt;/dev/null</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> certbot renew --dry-run</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl list-timers | grep certbot</span></code></pre></div>
+<p>Use an absolute path or set PATH, log to a file the monitoring agent watches, run <code>renew --dry-run</code> in CI or weekly, and add an alert that fires when any certificate has fewer than 21 days left. Renewal should never depend on a human noticing an email.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Run a backup script every night at 02:00.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>crontab -e
+0 2 * * * backup.sh</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(no mail, no backup)
+$ ls /backups
+(empty)</code></pre><p class="wp-why"><strong>Why it fails.</strong> Cron runs with a minimal PATH and a different working directory, so backup.sh is not found. Nothing logs the failure because the output goes to local mail nobody reads.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>crontab -e
+0 2 * * * /opt/backup/backup.sh &gt;&gt;/var/log/backup.log 2&gt;&amp;1
+# check it ran
+grep CRON /var/log/syslog | tail -3</code></pre><p>Use full paths, send output to a log, and check after the first night that the file exists.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Relying on the interactive PATH and environment</li>
+<li>Not redirecting output, so failures leave no trace</li>
+<li>Overlapping runs of a slow job</li>
+<li>Assuming the cron timezone matches yours</li>
+<li>Having no alert when the job stops running</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/cron-and-timers">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ssh-and-remote-access/">Previous: SSH and secure remote access</a> <a href="../logs-and-troubleshooting/">Next: Logs and troubleshooting</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filesystems, the page cache and I/O | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a read and a write through the VFS and page cache, understand writeback and fsync, and diagnose slow disks with iostat. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/filesystems-page-cache-and-io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Filesystems, the page cache and I/O | Linux for engineers">
+<meta property="og:description" content="Follow a read and a write through the VFS and page cache, understand writeback and fsync, and diagnose slow disks with iostat. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/filesystems-page-cache-and-io/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Filesystems, the page cache and I/O | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/filesystems-page-cache-and-io/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Filesystems, the page cache and I/O","description":"Follow a read and a write through the VFS and page cache, understand writeback and fsync, and diagnose slow disks with iostat.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Filesystems, the page cache and I/O</h1><p class="lede">Follow a read and a write through the VFS and page cache, understand writeback and fsync, and diagnose slow disks with iostat.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Disk behaviour confuses many engineers because the kernel sits in between. A write that returns immediately has not necessarily reached the disk. A read may never touch the disk at all. Understanding the virtual file system, the page cache and writeback explains why databases insist on fsync, why a copy seems instant then stalls, and how to tell a slow disk from a slow application.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>VFS and what happens on read and write</li>
+<li>Dirty pages, writeback and fsync</li>
+<li>Read iostat and find the saturated device</li>
+<li>Common filesystem limits: inodes, descriptors, mount options</li>
+</ul>
+<h2 id="the-path-of-a-read-and-a-write">The path of a read and a write</h2>
+<p>Programs call <code>read</code> and <code>write</code> on a file descriptor. The <strong>VFS</strong> (virtual file system) layer gives all filesystems (ext4, XFS, overlayfs, NFS) the same interface. Reads are served from the <strong>page cache</strong> if the data is there; otherwise the kernel reads blocks from the device and caches them. Writes go into the cache as <strong>dirty pages</strong> and return at once; the kernel writes them to the device later (<strong>writeback</strong>). That is fast, but data in dirty pages is lost if power fails before writeback.</p>
+<h2 id="fsync-and-durability">fsync and durability</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sync</span>                                   <span class="hljs-comment"># flush all dirty data now</span>
+grep -E <span class="hljs-string">&quot;Dirty|Writeback&quot;</span> /proc/meminfo
+sysctl vm.dirty_ratio vm.dirty_background_ratio</code></pre></div>
+<p>Applications that must not lose data call <code>fsync</code> (or open files with <code>O_SYNC</code>) so the kernel writes the file to stable storage before returning. Databases and message queues do this for their logs, which is why their speed depends on disk latency. If too much dirty data builds up, the kernel makes writers wait (<code>vm.dirty_ratio</code>), and you see long pauses during large copies. Filesystems also keep a journal so that metadata is consistent after a crash; a journal is not a backup.</p>
+<h2 id="finding-a-slow-disk">Finding a slow disk</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">iostat -xz 1 3
+Device  r/s   w/s  rkB/s  wkB/s  await  aqu-sz  %util
+nvme0n1 120  3400  4800  98000   1.2    4.1    62
+sda      15    80   400   2200  85.0    7.5    99</code></pre></div>
+<p>Columns to watch: <code>await</code> (average time per request including queueing, in ms), <code>aqu-sz</code> (queue length) and <code>%util</code> (how busy the device is; on SSDs and arrays near 100 percent does not always mean saturation, but high await does). In the example, <code>sda</code> has an average wait of 85 ms and is nearly fully busy: it is the bottleneck. Find the process responsible with <code>iotop -oa</code> or <code>pidstat -d 1</code>, and check high <code>wa</code> (I/O wait) in <code>vmstat</code> or <code>top</code>.</p>
+<h2 id="limits-that-surprise-people">Limits that surprise people</h2>
+<ul>
+<li><strong>Inodes</strong>: <code>df -i</code> shows inode use; millions of tiny files can exhaust inodes while <code>df -h</code> shows free space.</li>
+<li><strong>Open files</strong>: <code>ulimit -n</code> and <code>/proc/PID/limits</code> limit descriptors per process; <code>Too many open files</code> errors point here.</li>
+<li><strong>Mount options</strong>: <code>noatime</code> reduces metadata writes; <code>ro</code> after errors means the filesystem was remounted read-only, so check <code>dmesg</code> for I/O errors.</li>
+<li><strong>Full volumes</strong>: logs and container layers fill disks; <code>du -xh --max-depth=1 /var | sort -h</code> finds the biggest directories.</li>
+<li><strong>Network filesystems</strong>: a stuck NFS server leaves processes in uninterruptible sleep (state <code>D</code>) that cannot be killed.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A process is in state D and cannot be killed. What is the likely situation?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It is waiting in the kernel for I/O, often on a failing disk or an unreachable network filesystem. Fix the underlying device or mount; killing signals cannot interrupt it.</p><p>D means uninterruptible sleep.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Filesystems, the page cache and I/O fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The path of a read and a write</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">fsync and durability</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Finding a slow disk</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Limits that surprise people</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The path of a read and a write to fsync and durability; 2, fsync and durability to Finding a slow disk; 3, Finding a slow disk to Limits that surprise people.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The path of a read and a write <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Programs call read and write on a file descriptor.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming a successful write is on disk.</dd></div><div class="dg-item"><dt>fsync and durability <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Applications that must not lose data call fsync (or open files with O_SYNC) so the kernel writes the file to stable storage before returning.</dd><dd><span class="dg-k">If it fails or is weak:</span> fsync and durability Applications that must not lose data call fsync (or open files with O_SYNC) so the kernel writes the file to stable...</dd></div><div class="dg-item"><dt>Finding a slow disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Columns to watch: await (average time per request including queueing, in ms), aqu-sz (queue length) and %util (how busy the device is; on SSDs and arrays near 100...</dd><dd><span class="dg-k">If it fails or is weak:</span> Using %util alone to judge SSDs.</dd></div><div class="dg-item"><dt>Limits that surprise people <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Inodes: df -i shows inode use; millions of tiny files can exhaust inodes while df -h shows free space.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trying to kill processes stuck on a dead network mount.</dd></div></dl></figure>
+<h2 id="incident-the-log-disk-that-went-read-only">Incident: The log disk that went read-only</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An application started failing with errors writing to its log directory, although df showed free space.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">touch</span> /var/log/app/test</span><span class="ln out">touch: cannot touch '/var/log/app/test': Read-only file system</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">[Wed Jan  7 03:11:09 2026] EXT4-fs error (device sdb1): ext4_find_entry: reading directory lblock 0</span><span class="ln out">[Wed Jan  7 03:11:09 2026] EXT4-fs (sdb1): Remounting filesystem read-only</span></code></pre></div>
+<p>The kernel remounted the filesystem read-only after I/O errors from the failing disk, to protect data. The team moved the service to a healthy volume, replaced the disk, ran fsck on the unmounted filesystem, and added an alert on disk errors in the kernel log.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming a successful write is on disk</li>
+<li>Using %util alone to judge SSDs</li>
+<li>Ignoring inode exhaustion</li>
+<li>Trying to kill processes stuck on a dead network mount</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/filesystems-page-cache-and-io">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../system-calls-strace-and-perf/">Previous: System calls, strace and perf</a> <a href="../networking-in-the-kernel-sockets-and-conntrack/">Next: Networking in the kernel: sockets, queues and conntrack</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

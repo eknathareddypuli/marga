@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disks and filesystems | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure disk and inode usage, find what is eating space, and diagnose the &quot;disk full but nothing to delete&quot; mystery. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/disks-and-filesystems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Disks and filesystems | Linux for engineers">
+<meta property="og:description" content="Measure disk and inode usage, find what is eating space, and diagnose the &quot;disk full but nothing to delete&quot; mystery. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/disks-and-filesystems/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Disks and filesystems | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/disks-and-filesystems/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Disks and filesystems","description":"Measure disk and inode usage, find what is eating space, and diagnose the \"disk full but nothing to delete\" mystery.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT15M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Disks and filesystems</h1><p class="lede">Measure disk and inode usage, find what is eating space, and diagnose the &quot;disk full but nothing to delete&quot; mystery.</p><p class="small">15 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>At 03:40 your database refuses writes with <code>No space left on device</code>. You run <code>df -h</code> and the root filesystem is 100% full. You add up the large directories and they total less than half the disk. Somebody has deleted a file that is still using space. This lesson gives you the tools to find it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How block devices, partitions, filesystems and mount points relate</li>
+<li>How to measure space and inodes</li>
+<li>How to find the largest directories quickly</li>
+<li>How a deleted-but-open file keeps consuming space</li>
+</ul>
+<h2 id="from-device-to-directory">From device to directory</h2>
+<p>A disk appears as a <strong>block device</strong>, such as <code>/dev/sda</code> or <code>/dev/nvme0n1</code>. You split it into partitions, put a <strong>filesystem</strong> (ext4 or XFS are common) on each, and <strong>mount</strong> it at a directory.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>lsblk</span><span class="ln out">NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS</span><span class="ln out">sda      8:0    0   50G  0 disk</span><span class="ln out">├─sda1   8:1    0   49G  0 part /</span><span class="ln out">└─sda15  8:15   0  1.0G  0 part /boot/efi</span><span class="ln out">sdb      8:16   0  200G  0 disk</span><span class="ln out">└─sdb1   8:17   0  200G  0 part /var/lib/postgresql</span></code></pre></div>
+<p>This is sample output. <code>lsblk</code> shows the device tree, and <code>findmnt</code> shows what is mounted where. Permanent mounts are listed in <code>/etc/fstab</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># /etc/fstab: device, mount point, type, options, dump, fsck order</span>
+UUID=3f5a1c0e-9c1e-4a77-8e0a-0c5d7a1b2c11  /var/lib/postgresql  ext4  defaults,noatime  0  2</code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>A typo in <code>/etc/fstab</code> can stop a server from booting. Test new lines with <code>sudo mount -a</code> before you reboot, and consider the <code>nofail</code> option for non-critical mounts.</p>
+</aside>
+<h2 id="measuring-space">Measuring space</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/sda1        49G   49G     0 100% /</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -i /</span><span class="ln out">Filesystem      Inodes   IUsed   IFree IUse% Mounted on</span><span class="ln out">/dev/sda1      3276800  412887 2863913   13% /</span></code></pre></div>
+<p><code>df -h</code> reports blocks used. <code>df -i</code> reports <strong>inodes</strong>, the records that describe each file. A filesystem can run out of inodes, for example from millions of tiny files, while having free blocks. Either one produces <code>No space left on device</code>.</p>
+<p>To find what is large, limit <code>du</code> to one filesystem and sort:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">du</span> -xh --max-depth=1 /var | <span class="hljs-built_in">sort</span> -h | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">312M	/var/cache</span><span class="ln out">1.2G	/var/lib</span><span class="ln out">3.4G	/var/log</span><span class="ln out">5.1G	/var</span></code></pre></div>
+<p><code>-x</code> stays on one filesystem, and <code>sort -h</code> understands sizes like <code>1.2G</code>. Drill down level by level with the same command.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Disks and filesystems fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">From device to directory</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Measuring space</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Creating and growing storage</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, From device to directory to Measuring space; 2, Measuring space to Creating and growing storage.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>From device to directory <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A disk appears as a block device, such as /dev/sda or /dev/nvme0n1.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running du on / without -x, which crosses into other mounts and /proc.</dd></div><div class="dg-item"><dt>Measuring space <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> df -h reports blocks used. df -i reports inodes, the records that describe each file.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Creating and growing storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> For a new disk, the sequence is: partition, create a filesystem, mount, persist in fstab.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing /etc/fstab without testing mount -a.</dd></div></dl></figure>
+<h2 id="incident-df-says-full-du-disagrees">Incident: df says full, du disagrees</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p><code>df</code> reports 49 GB used on <code>/</code>, but the largest directories add up to about 12 GB.</p>
+</aside>
+<p>Compare the two numbers. <code>df</code> asks the filesystem how many blocks are allocated. <code>du</code> adds up files it can see. The gap is space held by files that were <strong>deleted while a process still has them open</strong>. The name is gone, but the data stays until the last process closes it. A common cause is deleting a log file instead of rotating it.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> lsof +L1</span><span class="ln out">COMMAND  PID   USER FD TYPE DEVICE  SIZE/OFF NLINK   NODE NAME</span><span class="ln out">java    1432    app  5w  REG  253,0 37580963840     0 131075 /var/log/app/app.log (deleted)</span></code></pre></div>
+<p><code>+L1</code> lists open files with fewer than one link, meaning deleted. Here process 1432 still holds a 35 GB log. Two ways to recover:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl restart app            <span class="hljs-comment"># preferred: releases the file cleanly</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> sh -c <span class="hljs-string">&#x27;: &gt; /proc/1432/fd/5&#x27;</span>      <span class="hljs-comment"># truncate in place if you cannot restart yet</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">df</span> -h /</span><span class="ln out">Filesystem      Size  Used Avail Use% Mounted on</span><span class="ln out">/dev/sda1        49G   13G   34G  28% /</span></code></pre></div>
+<p>The fix is half the job. Prevent a repeat by rotating logs with <code>logrotate</code> (using <code>copytruncate</code> or a reload signal) so nobody has to delete live logs by hand, and alert at 80% disk usage so you act before 100%.</p>
+<h2 id="creating-and-growing-storage">Creating and growing storage</h2>
+<p>For a new disk, the sequence is: partition, create a filesystem, mount, persist in <code>fstab</code>. Always check the device name twice, because formatting the wrong disk destroys data.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> parted /dev/sdc --script mklabel gpt mkpart primary ext4 0% 100%
+<span class="hljs-built_in">sudo</span> mkfs.ext4 /dev/sdc1
+<span class="hljs-built_in">sudo</span> <span class="hljs-built_in">mkdir</span> -p /data &amp;&amp; <span class="hljs-built_in">sudo</span> mount /dev/sdc1 /data
+<span class="hljs-built_in">sudo</span> blkid /dev/sdc1          <span class="hljs-comment"># copy the UUID into /etc/fstab</span></code></pre></div>
+<p>Many servers use <strong>LVM</strong> so volumes can grow without repartitioning. Growing is a two-step process: extend the logical volume, then grow the filesystem (for ext4, <code>resize2fs</code>).</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The / filesystem is 100 percent full; free space fast.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>rm -rf /var/log/*</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ df -h /
+/dev/sda1 50G 50G 0 100% /
+$ systemctl status rsyslog
+Failed to open /var/log/syslog</code></pre><p class="wp-why"><strong>Why it fails.</strong> Deleting log files that a daemon still holds open frees no space, because the blocks stay allocated until the process closes the file. It also removes the evidence needed to learn why the disk filled.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>sudo du -xh / --max-depth=2 | sort -h | tail
+sudo lsof +L1
+sudo journalctl --vacuum-size=200M
+sudo truncate -s 0 /var/log/app/app.log</code></pre><p>Find the largest items first, truncate the open log instead of deleting it, and fix the cause such as missing rotation.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking only at <code>df -h</code> and forgetting <code>df -i</code></li>
+<li>Deleting a live log instead of truncating or rotating it</li>
+<li>Running <code>du</code> on <code>/</code> without <code>-x</code>, which crosses into other mounts and <code>/proc</code></li>
+<li>Editing <code>/etc/fstab</code> without testing <code>mount -a</code></li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/disks-and-filesystems">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../processes-and-services/">Previous: Processes and services with systemd</a> <a href="../lvm-and-raid/">Next: LVM and software RAID</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

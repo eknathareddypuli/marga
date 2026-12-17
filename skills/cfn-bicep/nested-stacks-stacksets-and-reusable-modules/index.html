@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nested stacks, StackSets and reusable modules | CloudFormation and Bicep | MARGA by EknathaLabs</title>
+<meta name="description" content="Split large templates into nested stacks, roll one template out to many accounts and regions with StackSets, and share patterns as modules. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cfn-bicep/nested-stacks-stacksets-and-reusable-modules/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Nested stacks, StackSets and reusable modules | CloudFormation and Bicep">
+<meta property="og:description" content="Split large templates into nested stacks, roll one template out to many accounts and regions with StackSets, and share patterns as modules. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cfn-bicep/nested-stacks-stacksets-and-reusable-modules/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Nested stacks, StackSets and reusable modules | CloudFormation and Bicep","item":"https://marga.eknathalabs.com/skills/cfn-bicep/nested-stacks-stacksets-and-reusable-modules/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Nested stacks, StackSets and reusable modules","description":"Split large templates into nested stacks, roll one template out to many accounts and regions with StackSets, and share patterns as modules.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"CloudFormation and Bicep","url":"https://marga.eknathalabs.com/skills/cfn-bicep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CloudFormation and Bicep</a></p><h1>Nested stacks, StackSets and reusable modules</h1><p class="lede">Split large templates into nested stacks, roll one template out to many accounts and regions with StackSets, and share patterns as modules.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>As an estate grows, one template cannot hold it. You need ways to split work by layer and ways to repeat a baseline across many accounts and regions.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Nested stacks and their limits</li>
+<li>Cross-stack references and their coupling</li>
+<li>StackSets for many accounts and regions</li>
+<li>Modules and the registry</li>
+</ul>
+<h2 id="splitting">Splitting</h2>
+<p>A <strong>nested stack</strong> is a stack created by a resource of type <code>AWS::CloudFormation::Stack</code> in a parent template, with <code>TemplateURL</code> pointing to a template in S3 and <code>Parameters</code> passing values down. A single stack is limited to 500 resources, so nesting helps both size and organisation.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Network:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::Stack</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">TemplateURL:</span> <span class="hljs-string">https://s3.amazonaws.com/acme-templates/network.yaml</span>
+      <span class="hljs-attr">Parameters:</span> { <span class="hljs-attr">Env:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Env</span> }</code></pre></div>
+<h2 id="cross-stack-references">Cross-stack references</h2>
+<p><code>Export</code> and <code>!ImportValue</code> link separate stacks. An export in use <strong>cannot be changed or deleted</strong>, which couples the stacks. A looser option writes values to SSM Parameter Store and reads them as parameters, so layers (network, data, app) can change independently.</p>
+<h2 id="stacksets">StackSets</h2>
+<p>A <strong>StackSet</strong> deploys one template to many accounts and regions. With AWS Organizations and service-managed permissions, new accounts in an organisational unit can receive the stack automatically. Set operation preferences: maximum concurrent accounts and a failure tolerance, so a bad template stops after a few accounts instead of all.</p>
+<h2 id="modules">Modules</h2>
+<p>CloudFormation <strong>modules</strong> package a resource pattern (a compliant bucket) that teams reuse from the registry. Higher-level options, such as the CDK, generate templates from code.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Splitting and repeating templates</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Parent template</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Network stack</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">App stack</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">StackSet</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Member accounts</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Parent template to Network stack; 2, Parent template to App stack; 3, StackSet to Member accounts.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Parent template <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Passes parameters to child stacks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Child failures roll back the parent.</dd></div><div class="dg-item"><dt>Network stack <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> VPC and subnets.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing an exported value is blocked while imported.</dd></div><div class="dg-item"><dt>App stack <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Services that read network outputs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tight exports slow changes down.</dd></div><div class="dg-item"><dt>StackSet <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Same baseline in many accounts and regions.</dd><dd><span class="dg-k">If it fails or is weak:</span> No failure tolerance pushes a bad change everywhere.</dd></div><div class="dg-item"><dt>Member accounts <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Receive the stack automatically.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drifted accounts fall out of date.</dd></div></dl></figure>
+<h2 id="incident-locked-by-an-export">Incident: Locked by an export</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team could not change a network output because another stack imported it.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation update-stack --stack-name net --template-body file://net.yaml</span><span class="ln out">An error occurred: Cannot update export net-vpc as it is in use by app</span><span class="ln out">imports: app-dev, app-prod</span></code></pre></div>
+<p>The export tied the layers together. The team moved shared values to SSM parameters read at deploy time, which let the network and app stacks change independently.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using exports for everything</li>
+<li>StackSets with no failure tolerance</li>
+<li>Nested templates not versioned in S3</li>
+<li>Large single templates near the resource limit</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cfn-bicep/nested-stacks-stacksets-and-reusable-modules">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cfn-bicep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../stacks-change-sets-and-safe-updates/">Previous: Stacks, change sets and safe updates</a> <a href="../drift-rollbacks-and-resource-protection/">Next: Drift, rollbacks and resource protection</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

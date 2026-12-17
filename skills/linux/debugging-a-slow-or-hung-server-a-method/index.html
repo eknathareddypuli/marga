@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging a slow or hung server: a method | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Combine the earlier tools into a repeatable method: define the symptom, find the saturated resource, find the process and confirm the cause. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/debugging-a-slow-or-hung-server-a-method/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging a slow or hung server: a method | Linux for engineers">
+<meta property="og:description" content="Combine the earlier tools into a repeatable method: define the symptom, find the saturated resource, find the process and confirm the cause. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/debugging-a-slow-or-hung-server-a-method/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging a slow or hung server: a method | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/debugging-a-slow-or-hung-server-a-method/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging a slow or hung server: a method","description":"Combine the earlier tools into a repeatable method: define the symptom, find the saturated resource, find the process and confirm the cause.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Debugging a slow or hung server: a method</h1><p class="lede">Combine the earlier tools into a repeatable method: define the symptom, find the saturated resource, find the process and confirm the cause.</p><p class="small">7 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>You now have tools for system calls, the network, open files, resources and the kernel log. The skill is the order in which you use them. A method keeps you from jumping to a favourite tool, and from changing three things at once so you cannot tell which one helped.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Stating the symptom precisely before touching anything</li>
+<li>The USE walk: utilisation, saturation and errors per resource</li>
+<li>Narrowing from resource to process to call</li>
+<li>Changing one thing at a time and writing it down</li>
+</ul>
+<h2 id="1-state-the-symptom">1. State the symptom</h2>
+<p>&quot;Slow&quot; is not a symptom. Write: <em>the checkout page takes 8 seconds since 14:05; the API is fine; one of three servers is affected.</em> Add when it started, how many users are affected and what changed (a deploy, a config change, a traffic spike).</p>
+<h2 id="2-walk-the-resources-use">2. Walk the resources (USE)</h2>
+<p>For each resource ask three questions: <strong>U</strong>tilisation (how busy), <strong>S</strong>aturation (is work waiting), <strong>E</strong>rrors (anything failing).</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Resource</th>
+<th>Utilisation</th>
+<th>Saturation</th>
+<th>Errors</th>
+</tr>
+</thead><tbody><tr>
+<td>CPU</td>
+<td><code>top</code>, <code>mpstat</code></td>
+<td>Run queue (<code>vmstat r</code>)</td>
+<td>Throttling, <code>dmesg</code></td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><code>free -m</code></td>
+<td>Swap activity, OOM</td>
+<td>OOM kills</td>
+</tr>
+<tr>
+<td>Disk</td>
+<td><code>iostat %util</code></td>
+<td><code>await</code>, queue size</td>
+<td><code>dmesg</code>, SMART</td>
+</tr>
+<tr>
+<td>Network</td>
+<td><code>sar -n DEV</code></td>
+<td>Drops, retransmits (<code>ss -ti</code>)</td>
+<td>Interface errors (<code>ip -s link</code>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="3-narrow-to-a-process-then-a-call">3. Narrow to a process, then a call</h2>
+<p><code>top</code> or <code>pidstat</code> names the process. <code>strace -p</code> shows its blocked call, <code>lsof -p</code> its files and sockets, <code>ss -tnp</code> its connections, <code>journalctl -u</code> its log. If the host looks fine, check dependencies: DNS, a remote database, an NFS mount.</p>
+<h2 id="4-one-change-then-measure">4. One change, then measure</h2>
+<p>Form a single hypothesis, change one thing, measure the same numbers again and record the result. If the numbers do not move, undo the change.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">The debugging loop</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="25.0" x2="87.5" y2="75.0"/><line x1="87.5" y1="75.0" x2="37.5" y2="25.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">State the symptom</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">USE walk</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find the process</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Find the call or line</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Change one thing</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, State the symptom to USE walk; 2, USE walk to Find the process; 3, Find the process to Find the call or line; 4, Find the call or line to Change one thing; 5, Change one thing to USE walk.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>State the symptom <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Who, what, since when and what changed.</dd><dd><span class="dg-k">If it fails or is weak:</span> A vague symptom sends you to the wrong tool.</dd></div><div class="dg-item"><dt>USE walk <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Check CPU, memory, disk and network for use, saturation and errors.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping a resource leaves the real cause unseen.</dd></div><div class="dg-item"><dt>Find the process <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> top, pidstat, ss and lsof name who is responsible.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming the busiest process can hide the one that is blocked.</dd></div><div class="dg-item"><dt>Find the call or line <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> strace, logs and traces show what it waits for.</dd><dd><span class="dg-k">If it fails or is weak:</span> Heavy tools on production can add load.</dd></div><div class="dg-item"><dt>Change one thing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Apply one fix, then re-measure the same numbers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Several changes at once teach you nothing.</dd></div></dl></figure>
+<h2 id="write-it-down">Write it down</h2>
+<p>Keep a short log: time, what you ran, what you saw, what you changed. It helps the incident channel, the postmortem and you in six months.</p>
+<h2 id="incident-the-one-hour-guessing-game">Incident: The one-hour guessing game</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team restarted services and resized the instance while the real problem was a hung NFS mount.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps -eo <span class="hljs-built_in">stat</span>,<span class="hljs-built_in">comm</span> | grep -c <span class="hljs-string">&#x27;^D&#x27;</span></span><span class="ln out">41</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">nfs: server files.internal not responding, still trying</span><span class="ln out">load average: 38.0, 35.2, 30.1</span></code></pre></div>
+<p>Processes in uninterruptible sleep (state D) were all waiting on the unreachable NFS server, so load was high and CPU idle. Fixing the file server restored the host. The team added the NFS mount to their dependency checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Changing several settings at once</li>
+<li>Starting with a restart that destroys the evidence</li>
+<li>Skipping the symptom statement and chasing the loudest graph</li>
+<li>Not recording the steps taken</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/debugging-a-slow-or-hung-server-a-method">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ebpf-and-bpftrace-live-questions/">Previous: eBPF and bpftrace: ask live questions of a running system</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

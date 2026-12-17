@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concurrency for operations: threads, asyncio and subprocesses | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Run many network calls or commands at once with thread pools, asyncio and subprocess, with timeouts, limits and error handling that keep operations scripts fast and safe. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/concurrency-for-operations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Concurrency for operations: threads, asyncio and subprocesses | Python for automation">
+<meta property="og:description" content="Run many network calls or commands at once with thread pools, asyncio and subprocess, with timeouts, limits and error handling that keep operations scripts fast and safe. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/concurrency-for-operations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Concurrency for operations: threads, asyncio and subprocesses | Python for automation","item":"https://marga.eknathalabs.com/skills/python/concurrency-for-operations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Concurrency for operations: threads, asyncio and subprocesses","description":"Run many network calls or commands at once with thread pools, asyncio and subprocess, with timeouts, limits and error handling that keep operations scripts fast and safe.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>Concurrency for operations: threads, asyncio and subprocesses</h1><p class="lede">Run many network calls or commands at once with thread pools, asyncio and subprocess, with timeouts, limits and error handling that keep operations scripts fast and safe.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Operations scripts spend most of their time waiting: for an API, for a remote host, for a command. Running a hundred checks one after another can take an hour; running them concurrently can take a minute. Python gives you three tools, and choosing the right one and putting limits on it matters more than speed.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why waiting work benefits from concurrency and CPU work does not</li>
+<li>Thread pools with <code>concurrent.futures</code></li>
+<li><code>asyncio</code> for many network calls</li>
+<li>Running commands with <code>subprocess</code> and timeouts</li>
+<li>Limiting concurrency and handling failures</li>
+</ul>
+<h2 id="which-tool">Which tool</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Work</th>
+<th>Tool</th>
+</tr>
+</thead><tbody><tr>
+<td>Many blocking calls (HTTP, SSH, SDK)</td>
+<td><code>ThreadPoolExecutor</code></td>
+</tr>
+<tr>
+<td>Very many network connections, async libraries available</td>
+<td><code>asyncio</code></td>
+</tr>
+<tr>
+<td>Heavy CPU work</td>
+<td><code>ProcessPoolExecutor</code> or separate processes</td>
+</tr>
+<tr>
+<td>External commands</td>
+<td><code>subprocess.run</code> with <code>timeout</code></td>
+</tr>
+</tbody></table></div>
+<p>The global interpreter lock stops threads from running Python code in parallel, but threads waiting on I/O release it, so thread pools work well for operations tasks.</p>
+<h2 id="a-thread-pool-with-limits">A thread pool with limits</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> requests
+<span class="hljs-keyword">from</span> concurrent.futures <span class="hljs-keyword">import</span> ThreadPoolExecutor, as_completed
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">check</span>(<span class="hljs-params">url</span>):
+    r = requests.get(url, timeout=(<span class="hljs-number">3</span>, <span class="hljs-number">10</span>))
+    <span class="hljs-keyword">return</span> url, r.status_code
+
+urls = [<span class="hljs-string">f&quot;https://svc<span class="hljs-subst">{i}</span>.example.com/health&quot;</span> <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">100</span>)]
+failed = []
+<span class="hljs-keyword">with</span> ThreadPoolExecutor(max_workers=<span class="hljs-number">20</span>) <span class="hljs-keyword">as</span> pool:
+    futures = {pool.submit(check, u): u <span class="hljs-keyword">for</span> u <span class="hljs-keyword">in</span> urls}
+    <span class="hljs-keyword">for</span> fut <span class="hljs-keyword">in</span> as_completed(futures):
+        <span class="hljs-keyword">try</span>:
+            url, status = fut.result()
+            <span class="hljs-keyword">if</span> status != <span class="hljs-number">200</span>:
+                failed.append((url, status))
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> exc:
+            failed.append((futures[fut], <span class="hljs-built_in">repr</span>(exc)))
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;<span class="hljs-subst">{<span class="hljs-built_in">len</span>(failed)}</span> problems&quot;</span>)</code></pre></div>
+<p><code>max_workers</code> is the limit. Without one, a hundred workers may overload the target or exhaust your file handles. Always set a timeout on each call and collect failures instead of stopping at the first.</p>
+<h2 id="asyncio">asyncio</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> asyncio, aiohttp
+
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">check</span>(<span class="hljs-params">session, sem, url</span>):
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> sem:
+        <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> session.get(url, timeout=aiohttp.ClientTimeout(total=<span class="hljs-number">10</span>)) <span class="hljs-keyword">as</span> r:
+            <span class="hljs-keyword">return</span> url, r.status
+
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>(<span class="hljs-params">urls</span>):
+    sem = asyncio.Semaphore(<span class="hljs-number">50</span>)
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> aiohttp.ClientSession() <span class="hljs-keyword">as</span> session:
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> asyncio.gather(*(check(session, sem, u) <span class="hljs-keyword">for</span> u <span class="hljs-keyword">in</span> urls), return_exceptions=<span class="hljs-literal">True</span>)
+
+results = asyncio.run(main(urls))</code></pre></div>
+<p>Everything in the call chain must be async, and one blocking call stalls the whole loop. <code>return_exceptions=True</code> keeps one failure from cancelling the rest. A <code>Semaphore</code> caps concurrent calls.</p>
+<h2 id="running-commands">Running commands</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> subprocess
+p = subprocess.run([<span class="hljs-string">&quot;df&quot;</span>, <span class="hljs-string">&quot;-h&quot;</span>, <span class="hljs-string">&quot;/var&quot;</span>], capture_output=<span class="hljs-literal">True</span>, text=<span class="hljs-literal">True</span>, timeout=<span class="hljs-number">10</span>, check=<span class="hljs-literal">False</span>)
+<span class="hljs-keyword">if</span> p.returncode != <span class="hljs-number">0</span>:
+    <span class="hljs-keyword">raise</span> RuntimeError(p.stderr.strip())</code></pre></div>
+<p>Pass a list, not a string with <code>shell=True</code>, so that input cannot inject commands. Always set <code>timeout</code>.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You start 500 threads that each call the same API. What is the most likely result?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The API throttles or fails some calls, and your script may run out of connections or memory. A pool with a small max_workers is safer.</p><p>Concurrency needs a ceiling. Pair it with timeouts and retries with backoff.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Concurrency for operations: threads, asyncio and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Which tool</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A thread pool with limits</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">asyncio</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Running commands</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Which tool to A thread pool with limits; 2, A thread pool with limits to asyncio; 3, asyncio to Running commands.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Which tool <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The global interpreter lock stops threads from running Python code in parallel, but threads waiting on I/O release it, so thread pools work well for operations tasks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using shell=True with input from outside.</dd></div><div class="dg-item"><dt>A thread pool with limits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> max_workers is the limit. Without one, a hundred workers may overload the target or exhaust your file handles.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stopping the whole run on the first error.</dd></div><div class="dg-item"><dt>asyncio <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Everything in the call chain must be async, and one blocking call stalls the whole loop.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Running commands <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pass a list, not a string with shell=True, so that input cannot inject commands.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unlimited concurrency.</dd></div></dl></figure>
+<h2 id="incident-the-audit-that-took-down-the-inventory-api">Incident: the audit that took down the inventory API</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new audit script queries every instance&#39;s details at once and the internal inventory API starts returning errors for everyone.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python audit.py</span><span class="ln out">... 3000 requests in 4 seconds</span><span class="ln out">429 Too Many Requests</span></code></pre></div>
+<p>The script started a thread for each item with no limit. The fix used a pool of 10 workers, a retry with exponential backoff on 429 responses, and a result file written as items finished so a failure did not lose the work.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Unlimited concurrency</li>
+<li>No timeouts</li>
+<li>Stopping the whole run on the first error</li>
+<li>Using <code>shell=True</code> with input from outside</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/concurrency-for-operations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-and-packaging/">Previous: Testing and packaging a command-line tool</a> <a href="../writing-command-line-tools/">Next: Writing command-line tools in Python</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

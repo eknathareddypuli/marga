@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Users, groups and permissions | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read and set Linux permissions correctly, and debug the &quot;permission denied&quot; errors that trip up deployments. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/users-groups-permissions/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Users, groups and permissions | Linux for engineers">
+<meta property="og:description" content="Read and set Linux permissions correctly, and debug the &quot;permission denied&quot; errors that trip up deployments. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/users-groups-permissions/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Users, groups and permissions | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/users-groups-permissions/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Users, groups and permissions","description":"Read and set Linux permissions correctly, and debug the \"permission denied\" errors that trip up deployments.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT16M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Users, groups and permissions</h1><p class="lede">Read and set Linux permissions correctly, and debug the &quot;permission denied&quot; errors that trip up deployments.</p><p class="small">16 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A developer uploads a logo through your app. The file is on disk, the app can read it, but the web server returns <code>403 Forbidden</code>. Nothing is wrong with the code. The cause is almost always an ownership or permission problem, and you can diagnose it in two commands once you can read the permission bits.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How users, groups and the <code>root</code> account relate</li>
+<li>How to read <code>rwx</code> and numeric modes such as <code>640</code></li>
+<li>Why a directory needs the execute bit</li>
+<li>How to use <code>sudo</code> with least privilege</li>
+</ul>
+<h2 id="users-and-groups">Users and groups</h2>
+<p>Every process runs as a user, and every file has an owner user and an owner group. Account data is stored in plain files: <code>/etc/passwd</code> (users), <code>/etc/group</code> (groups) and <code>/etc/shadow</code> (password hashes, readable only by root).</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">id</span></span><span class="ln out">uid=1001(deploy) gid=1001(deploy) groups=1001(deploy),998(docker)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>getent passwd www-data</span><span class="ln out">www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin</span></code></pre></div>
+<p><code>id</code> shows who you are and which groups you belong to. A shell of <code>/usr/sbin/nologin</code> marks a <strong>service account</strong>: it can own files and run a daemon, but nobody can log in as it. Use dedicated service accounts for each application so a compromise stays contained.</p>
+<h2 id="reading-permission-bits">Reading permission bits</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -l /srv/app/uploads</span><span class="ln out">-rw-r--r-- 1 deploy deploy 48213 Oct 24 01:50 logo.png</span></code></pre></div>
+<p>The first column is ten characters: one for the type, then three triplets for <strong>owner</strong>, <strong>group</strong> and <strong>others</strong>. Each triplet is read (<code>r</code>), write (<code>w</code>) and execute (<code>x</code>).</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Mode</th>
+<th>Meaning</th>
+<th>Typical use</th>
+</tr>
+</thead><tbody><tr>
+<td><code>644</code> (<code>rw-r--r--</code>)</td>
+<td>Owner reads and writes, everyone else reads</td>
+<td>Config and web content</td>
+</tr>
+<tr>
+<td><code>600</code> (<code>rw-------</code>)</td>
+<td>Owner only</td>
+<td>SSH private keys, secrets</td>
+</tr>
+<tr>
+<td><code>755</code> (<code>rwxr-xr-x</code>)</td>
+<td>Everyone can run or enter, only owner writes</td>
+<td>Programs and directories</td>
+</tr>
+<tr>
+<td><code>750</code> (<code>rwxr-x---</code>)</td>
+<td>Owner and group only</td>
+<td>Shared app directories</td>
+</tr>
+</tbody></table></div>
+<p>Numbers add up per triplet: read is 4, write is 2, execute is 1. So <code>7</code> is <code>rwx</code>, <code>6</code> is <code>rw-</code>, <code>5</code> is <code>r-x</code>, and <code>4</code> is <code>r--</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">chmod</span> 640 app.env              <span class="hljs-comment"># owner rw, group r, others none</span>
+<span class="hljs-built_in">chmod</span> u+x deploy.sh            <span class="hljs-comment"># add execute for the owner</span>
+<span class="hljs-built_in">chown</span> deploy:deploy app.env    <span class="hljs-comment"># change owner and group</span>
+<span class="hljs-built_in">chmod</span> -R g+rX /srv/app/static  <span class="hljs-comment"># capital X adds execute only on directories</span></code></pre></div>
+<aside class="callout callout-note"><div class="callout-title">Note</div><p>On a <strong>directory</strong>, <code>r</code> lets you list names, <code>w</code> lets you create or delete entries, and <code>x</code> lets you enter it and reach things inside. Without <code>x</code> on every directory in a path, files below it are unreachable even if the file itself is world-readable.</p>
+</aside>
+<h2 id="least-privilege-with-sudo">Least privilege with sudo</h2>
+<p>Do not work as root. Log in as yourself and elevate one command at a time.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl restart shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> -l</span><span class="ln out">User deploy may run the following commands on app01:</span><span class="ln out">    (root) NOPASSWD: /usr/bin/systemctl restart shop</span></code></pre></div>
+<p><code>sudo -l</code> lists what you may run. Granting a specific command, as above, is safer than a blanket <code>ALL</code>. Edit rules with <code>visudo</code>, which checks syntax before saving so you cannot lock yourself out with a typo.</p>
+<h2 id="incident-uploads-return-403-from-nginx">Incident: uploads return 403 from nginx</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>nginx runs as <code>www-data</code> and serves files from <code>/srv/app/uploads</code>. New uploads, written by the app as user <code>deploy</code>, return 403 although the files exist and look readable.</p>
+</aside>
+<p><code>namei -l</code> prints the permissions of every directory on the way to the file, which is the fastest way to find the broken link in the chain.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>namei -l /srv/app/uploads/logo.png</span><span class="ln out">f: /srv/app/uploads/logo.png</span><span class="ln out">dr-xr-xr-x root   root   /</span><span class="ln out">drwxr-xr-x root   root   srv</span><span class="ln out">drwx------ deploy deploy app</span><span class="ln out">drwxr-xr-x deploy deploy uploads</span><span class="ln out">-rw-r--r-- deploy deploy logo.png</span></code></pre></div>
+<p>The directory <code>app</code> is <code>drwx------</code>: only <code>deploy</code> can enter it. <code>www-data</code> is &quot;others&quot; and has no <code>x</code>, so it never reaches <code>uploads</code>. The file&#39;s own permissions are fine. Grant traverse access on that one directory, then test as the web user:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">chmod</span> o+x /srv/app</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> -u www-data <span class="hljs-built_in">cat</span> /srv/app/uploads/logo.png &gt; /dev/null &amp;&amp; <span class="hljs-built_in">echo</span> readable</span><span class="ln out">readable</span></code></pre></div>
+<p><code>o+x</code> lets others enter <code>app</code> but not list its contents, which keeps the exposure small. Testing as the affected user proves the fix instead of assuming it.</p>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Do not &quot;fix&quot; permission errors with <code>chmod -R 777</code>. It gives every user on the machine write access, hides the real cause and is a common source of security findings.</p>
+</aside>
+<h2 id="predict-the-permission">Predict the permission</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A file has mode 640, owner alice, group dev. User bob is in group dev. Can bob read it, and can bob write it?</p><pre class="predict-code" tabindex="0"><code>ls -l report.txt
+-rw-r----- 1 alice dev 120 Oct 1 09:00 report.txt</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Bob can read it but cannot write it.</p><p>The group digit is 4, which is read only. Bob matches the group class, so he gets read. Others get nothing. Write would need 660.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A directory has mode 750. A user who is not the owner and not in the group runs ls on it. What happens?</p><pre class="predict-code" tabindex="0"><code>drwxr-x--- 2 alice dev 4096 Oct 1 09:00 private</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Permission denied.</p><p>The other class has 0, so no read and no execute. The user cannot list it or enter it.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">How Linux decides if you may open a file</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Process</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Directory path</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Owner, group or other</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Permission bits</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Allow or deny</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Process to Directory path; 2, Process to Owner, group or other; 3, Directory path to Permission bits; 4, Owner, group or other to Permission bits; 5, Permission bits to Allow or deny.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Process <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A running program carries a user id and group ids.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it runs as the wrong user, every check below uses the wrong identity.</dd></div><div class="dg-item"><dt>Directory path <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each directory on the path needs execute (x) for the caller.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing x on one parent directory blocks access even if the file itself is open.</dd></div><div class="dg-item"><dt>Owner, group or other <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The kernel picks one class: owner first, then group, then other. Only that class is used.</dd><dd><span class="dg-k">If it fails or is weak:</span> Being the owner with fewer rights than the group still gives the owner the smaller set.</dd></div><div class="dg-item"><dt>Permission bits <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> The r, w and x bits of the chosen class are compared with what is asked.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong bits give Permission denied.</dd></div><div class="dg-item"><dt>Allow or deny <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The call succeeds or returns an error. ACLs and SELinux can add more checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> A deny from SELinux looks like a permission error but chmod does not fix it.</dd></div></dl></figure>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A deploy script cannot write to /srv/app, so make it work.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>chmod -R 777 /srv/app</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(no output: it works)
+$ ls -ld /srv/app
+drwxrwxrwx 5 root root 4096 Nov 4 09:10 /srv/app</code></pre><p class="wp-why"><strong>Why it fails.</strong> Mode 777 lets every user and every compromised process modify the code. It hides the real problem, that the deploy user is not the owner and is not in the owning group. The fault is fixed by identity, not by opening the door to everyone.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>sudo chown -R deploy:deploy /srv/app
+sudo chmod -R u=rwX,g=rX,o= /srv/app
+ls -ld /srv/app</code></pre><p>Give the directory to the user or group that needs it and keep others out. Check with the deploy user, not with root.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Forgetting that every parent directory needs the execute bit</li>
+<li>Running applications as root because it &quot;just works&quot;</li>
+<li>Leaving SSH private keys at <code>644</code>; <code>ssh</code> refuses keys that other users can read</li>
+<li>Using <code>777</code> instead of finding which user or group needs access</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/users-groups-permissions">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../filesystem-and-navigation/">Previous: Filesystem and navigation</a> <a href="../processes-and-services/">Next: Processes and services with systemd</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

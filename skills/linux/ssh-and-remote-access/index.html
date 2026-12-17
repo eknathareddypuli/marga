@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSH and secure remote access | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use key-based SSH, configure clients and servers safely, tunnel traffic, jump through bastion hosts and transfer files with scp and rsync. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/ssh-and-remote-access/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SSH and secure remote access | Linux for engineers">
+<meta property="og:description" content="Use key-based SSH, configure clients and servers safely, tunnel traffic, jump through bastion hosts and transfer files with scp and rsync. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/ssh-and-remote-access/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SSH and secure remote access | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/ssh-and-remote-access/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SSH and secure remote access","description":"Use key-based SSH, configure clients and servers safely, tunnel traffic, jump through bastion hosts and transfer files with scp and rsync.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>SSH and secure remote access</h1><p class="lede">Use key-based SSH, configure clients and servers safely, tunnel traffic, jump through bastion hosts and transfer files with scp and rsync.</p><p class="small">13 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>SSH is how you reach nearly every Linux server. It encrypts the session, authenticates with keys and can carry file transfers and network tunnels. A weak SSH setup is one of the most common ways servers get compromised.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Generating and using key pairs</li>
+<li>Writing <code>~/.ssh/config</code> so connections are short and consistent</li>
+<li>Hardening sshd and using bastion (jump) hosts</li>
+<li>Port forwarding, scp and rsync</li>
+</ul>
+<h2 id="keys-instead-of-passwords">Keys instead of passwords</h2>
+<p>A key pair has a private key that never leaves your machine and a public key placed on servers. Use the modern Ed25519 type and protect the private key with a passphrase.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh-keygen -t ed25519 -C <span class="hljs-string">&quot;reddy@laptop&quot;</span> -f ~/.ssh/id_ed25519</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh-copy-id -i ~/.ssh/id_ed25519.pub deploy@10.0.1.20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh deploy@10.0.1.20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh-add ~/.ssh/id_ed25519</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh-add -l</span></code></pre></div>
+<p><code>ssh-agent</code> holds the unlocked key in memory so you type the passphrase once. On first connection SSH records the server&#39;s fingerprint in <code>~/.ssh/known_hosts</code>. If the fingerprint later changes, SSH warns loudly. Do not blindly delete the line: first confirm whether the server was rebuilt.</p>
+<h2 id="the-client-config">The client config</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">Host bastion
+    HostName 203.0.113.10
+    User ops
+    IdentityFile ~/.ssh/id_ed25519
+
+Host app-*
+    User deploy
+    ProxyJump bastion
+    IdentityFile ~/.ssh/id_ed25519
+    ServerAliveInterval 30
+
+Host *
+    AddKeysToAgent yes
+    IdentitiesOnly yes</code></pre></div>
+<p>With this, <code>ssh app-1</code> connects through the bastion automatically. <strong>ProxyJump</strong> is the safe way to reach private servers: your private key stays on your laptop and never sits on the bastion, unlike agent forwarding to untrusted hosts.</p>
+<h2 id="hardening-the-server">Hardening the server</h2>
+<p>Edit <code>/etc/ssh/sshd_config</code> (or a file in <code>sshd_config.d/</code>) and test before reloading.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+AllowUsers deploy ops
+MaxAuthTries 3
+ClientAliveInterval 300</code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> sshd -t</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl reload sshd</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> ss -tlnp | grep sshd</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> journalctl -u ssh --since <span class="hljs-string">&quot;1 hour ago&quot;</span> | grep -i failed | <span class="hljs-built_in">tail</span></span></code></pre></div>
+<p>Always keep an existing session open while you test a new one, so a typo does not lock you out. Add rate limiting with <code>fail2ban</code> or a cloud security group that limits port 22 to known addresses.</p>
+<h2 id="tunnels-and-file-transfer">Tunnels and file transfer</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh -L 5433:db.internal:5432 app-1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ssh -N -D 1080 bastion</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>scp ./release.tar.gz app-1:/tmp/</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rsync -avz --delete ./site/ app-1:/var/www/site/</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>rsync -avzn ./site/ app-1:/var/www/site/</span></code></pre></div>
+<p><code>-L</code> forwards a local port to a remote destination, useful for reaching a private database from your laptop. <code>rsync</code> copies only differences, and <code>-n</code> is a dry run, which you should use before any <code>--delete</code>.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SSH and secure remote access fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Keys instead of passwords</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The client config</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Hardening the server</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tunnels and file transfer</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Keys instead of passwords to The client config; 2, The client config to Hardening the server; 3, Hardening the server to Tunnels and file transfer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Keys instead of passwords <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A key pair has a private key that never leaves your machine and a public key placed on servers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Permissions on ~/.ssh or the private key that are too open (SSH refuses them).</dd></div><div class="dg-item"><dt>The client config <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> With this, ssh app-1 connects through the bastion automatically.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forwarding the agent to hosts you do not fully trust.</dd></div><div class="dg-item"><dt>Hardening the server <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Edit /etc/ssh/sshd_config (or a file in sshd_config.d/) and test before reloading.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing sshd_config and reloading without testing.</dd></div><div class="dg-item"><dt>Tunnels and file transfer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> -L forwards a local port to a remote destination, useful for reaching a private database from your laptop.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-leaked-key-on-a-shared-bastion">Incident: the leaked key on a shared bastion</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Engineers copy their private keys to a shared bastion so they can hop to internal servers. A contractor&#39;s account on the bastion is compromised, and the attacker reads every key in every home directory.</p>
+</aside>
+<p>Private keys were stored where other people and processes could reach them. Remediation and prevention:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> find /home -name <span class="hljs-string">&quot;id_*&quot;</span> -not -name <span class="hljs-string">&quot;*.pub&quot;</span> 2&gt;/dev/null</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> <span class="hljs-built_in">chmod</span> 700 /home/*/.ssh</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> sed -i <span class="hljs-string">&#x27;s/^#\?PasswordAuthentication.*/PasswordAuthentication no/&#x27;</span> /etc/ssh/sshd_config</span></code></pre></div>
+<p>Rotate every exposed key, remove old entries from <code>authorized_keys</code>, switch to <code>ProxyJump</code> so keys stay on laptops, and consider short-lived certificates or a cloud session manager so there are no long-lived keys at all.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Allow a colleague to log in to a server with SSH.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># copy the private key by chat
+scp ~/.ssh/id_ed25519 colleague@db-1:/tmp/</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(works, the colleague can now log in as you)</code></pre><p class="wp-why"><strong>Why it fails.</strong> A private key identifies one person. Sending it means two people share one identity and the audit log can no longer say who did what. The key also now exists in chat history and in /tmp.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code># colleague runs on their laptop
+ssh-keygen -t ed25519
+# they send only the public key
+cat ~/.ssh/id_ed25519.pub
+# you add it for their account
+sudo -u colleague tee -a /home/colleague/.ssh/authorized_keys</code></pre><p>Share public keys only, one key per person, and remove access by deleting the line.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using password authentication on internet-facing hosts</li>
+<li>Permissions on <code>~/.ssh</code> or the private key that are too open (SSH refuses them)</li>
+<li>Forwarding the agent to hosts you do not fully trust</li>
+<li>Editing sshd_config and reloading without testing</li>
+<li>Deleting a <code>known_hosts</code> warning without investigating</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/ssh-and-remote-access">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../package-management/">Previous: Package management and repositories</a> <a href="../cron-and-timers/">Next: Scheduling with cron and systemd timers</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

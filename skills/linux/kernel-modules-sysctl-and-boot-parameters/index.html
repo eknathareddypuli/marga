@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel modules, sysctl and boot parameters | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Load and inspect kernel modules, tune the running kernel with sysctl, set boot parameters, and read the kernel ring buffer. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/kernel-modules-sysctl-and-boot-parameters/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Kernel modules, sysctl and boot parameters | Linux for engineers">
+<meta property="og:description" content="Load and inspect kernel modules, tune the running kernel with sysctl, set boot parameters, and read the kernel ring buffer. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/kernel-modules-sysctl-and-boot-parameters/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Kernel modules, sysctl and boot parameters | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/kernel-modules-sysctl-and-boot-parameters/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Kernel modules, sysctl and boot parameters","description":"Load and inspect kernel modules, tune the running kernel with sysctl, set boot parameters, and read the kernel ring buffer.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Kernel modules, sysctl and boot parameters</h1><p class="lede">Load and inspect kernel modules, tune the running kernel with sysctl, set boot parameters, and read the kernel ring buffer.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>The kernel is not a single fixed program. Drivers and features can be loaded as modules, behaviour is tuned through thousands of runtime parameters, and some settings can only be given on the boot command line. Engineers who can read and change these safely solve problems that no application setting can touch, such as a connection table that fills up or a driver that misbehaves after an update.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>List, load and block kernel modules</li>
+<li>Read and change runtime parameters with sysctl</li>
+<li>Persist settings and understand the boot command line</li>
+<li>Read kernel messages with dmesg and journalctl -k</li>
+</ul>
+<h2 id="modules">Modules</h2>
+<p>A module is a piece of kernel code loaded on demand, such as a filesystem, a network driver or the module that implements overlay mounts for containers.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">lsmod | <span class="hljs-built_in">head</span>
+modinfo overlay
+<span class="hljs-built_in">sudo</span> modprobe overlay
+<span class="hljs-built_in">sudo</span> modprobe -r overlay
+lsmod | grep -E <span class="hljs-string">&quot;overlay|br_netfilter&quot;</span></code></pre></div>
+<p><code>lsmod</code> lists what is loaded, <code>modinfo</code> shows the module description and parameters, and <code>modprobe</code> loads a module with its dependencies (unlike <code>insmod</code>, which loads one file). To load a module at every boot, list it in a file under <code>/etc/modules-load.d/</code>. To prevent one from loading, add <code>blacklist name</code> or <code>install name /bin/false</code> under <code>/etc/modprobe.d/</code>. Remember that modules run with full kernel privileges: load only what you trust. With Secure Boot, modules must be signed.</p>
+<h2 id="sysctl-runtime-tuning">sysctl: runtime tuning</h2>
+<p>Kernel parameters appear as files under <code>/proc/sys</code> and are read and written with <code>sysctl</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">sysctl net.ipv4.ip_forward
+<span class="hljs-built_in">sudo</span> sysctl -w net.ipv4.ip_forward=1
+sysctl -a 2&gt;/dev/null | grep -c .
+<span class="hljs-built_in">sudo</span> sysctl --system</code></pre></div>
+<p><code>-w</code> changes the running kernel only, and the change disappears at reboot. To keep it, put the line in a file such as <code>/etc/sysctl.d/90-shop.conf</code> and run <code>sysctl --system</code>. Parameters you will meet often: <code>net.ipv4.ip_forward</code> (routing and container networking), <code>vm.swappiness</code> (how readily memory is swapped), <code>vm.max_map_count</code> (needed by some search engines), <code>fs.file-max</code> and <code>fs.inotify.max_user_watches</code> (many files or watchers), <code>net.core.somaxconn</code> (listen queue length) and <code>net.ipv4.tcp_*</code> settings. Change one at a time, record the old value, and measure before and after.</p>
+<h2 id="boot-parameters">Boot parameters</h2>
+<p>Some settings are read once, at boot, from the kernel command line. Look at the current one:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">cat</span> /proc/cmdline
+BOOT_IMAGE=/vmlinuz-6.8.0 root=UUID=7a1c... ro quiet splash console=ttyS0 transparent_hugepage=madvise</code></pre></div>
+<p>Typical parameters are <code>root=</code> (the root filesystem), <code>console=</code> (where messages go), <code>quiet</code>, <code>nomodeset</code>, <code>systemd.unit=rescue.target</code> (boot into rescue mode), <code>init=/bin/bash</code> (emergency shell) and <code>mem=</code>. On most distributions you change defaults in <code>/etc/default/grub</code> (the <code>GRUB_CMDLINE_LINUX</code> line) and regenerate the config with <code>update-grub</code> or <code>grub2-mkconfig</code>. For a one-time test, press <code>e</code> in the boot menu and edit the line; nothing is saved. Keep a known good entry available before changing anything.</p>
+<h2 id="kernel-messages">Kernel messages</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">dmesg -T --level=err,warn | <span class="hljs-built_in">tail</span>
+journalctl -k -b -1 | <span class="hljs-built_in">tail</span> -50      <span class="hljs-comment"># kernel messages of the previous boot</span>
+journalctl -k -p err -b</code></pre></div>
+<p>The kernel keeps a ring buffer of messages: hardware detection, driver errors, filesystem problems, out-of-memory kills and network warnings such as <code>nf_conntrack: table full, dropping packet</code>. Read it first when behaviour looks impossible from user space. <code>-T</code> prints readable times; the previous boot&#39;s messages require persistent journals. Messages from before a crash are often the only evidence, so make sure <code>/var/log/journal</code> exists on servers.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You run sysctl -w to raise net.core.somaxconn and the problem is solved. Next week, after a reboot, it returns. Why?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The change applied only to the running kernel. It must be saved in /etc/sysctl.d/ and loaded with sysctl --system.</p><p>sysctl -w is temporary.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Kernel modules, sysctl and boot parameters fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Modules</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">sysctl: runtime tuning</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Boot parameters</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Kernel messages</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Modules to sysctl: runtime tuning; 2, sysctl: runtime tuning to Boot parameters; 3, Boot parameters to Kernel messages.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Modules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A module is a piece of kernel code loaded on demand, such as a filesystem, a network driver or the module that implements overlay mounts for containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Loading unsigned or unknown modules on production servers.</dd></div><div class="dg-item"><dt>sysctl: runtime tuning <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Kernel parameters appear as files under /proc/sys and are read and written with sysctl.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing many parameters at once.</dd></div><div class="dg-item"><dt>Boot parameters <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Some settings are read once, at boot, from the kernel command line.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing the boot command line without a fallback entry.</dd></div><div class="dg-item"><dt>Kernel messages <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The kernel keeps a ring buffer of messages: hardware detection, driver errors, filesystem problems, out-of-memory kills and network warnings such as nf_conntrack: table...</dd><dd><span class="dg-k">If it fails or is weak:</span> Using sysctl -w and forgetting to persist it.</dd></div></dl></figure>
+<h2 id="incident-packets-dropped-nothing-in-the-application-logs">Incident: Packets dropped, nothing in the application logs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A gateway dropped new connections during peak hours while CPU was low.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dmesg -T | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">[Tue Jan  6 18:03:11 2026] nf_conntrack: nf_conntrack: table full, dropping packet</span><span class="ln out">[Tue Jan  6 18:03:12 2026] nf_conntrack: nf_conntrack: table full, dropping packet</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>sysctl net.netfilter.nf_conntrack_max net.netfilter.nf_conntrack_count</span><span class="ln out">net.netfilter.nf_conntrack_max = 65536</span><span class="ln out">net.netfilter.nf_conntrack_count = 65531</span></code></pre></div>
+<p>The connection tracking table was full, so the kernel dropped new connections before the application saw them. The team raised nf_conntrack_max in a file under /etc/sysctl.d/ after checking memory use, shortened some timeouts, and added an alert on the count to max ratio. The lesson: some limits exist only in the kernel, and dmesg is where they speak.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using sysctl -w and forgetting to persist it</li>
+<li>Changing many parameters at once</li>
+<li>Editing the boot command line without a fallback entry</li>
+<li>Loading unsigned or unknown modules on production servers</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/kernel-modules-sysctl-and-boot-parameters">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../systemd-overrides-targets-and-dependencies/">Previous: systemd in depth: overrides, targets and dependencies</a> <a href="../processes-memory-and-the-oom-killer/">Next: Memory, swap and the OOM killer</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

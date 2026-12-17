@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance triage | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use load average, vmstat and iostat to tell CPU, memory and disk problems apart in under five minutes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/performance-triage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Performance triage | Linux for engineers">
+<meta property="og:description" content="Use load average, vmstat and iostat to tell CPU, memory and disk problems apart in under five minutes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/performance-triage/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Performance triage | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/performance-triage/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Performance triage","description":"Use load average, vmstat and iostat to tell CPU, memory and disk problems apart in under five minutes.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Performance triage</h1><p class="lede">Use load average, vmstat and iostat to tell CPU, memory and disk problems apart in under five minutes.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>The server &quot;feels slow&quot;. Dashboards are not available yet, and you have a shell. A good engineer does not start guessing or restarting things. They run the same short checklist every time and let the numbers decide whether the bottleneck is CPU, memory, disk or network.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How to read load average correctly</li>
+<li>A five-command triage sequence</li>
+<li>How to separate CPU saturation from disk waiting</li>
+<li>The USE method: utilization, saturation, errors</li>
+</ul>
+<h2 id="load-average-is-a-queue-length">Load average is a queue length</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">uptime</span></span><span class="ln out"> 02:44:10 up 12 days,  3:02,  2 users,  load average: 11.86, 9.40, 6.12</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">nproc</span></span><span class="ln out">4</span></code></pre></div>
+<p>The three numbers are the average count of tasks that were running or waiting to run over the last 1, 5 and 15 minutes. On Linux this includes tasks blocked on disk I/O. Compare them with the number of CPU cores from <code>nproc</code>. A load of 4 on a 4-core machine is full but healthy. A load of 11.86 on 4 cores means work is queueing, and the 1-minute number being higher than the 15-minute one means it is getting worse.</p>
+<p>Load alone does not say <strong>why</strong>. You need the next commands.</p>
+<h2 id="the-use-method">The USE method</h2>
+<p>For each resource (CPU, memory, disk, network) ask three questions:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Question</th>
+<th>Meaning</th>
+<th>Example evidence</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Utilization</strong></td>
+<td>How busy is it?</td>
+<td>CPU 95% busy</td>
+</tr>
+<tr>
+<td><strong>Saturation</strong></td>
+<td>Is work waiting?</td>
+<td>Run queue longer than cores, swapping</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>Is it failing?</td>
+<td>Disk errors in <code>dmesg</code>, packet drops</td>
+</tr>
+</tbody></table></div>
+<p>Checking all three for each resource stops you from fixating on the first thing that looks odd.</p>
+<h2 id="a-five-command-triage">A five-command triage</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">uptime</span>              <span class="hljs-comment"># 1. load trend</span>
+vmstat 1 5          <span class="hljs-comment"># 2. CPU, memory, swap and I/O wait together</span>
+free -h             <span class="hljs-comment"># 3. memory, focusing on &quot;available&quot;</span>
+iostat -xz 1 3      <span class="hljs-comment"># 4. per-disk utilization and latency (package: sysstat)</span>
+ss -s               <span class="hljs-comment"># 5. socket totals; then top for the process view</span></code></pre></div>
+<p><code>free -h</code> has a column named <code>available</code>. It estimates how much memory can be used without swapping, including reclaimable cache. Low <code>free</code> with a large <code>available</code> is normal, because Linux uses spare memory as file cache.</p>
+<h2 id="reading-vmstat">Reading vmstat</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vmstat 1 3</span><span class="ln out">procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----</span><span class="ln out"> r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st</span><span class="ln out"> 1  7      0 213456  10240 812344    0    0  5120   980 1200 2400  4  3 12 81  0</span><span class="ln out"> 0  8      0 211320  10240 814012    0    0  4980  1010 1180 2350  3  2 14 81  0</span></code></pre></div>
+<p>This is sample output. Focus on a few columns:</p>
+<ul>
+<li><code>r</code>: tasks waiting to run on the CPU. Persistently above the core count means CPU saturation.</li>
+<li><code>b</code>: tasks blocked, usually waiting on disk.</li>
+<li><code>si</code>/<code>so</code>: memory swapped in and out. Sustained non-zero values mean memory pressure.</li>
+<li><code>us</code>/<code>sy</code>: CPU time in user code and kernel code. <code>id</code> is idle.</li>
+<li><code>wa</code>: CPU time spent waiting for I/O to complete.</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Performance triage fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-queue" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Load average is a queue length</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The USE method</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">A five-command triage</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Reading vmstat</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">What to check when it is not the</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Load average is a queue length to The USE method; 2, The USE method to A five-command triage; 3, A five-command triage to Reading vmstat; 4, Reading vmstat to What to check when it is not the.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Load average is a queue length <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The three numbers are the average count of tasks that were running or waiting to run over the last 1, 5 and 15 minutes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading load average without comparing it to the number of cores.</dd></div><div class="dg-item"><dt>The USE method <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> For each resource (CPU, memory, disk, network) ask three questions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating low free memory as a problem when available is large.</dd></div><div class="dg-item"><dt>A five-command triage <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> free -h has a column named available. It estimates how much memory can be used without swapping, including reclaimable cache.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looking at averages only, instead of watching vmstat 1 for a few seconds.</dd></div><div class="dg-item"><dt>Reading vmstat <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> This is sample output.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>What to check when it is not the <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> CPU saturated: high us and r above core count.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-load-is-12-but-the-cpus-are-idle">Incident: load is 12 but the CPUs are idle</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The reporting server has load 11.86 on 4 cores, yet users say only exports are slow.</p>
+</aside>
+<p>In the <code>vmstat</code> output above, <code>r</code> is 1 and <code>id</code> is 12, so the CPU is not the limit. But <code>b</code> is 7 and <code>wa</code> is 81. Seven tasks are blocked and 81% of CPU time is spent waiting for I/O. This is a <strong>disk</strong> problem. Find which device with <code>iostat</code>:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -xz 1 2</span><span class="ln out">Device   r/s    w/s   rkB/s   wkB/s  r_await  w_await  aqu-sz  %util</span><span class="ln out">sda     2.0    4.0    16.0    48.0     1.1      2.0    0.01    0.5</span><span class="ln out">sdb   410.0   35.0 52480.0  4400.0    38.5     12.2   16.90   99.8</span></code></pre></div>
+<p><code>sdb</code> is 99.8% utilized with a 38 ms read wait and a deep queue (<code>aqu-sz</code>). That is the database volume. Now find the process doing the reading:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> iotop -oP -n 1</span><span class="ln out">  PID  PRIO  USER   DISK READ  DISK WRITE  COMMAND</span><span class="ln out"> 3187  be/4  app    48.20 M/s     0.00 B/s  python3 /opt/report/export.py</span></code></pre></div>
+<p>A nightly export is scanning large tables at the same time as users query. Options include scheduling the job off-peak, lowering its priority with <code>ionice -c3</code>, adding an index so it reads less, or moving it to a read replica. The triage did not require guessing, because each command removed a hypothesis.</p>
+<aside class="callout callout-why-it-matters"><div class="callout-title">Why it matters</div><p>Rebooting would have cleared the symptom for an hour and taught you nothing. A five-minute triage gives you a cause you can fix and explain.</p>
+</aside>
+<h2 id="what-to-check-when-it-is-not-the-disk">What to check when it is not the disk</h2>
+<ul>
+<li><strong>CPU saturated:</strong> high <code>us</code> and <code>r</code> above core count. Use <code>top</code> sorted by CPU (<code>P</code>) and look for a runaway process.</li>
+<li><strong>Memory pressure:</strong> <code>si</code>/<code>so</code> non-zero, <code>available</code> low, OOM events in <code>dmesg</code>.</li>
+<li><strong>Network:</strong> <code>ss -s</code> for socket counts, <code>ip -s link</code> for errors and drops.</li>
+</ul>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading load average without comparing it to the number of cores</li>
+<li>Treating low <code>free</code> memory as a problem when <code>available</code> is large</li>
+<li>Restarting the service before capturing evidence</li>
+<li>Looking at averages only, instead of watching <code>vmstat 1</code> for a few seconds</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/performance-triage">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../logs-and-troubleshooting/">Previous: Logs and troubleshooting</a> <a href="../boot-and-kernel/">Next: Boot process, kernel and recovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

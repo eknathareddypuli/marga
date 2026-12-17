@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Python scripts and services | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Read tracebacks from the bottom, use logging and the debugger well, and find scripts that hang or leak using faulthandler and py-spy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/debugging-python/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Python scripts and services | Python for automation">
+<meta property="og:description" content="Read tracebacks from the bottom, use logging and the debugger well, and find scripts that hang or leak using faulthandler and py-spy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/debugging-python/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Python scripts and services | Python for automation","item":"https://marga.eknathalabs.com/skills/python/debugging-python/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Python scripts and services","description":"Read tracebacks from the bottom, use logging and the debugger well, and find scripts that hang or leak using faulthandler and py-spy.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>Debugging Python scripts and services</h1><p class="lede">Read tracebacks from the bottom, use logging and the debugger well, and find scripts that hang or leak using faulthandler and py-spy.</p><p class="small">12 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Python usually tells you what went wrong, and in which line. Many hours are lost because people read the top of the error instead of the bottom, add print statements everywhere, or cannot see why a script simply hangs. This lesson shows a calm routine for finding the cause.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading a traceback correctly</li>
+<li>Using <code>logging</code> instead of <code>print</code></li>
+<li>Stepping through code with <code>breakpoint()</code> and <code>pdb</code></li>
+<li>Finding a script that hangs, with <code>faulthandler</code> and <code>py-spy</code></li>
+<li>Reproducing a failure with the smallest possible input</li>
+</ul>
+<h2 id="read-the-traceback-from-the-bottom">Read the traceback from the bottom</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python sync.py</span><span class="ln out">Traceback (most recent call last):</span><span class="ln out">  File &quot;sync.py&quot;, line 31, in &lt;module&gt;</span><span class="ln out">    main()</span><span class="ln out">  File &quot;sync.py&quot;, line 24, in main</span><span class="ln out">    total += item[&quot;price&quot;] * item[&quot;qty&quot;]</span><span class="ln out">KeyError: 'qty'</span></code></pre></div>
+<p>The last line names the error and the value (<code>KeyError: &#39;qty&#39;</code>). The line above it shows where it happened. The frames above that show how the code got there. Here an item has no <code>qty</code>. Decide whether the data is wrong or the code should cope (<code>item.get(&quot;qty&quot;, 0)</code>), and then add a test with that input.</p>
+<h2 id="logging-beats-print">Logging beats print</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> logging
+logging.basicConfig(level=logging.INFO, <span class="hljs-built_in">format</span>=<span class="hljs-string">&quot;%(asctime)s %(levelname)s %(name)s %(message)s&quot;</span>)
+log = logging.getLogger(<span class="hljs-string">&quot;sync&quot;</span>)
+
+log.info(<span class="hljs-string">&quot;fetching %s&quot;</span>, url)
+<span class="hljs-keyword">try</span>:
+    resp = session.get(url, timeout=<span class="hljs-number">10</span>)
+    resp.raise_for_status()
+<span class="hljs-keyword">except</span> Exception:
+    log.exception(<span class="hljs-string">&quot;fetch failed for %s&quot;</span>, url)   <span class="hljs-comment"># includes the traceback</span>
+    <span class="hljs-keyword">raise</span></code></pre></div>
+<p>Levels let you keep debug detail switched off in normal runs. <code>log.exception</code> records the full traceback. Log identifiers (request id, file name), never passwords or tokens.</p>
+<h2 id="stop-and-look-the-debugger">Stop and look: the debugger</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">total</span>(<span class="hljs-params">items</span>):
+    <span class="hljs-built_in">breakpoint</span>()          <span class="hljs-comment"># opens pdb here (python -m pdb script.py also works)</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">sum</span>(i[<span class="hljs-string">&quot;price&quot;</span>] * i[<span class="hljs-string">&quot;qty&quot;</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> items)</code></pre></div>
+<p>At the <code>(Pdb)</code> prompt: <code>n</code> next line, <code>s</code> step into a call, <code>c</code> continue, <code>p expr</code> print a value, <code>l</code> list code, <code>w</code> show the stack, <code>q</code> quit. With pytest, <code>pytest -x --pdb</code> opens the debugger at the first failing test.</p>
+<h2 id="when-a-script-hangs">When a script hangs</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> faulthandler, signal
+faulthandler.register(signal.SIGUSR1)       <span class="hljs-comment"># kill -USR1 PID prints every thread&#x27;s stack</span>
+faulthandler.dump_traceback_later(<span class="hljs-number">300</span>)      <span class="hljs-comment"># or dump after 5 minutes</span></code></pre></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>py-spy dump --pid 4321</span><span class="ln out">Thread 4321 (idle): &quot;MainThread&quot;</span><span class="ln out">    recv (socket.py:707)</span><span class="ln out">    ...</span><span class="ln out">    fetch (sync.py:18)</span></code></pre></div>
+<p>A stack that ends in <code>recv</code> for a long time means the program is waiting on the network. The usual cause is an HTTP call with no timeout. <code>py-spy</code> can inspect a running process without changing it.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> What does this function return the second time it is called?</p><pre class="predict-code" tabindex="0"><code>def add(x, items=[]):
+    items.append(x)
+    return items
+add(1)</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Calling add(2) returns [1, 2]. The default list is created once and reused.</p><p>Default argument values are evaluated when the function is defined. Use items=None and create a new list inside the function.</p></div></div>
+<h2 id="shrink-the-problem">Shrink the problem</h2>
+<p>Copy the failing input into a small test. Remove parts until the failure disappears, and the last part removed is the cause. A failing test that you keep is the best record of the bug.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging Python scripts and services fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Read the traceback from the bottom</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Logging beats print</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Stop and look: the debugger</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">When a script hangs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Shrink the problem</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Read the traceback from the bottom to Logging beats print; 2, Logging beats print to Stop and look: the debugger; 3, Stop and look: the debugger to When a script hangs; 4, When a script hangs to Shrink the problem.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Read the traceback from the bottom <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The last line names the error and the value (KeyError: 'qty').</dd><dd><span class="dg-k">If it fails or is weak:</span> Debugging with the full data set instead of a small failing example.</dd></div><div class="dg-item"><dt>Logging beats print <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Levels let you keep debug detail switched off in normal runs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Catching Exception and doing nothing, which hides the real error.</dd></div><div class="dg-item"><dt>Stop and look: the debugger <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> At the (Pdb) prompt: n next line, s step into a call, c continue, p expr print a value, l list code, w show the stack, q quit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>When a script hangs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A stack that ends in recv for a long time means the program is waiting on the network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mutable default arguments.</dd></div><div class="dg-item"><dt>Shrink the problem <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Copy the failing input into a small test.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-job-that-never-finished">Incident: the job that never finished</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly sync usually takes ten minutes. One night it is still running at noon and blocks the next run.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>py-spy dump --pid 18822 | <span class="hljs-built_in">head</span> -8</span><span class="ln out">Thread 18822 (idle): &quot;MainThread&quot;</span><span class="ln out">    recv (ssl.py:1134)</span><span class="ln out">    read (http/client.py:466)</span><span class="ln out">    send (requests/adapters.py:667)</span><span class="ln out">    get (requests/sessions.py:602)</span><span class="ln out">    fetch_page (sync.py:41)</span></code></pre></div>
+<p>The dump showed the program stuck reading from a socket in <code>fetch_page</code>. The request had no timeout, and the remote server had stopped responding. The fix was <code>timeout=(3, 15)</code>, a retry with a limit, and a lock file with a maximum run time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Catching <code>Exception</code> and doing nothing, which hides the real error</li>
+<li>Printing secrets while debugging</li>
+<li>Debugging with the full data set instead of a small failing example</li>
+<li>Mutable default arguments</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/debugging-python">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../yaml-csv-and-config-files/">Previous: Working with YAML, CSV and configuration files</a> <a href="../sre-automation-aws-with-boto3-safely/">Next: SRE automation: AWS with boto3, safely</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

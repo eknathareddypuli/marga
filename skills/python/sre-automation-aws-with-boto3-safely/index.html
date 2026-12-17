@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRE automation: AWS with boto3, safely | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Write boto3 scripts that paginate, filter by tags, default to a dry run and use least-privilege roles, so automation helps and never surprises. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/sre-automation-aws-with-boto3-safely/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SRE automation: AWS with boto3, safely | Python for automation">
+<meta property="og:description" content="Write boto3 scripts that paginate, filter by tags, default to a dry run and use least-privilege roles, so automation helps and never surprises. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/sre-automation-aws-with-boto3-safely/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SRE automation: AWS with boto3, safely | Python for automation","item":"https://marga.eknathalabs.com/skills/python/sre-automation-aws-with-boto3-safely/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SRE automation: AWS with boto3, safely","description":"Write boto3 scripts that paginate, filter by tags, default to a dry run and use least-privilege roles, so automation helps and never surprises.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>SRE automation: AWS with boto3, safely</h1><p class="lede">Write boto3 scripts that paginate, filter by tags, default to a dry run and use least-privilege roles, so automation helps and never surprises.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Scripts that talk to a cloud account can delete real things. The difference between a helpful script and an outage is a few habits: listing completely, selecting narrowly, previewing first and running with the least permission needed.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Create sessions and clients with the right profile, role and region</li>
+<li>Use paginators so you never miss resources beyond the first page</li>
+<li>Select by tags and keep a dry-run default</li>
+<li>Handle errors from the API cleanly</li>
+</ul>
+<h2 id="sessions-roles-and-regions">Sessions, roles and regions</h2>
+<p>Never hard-code keys. Use a named profile or an assumed role, and set the region explicitly, since a script that quietly uses the default region will inspect the wrong place.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">session</span>(<span class="hljs-params">profile=<span class="hljs-literal">None</span>, region=<span class="hljs-string">&quot;eu-west-1&quot;</span></span>):
+    <span class="hljs-keyword">return</span> boto3.Session(profile_name=profile, region_name=region)
+
+ec2 = session().client(<span class="hljs-string">&quot;ec2&quot;</span>)
+sts = session().client(<span class="hljs-string">&quot;sts&quot;</span>)
+<span class="hljs-built_in">print</span>(sts.get_caller_identity()[<span class="hljs-string">&quot;Arn&quot;</span>])</code></pre></div>
+<p>Print the caller identity at the start of a risky script. It is a cheap guard against running against production by mistake.</p>
+<h2 id="always-paginate">Always paginate</h2>
+<p>API calls return limited pages. A loop that reads only the first response will miss resources and make your report wrong.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">untagged_volumes</span>(<span class="hljs-params">ec2</span>):
+    paginator = ec2.get_paginator(<span class="hljs-string">&quot;describe_volumes&quot;</span>)
+    <span class="hljs-keyword">for</span> page <span class="hljs-keyword">in</span> paginator.paginate(Filters=[{<span class="hljs-string">&quot;Name&quot;</span>: <span class="hljs-string">&quot;status&quot;</span>, <span class="hljs-string">&quot;Values&quot;</span>: [<span class="hljs-string">&quot;available&quot;</span>]}]):
+        <span class="hljs-keyword">for</span> vol <span class="hljs-keyword">in</span> page[<span class="hljs-string">&quot;Volumes&quot;</span>]:
+            tags = {t[<span class="hljs-string">&quot;Key&quot;</span>]: t[<span class="hljs-string">&quot;Value&quot;</span>] <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> vol.get(<span class="hljs-string">&quot;Tags&quot;</span>, [])}
+            <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;owner&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> tags:
+                <span class="hljs-keyword">yield</span> vol[<span class="hljs-string">&quot;VolumeId&quot;</span>], vol[<span class="hljs-string">&quot;Size&quot;</span>]</code></pre></div>
+<p>Server-side filters reduce data; tags decide ownership. Treat a missing tag as &quot;unknown owner&quot;, which is a reason to ask, not a reason to delete.</p>
+<h2 id="dry-run-first">Dry run first</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> botocore.exceptions <span class="hljs-keyword">as</span> bx
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">delete_volumes</span>(<span class="hljs-params">ec2, ids, apply=<span class="hljs-literal">False</span></span>):
+    <span class="hljs-keyword">for</span> vid <span class="hljs-keyword">in</span> ids:
+        <span class="hljs-keyword">try</span>:
+            ec2.delete_volume(VolumeId=vid, DryRun=<span class="hljs-keyword">not</span> apply)
+        <span class="hljs-keyword">except</span> bx.ClientError <span class="hljs-keyword">as</span> err:
+            code = err.response[<span class="hljs-string">&quot;Error&quot;</span>][<span class="hljs-string">&quot;Code&quot;</span>]
+            <span class="hljs-keyword">if</span> code == <span class="hljs-string">&quot;DryRunOperation&quot;</span>:
+                <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;would delete&quot;</span>, vid)
+            <span class="hljs-keyword">else</span>:
+                <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;failed&quot;</span>, vid, code)</code></pre></div>
+<p>Many EC2 calls support <code>DryRun</code>, which returns the error <code>DryRunOperation</code> when the call would have succeeded. For services without it, implement your own: print the plan by default and require an explicit <code>--apply</code> flag. Catch <code>ClientError</code> and look at the error code, because a throttling or permission error needs different handling from a missing resource.</p>
+<h2 id="least-privilege">Least privilege</h2>
+<p>Give automation its own role that can do only the listed actions in the accounts it needs, and no more. A read-only role for reporting scripts and a separate, narrower one for changes makes accidents smaller. Log every change with the caller identity, the resource and the time.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A cleanup script lists volumes with one describe_volumes call and finds 1000 results. Is the list complete?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Not necessarily. Responses are paged, so use a paginator or follow the next token until none remains.</p><p>Always paginate.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SRE automation: AWS with boto3, safely fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Sessions, roles and regions</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Always paginate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Dry run first</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Least privilege</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Sessions, roles and regions to Always paginate; 2, Always paginate to Dry run first; 3, Dry run first to Least privilege.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Sessions, roles and regions <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Never hard-code keys. Use a named profile or an assumed role, and set the region explicitly, since a script that quietly uses the default region will inspect the wrong...</dd><dd><span class="dg-k">If it fails or is weak:</span> Relying on the default region or credentials.</dd></div><div class="dg-item"><dt>Always paginate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> API calls return limited pages. A loop that reads only the first response will miss resources and make your report wrong.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading only the first page of results.</dd></div><div class="dg-item"><dt>Dry run first <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Many EC2 calls support DryRun, which returns the error DryRunOperation when the call would have succeeded.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deleting on &quot;no owner tag&quot; without asking.</dd></div><div class="dg-item"><dt>Least privilege <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Give automation its own role that can do only the listed actions in the accounts it needs, and no more.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using one powerful role for everything.</dd></div></dl></figure>
+<h2 id="incident-the-cleanup-that-found-nothing-and-then-too-much">Incident: The cleanup that found nothing and then too much</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A script meant to delete unattached volumes reported &quot;0 candidates&quot; in the test account and deleted volumes in production.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python cleanup.py --region eu-west-1</span><span class="ln out">caller: arn:aws:iam::111122223333:role/ops-admin</span><span class="ln out">deleting 14 volumes</span></code></pre></div>
+<p>The test run had used the default region, which had no volumes. In production the region was set, the role was an admin role, and the script had no dry run. Some volumes were detached snapshots-in-waiting for a migration. The team restored from snapshots, changed the script to print the plan by default, require <code>--apply</code>, check an <code>owner</code> tag and run with a narrow role, and added the caller identity and region to the first line of output.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading only the first page of results</li>
+<li>Relying on the default region or credentials</li>
+<li>Deleting on &quot;no owner tag&quot; without asking</li>
+<li>Using one powerful role for everything</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/sre-automation-aws-with-boto3-safely">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-python/">Previous: Debugging Python scripts and services</a> <a href="../sre-automation-kubernetes-client-scripts-and-reports/">Next: SRE automation: Kubernetes client scripts and reports</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

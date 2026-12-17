@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logs and troubleshooting | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read journald and file logs, correlate events by time, and use the kernel log to explain mysterious restarts. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/logs-and-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Logs and troubleshooting | Linux for engineers">
+<meta property="og:description" content="Read journald and file logs, correlate events by time, and use the kernel log to explain mysterious restarts. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/logs-and-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Logs and troubleshooting | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/logs-and-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Logs and troubleshooting","description":"Read journald and file logs, correlate events by time, and use the kernel log to explain mysterious restarts.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Logs and troubleshooting</h1><p class="lede">Read journald and file logs, correlate events by time, and use the kernel log to explain mysterious restarts.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Users report random <code>502 Bad Gateway</code> errors around 14:03. The web server looks healthy and CPU is idle. The answer is in the logs, but only if you know which logs to read, how to narrow them to a time window, and how to connect two sources. This lesson builds that routine.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Where Linux keeps logs</li>
+<li>How to filter <code>journalctl</code> by unit, time and severity</li>
+<li>How to correlate application, web server and kernel logs</li>
+<li>How to spot an out-of-memory kill</li>
+</ul>
+<h2 id="two-places-logs-live">Two places logs live</h2>
+<p>Modern systems use <strong>journald</strong>, queried with <code>journalctl</code>, for services run by systemd. Many programs also write plain files under <code>/var/log</code>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Source</th>
+<th>Look here</th>
+<th>For</th>
+</tr>
+</thead><tbody><tr>
+<td>journald</td>
+<td><code>journalctl -u SERVICE</code></td>
+<td>Anything started by systemd</td>
+</tr>
+<tr>
+<td><code>/var/log/nginx/</code></td>
+<td><code>access.log</code>, <code>error.log</code></td>
+<td>Web requests and proxy errors</td>
+</tr>
+<tr>
+<td><code>/var/log/auth.log</code> (Debian family) or <code>/var/log/secure</code> (Red Hat family)</td>
+<td>Logins and <code>sudo</code> use</td>
+<td>Security events</td>
+</tr>
+<tr>
+<td>Kernel ring buffer</td>
+<td><code>dmesg -T</code></td>
+<td>Hardware, disk and out-of-memory events</td>
+</tr>
+</tbody></table></div>
+<h2 id="journalctl-filters-you-will-use-constantly">journalctl filters you will use constantly</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">journalctl -u shop --since <span class="hljs-string">&quot;14:00&quot;</span> --<span class="hljs-keyword">until</span> <span class="hljs-string">&quot;14:10&quot;</span>   <span class="hljs-comment"># one service, one window</span>
+journalctl -u shop -p err -n 50 --no-pager           <span class="hljs-comment"># errors and worse, last 50</span>
+journalctl -b -1 -p err                              <span class="hljs-comment"># errors from the previous boot</span>
+journalctl -f                                        <span class="hljs-comment"># follow everything live</span></code></pre></div>
+<p>Severity runs from <code>emerg</code> (0) to <code>debug</code> (7). <code>-p err</code> shows <code>err</code> and anything more severe.</p>
+<h2 id="searching-plain-log-files">Searching plain log files</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot; 502 &quot;</span> /var/log/nginx/access.log</span><span class="ln out">41</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>awk <span class="hljs-string">&#x27;$9 == 502 {print $4}&#x27;</span> /var/log/nginx/access.log | <span class="hljs-built_in">cut</span> -c2-15 | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c</span><span class="ln out">     41 24/Oct/2026:14</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">tail</span> -n 3 /var/log/nginx/error.log</span><span class="ln out">2026/10/24 14:03:11 [error] 1032#1032: *9021 connect() failed (111: Connection refused) while connecting to upstream, upstream: &quot;http://127.0.0.1:8080/&quot;</span></code></pre></div>
+<p>The default nginx access log puts the status code in field 9, so <code>awk &#39;$9 == 502&#39;</code> filters on it. Always include the time field when you aggregate, because the pattern in time is the clue. <code>less +F file</code> follows a file like <code>tail -f</code> but lets you scroll back.</p>
+<aside class="callout callout-tip"><div class="callout-title">Tip</div><p>Make timestamps comparable before correlating. Check the time zone with <code>timedatectl</code>. Mixing UTC and local time is a classic way to look at the wrong minute.</p>
+</aside>
+<h2 id="incident-502-errors-every-few-hours">Incident: 502 errors every few hours</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p><code>502</code> responses cluster at 14:03. nginx reports <code>Connection refused</code> to the upstream on port 8080.</p>
+</aside>
+<p>&quot;Connection refused&quot; means nothing was listening on 8080 at that moment. Why not? Ask the service&#39;s journal for the same minute:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u shop --since <span class="hljs-string">&quot;14:00&quot;</span> --<span class="hljs-keyword">until</span> <span class="hljs-string">&quot;14:10&quot;</span> --no-pager</span><span class="ln out">Oct 24 14:03:05 app01 systemd[1]: shop.service: Main process exited, code=killed, status=9/KILL</span><span class="ln out">Oct 24 14:03:05 app01 systemd[1]: shop.service: Failed with result 'signal'.</span><span class="ln out">Oct 24 14:03:10 app01 systemd[1]: shop.service: Scheduled restart job, restart counter is at 1.</span><span class="ln out">Oct 24 14:03:10 app01 systemd[1]: Started Shop API.</span></code></pre></div>
+<p>The process did not crash by itself. It was killed with signal 9 and systemd restarted it five seconds later, which matches the five-second window of refused connections. Nobody ran <code>kill -9</code>, so ask the kernel:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> dmesg -T | grep -i -E <span class="hljs-string">&quot;out of memory|killed process&quot;</span></span><span class="ln out">[Sat Oct 24 14:03:05 2026] Out of memory: Killed process 2211 (server) total-vm:6291456kB, anon-rss:3932160kB, file-rss:0kB, shmem-rss:0kB</span></code></pre></div>
+<p>The kernel&#39;s <strong>OOM killer</strong> chose the application because the machine ran out of memory. Confirm the trend with <code>free -h</code> and check whether the service has a memory limit. Real fixes are to reduce the application&#39;s memory use, add memory, or set a cgroup limit (<code>MemoryMax=</code> in the unit) so only this service is affected. Restarting more often hides the problem.</p>
+<p>The method is the point: <strong>symptom</strong> (502), <strong>proximate cause</strong> (connection refused), <strong>event</strong> (process killed), <strong>root cause</strong> (OOM). Each step used a different log.</p>
+<h2 id="log-rotation">Log rotation</h2>
+<p>Logs grow without bound unless rotated. <code>logrotate</code> renames, compresses and deletes old logs on a schedule, configured in <code>/etc/logrotate.d/</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">/var/log/app/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}</code></pre></div>
+<p><code>copytruncate</code> copies the log and empties the original so programs that keep the file open do not need a restart. Test a config with <code>logrotate -d /etc/logrotate.d/app</code>, which prints what would happen without doing it.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Follow a failing service through the logs</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Symptom</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">systemctl status</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">journalctl -u</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cause</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix and verify</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Symptom to systemctl status; 2, Symptom to journalctl -u; 3, systemctl status to Cause; 4, journalctl -u to Cause; 5, Cause to Fix and verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Symptom <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A user reports an error or a monitor fires.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without a time and a name, you search blindly.</dd></div><div class="dg-item"><dt>systemctl status <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows state, exit code and the last log lines of the unit.</dd><dd><span class="dg-k">If it fails or is weak:</span> A recent restart can hide the first failure; look further back.</dd></div><div class="dg-item"><dt>journalctl -u <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows all unit logs with timestamps. Use --since to narrow.</dd><dd><span class="dg-k">If it fails or is weak:</span> If the journal is not persistent, logs from before a reboot are gone.</dd></div><div class="dg-item"><dt>Cause <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compare the first error with the last change: a config, a package or a disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixing the later error instead of the first one leads you away.</dd></div><div class="dg-item"><dt>Fix and verify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Change one thing, restart, and watch the logs confirm the fix.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changing several things at once makes it unclear what worked.</dd></div></dl></figure>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading only the latest lines instead of the minute when the problem occurred</li>
+<li>Comparing logs without confirming they use the same time zone</li>
+<li>Stopping at &quot;the process died&quot; without asking what killed it</li>
+<li>Deleting log files by hand instead of configuring rotation</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/logs-and-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cron-and-timers/">Previous: Scheduling with cron and systemd timers</a> <a href="../performance-triage/">Next: Performance triage</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

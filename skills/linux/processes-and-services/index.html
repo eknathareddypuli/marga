@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processes and services with systemd | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Inspect and control processes, send the right signals, and manage services with systemd units and journalctl. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/processes-and-services/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Processes and services with systemd | Linux for engineers">
+<meta property="og:description" content="Inspect and control processes, send the right signals, and manage services with systemd units and journalctl. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/processes-and-services/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Processes and services with systemd | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/processes-and-services/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Processes and services with systemd","description":"Inspect and control processes, send the right signals, and manage services with systemd units and journalctl.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT16M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Processes and services with systemd</h1><p class="lede">Inspect and control processes, send the right signals, and manage services with systemd units and journalctl.</p><p class="small">16 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>After a deploy, the new service will not stay up. <code>systemctl status</code> says &quot;activating (auto-restart)&quot; over and over. You cannot fix a crash loop by restarting it harder. You need to read why it exits. This lesson covers the process basics and the systemd workflow you will use daily.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How to list and inspect processes</li>
+<li>What signals are and why <code>kill -9</code> is a last resort</li>
+<li>How a systemd unit file describes a service</li>
+<li>How to read a failing service&#39;s logs and exit codes</li>
+</ul>
+<h2 id="processes-in-practice">Processes in practice</h2>
+<p>A process is a running program with a process ID (PID), an owner and a parent. The kernel starts one process, PID 1, and every other process descends from it. On most modern distributions PID 1 is <strong>systemd</strong>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ps -eo pid,ppid,user,%cpu,%mem,etime,cmd --<span class="hljs-built_in">sort</span>=-%mem | <span class="hljs-built_in">head</span> -4</span><span class="ln out">    PID    PPID USER     %CPU %MEM     ELAPSED CMD</span><span class="ln out">   2211     1 deploy    3.1 18.4  3-02:11:09 /opt/shop/current/bin/server --port 8080</span><span class="ln out">    845     1 postgres  0.4  6.2 12-01:02:44 /usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql/16/main</span><span class="ln out">   1032     1 root      0.0  0.9 12-01:03:10 /usr/sbin/nginx -g daemon on; master_process on;</span></code></pre></div>
+<p>This is sample output. <code>ps -eo</code> lets you choose columns, and <code>--sort=-%mem</code> puts the biggest memory users first. <code>pgrep -a shop</code> finds processes by name, and <code>top</code> or <code>htop</code> shows a live view.</p>
+<h2 id="signals">Signals</h2>
+<p>Signals are messages sent to a process. The ones you will use:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Signal</th>
+<th>Number</th>
+<th>Meaning</th>
+</tr>
+</thead><tbody><tr>
+<td><code>SIGTERM</code></td>
+<td>15</td>
+<td>Ask the process to shut down cleanly (the default for <code>kill</code>)</td>
+</tr>
+<tr>
+<td><code>SIGINT</code></td>
+<td>2</td>
+<td>Same as pressing Ctrl+C</td>
+</tr>
+<tr>
+<td><code>SIGHUP</code></td>
+<td>1</td>
+<td>Many daemons reload configuration on this</td>
+</tr>
+<tr>
+<td><code>SIGKILL</code></td>
+<td>9</td>
+<td>Force-stop immediately; the process cannot catch it or clean up</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">kill</span> 2211          <span class="hljs-comment"># SIGTERM: lets the app finish requests and close files</span>
+<span class="hljs-built_in">kill</span> -HUP 1032     <span class="hljs-comment"># nginx reloads its configuration</span>
+<span class="hljs-built_in">kill</span> -9 2211       <span class="hljs-comment"># last resort: no cleanup, can leave locks and half-written data</span></code></pre></div>
+<p>Try <code>SIGTERM</code> first and wait. Reach for <code>SIGKILL</code> only when a process ignores <code>SIGTERM</code>.</p>
+<h2 id="services-with-systemd">Services with systemd</h2>
+<p>A <strong>unit file</strong> tells systemd how to run a service. Custom units go in <code>/etc/systemd/system/</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Unit]</span>
+<span class="hljs-attr">Description</span>=Shop API
+<span class="hljs-attr">After</span>=network-<span class="hljs-literal">on</span>line.target
+<span class="hljs-attr">Wants</span>=network-<span class="hljs-literal">on</span>line.target
+
+<span class="hljs-section">[Service]</span>
+<span class="hljs-attr">User</span>=deploy
+<span class="hljs-attr">WorkingDirectory</span>=/opt/shop/current
+<span class="hljs-attr">ExecStart</span>=/opt/shop/current/bin/server --port <span class="hljs-number">8080</span>
+<span class="hljs-attr">Restart</span>=<span class="hljs-literal">on</span>-failure
+<span class="hljs-attr">RestartSec</span>=<span class="hljs-number">5</span>
+
+<span class="hljs-section">[Install]</span>
+<span class="hljs-attr">WantedBy</span>=multi-user.target</code></pre></div>
+<p><code>ExecStart</code> must be an absolute path. <code>Restart=on-failure</code> restarts after a crash but not after a normal stop. <code>WantedBy</code> decides when the service starts at boot.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> systemctl daemon-reload      <span class="hljs-comment"># required after editing a unit file</span>
+<span class="hljs-built_in">sudo</span> systemctl <span class="hljs-built_in">enable</span> --now shop  <span class="hljs-comment"># start now and at every boot</span>
+<span class="hljs-built_in">sudo</span> systemctl status shop        <span class="hljs-comment"># state, recent log lines, exit code</span>
+<span class="hljs-built_in">sudo</span> systemctl restart shop
+journalctl -u shop -f             <span class="hljs-comment"># follow the service&#x27;s logs</span></code></pre></div>
+<aside class="callout callout-tip"><div class="callout-title">Tip</div><p><code>systemctl status</code> shows the last few log lines, but <code>journalctl -u shop -n 50 --no-pager</code> shows more context. Combine <code>-p err</code> to show only errors.</p>
+</aside>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Processes and services with systemd fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Processes in practice</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Signals</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Services with systemd</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Processes in practice to Signals; 2, Signals to Services with systemd.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Processes in practice <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A process is a running program with a process ID (PID), an owner and a parent.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing a unit file and forgetting systemctl daemon-reload.</dd></div><div class="dg-item"><dt>Signals <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Signals are messages sent to a process.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using kill -9 as the first step.</dd></div><div class="dg-item"><dt>Services with systemd <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A unit file tells systemd how to run a service.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading only systemctl status and missing earlier errors in journalctl.</dd></div></dl></figure>
+<h2 id="incident-the-service-restarts-every-five-seconds">Incident: the service restarts every five seconds</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a release, <code>shop.service</code> never becomes active. Users get connection refused.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl status shop</span><span class="ln out">● shop.service - Shop API</span><span class="ln out">     Loaded: loaded (/etc/systemd/system/shop.service; enabled)</span><span class="ln out">     Active: activating (auto-restart) (Result: exit-code) since Sat 2026-10-24 02:31:18 UTC; 3s ago</span><span class="ln out">    Process: 4410 ExecStart=/opt/shop/current/bin/server --port 8080 (code=exited, status=203/EXEC)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u shop -n 3 --no-pager</span><span class="ln out">Oct 24 02:31:18 app01 systemd[1]: shop.service: Failed at step EXEC spawning /opt/shop/current/bin/server: No such file or directory</span><span class="ln out">Oct 24 02:31:18 app01 systemd[1]: shop.service: Main process exited, code=exited, status=203/EXEC</span><span class="ln out">Oct 24 02:31:18 app01 systemd[1]: shop.service: Failed with result 'exit-code'.</span></code></pre></div>
+<p>Exit status <code>203/EXEC</code> means systemd could not even start the binary. The message names the path, so check it:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -l /opt/shop/current/bin/</span><span class="ln out">total 4</span><span class="ln out">-rwxr-xr-x 1 deploy deploy 1873 Oct 24 02:29 start.sh</span></code></pre></div>
+<p>The new release ships <code>start.sh</code>, but the unit still points at <code>bin/server</code>. Update <code>ExecStart</code>, run <code>daemon-reload</code>, restart, and confirm:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl daemon-reload &amp;&amp; <span class="hljs-built_in">sudo</span> systemctl restart shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl is-active shop</span><span class="ln out">active</span></code></pre></div>
+<p>The pattern is general: read the <strong>exit code</strong> and the <strong>first error line</strong>, not the restart loop. Common codes are <code>203/EXEC</code> (cannot execute the binary), <code>200/CHDIR</code> (bad <code>WorkingDirectory</code>), and <code>217/USER</code> (the <code>User=</code> does not exist).</p>
+<h2 id="predict-the-signal">Predict the signal</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You run kill 4321 on a process that has no special signal handler. Which signal is sent, and what usually happens?</p><pre class="predict-code" tabindex="0"><code>kill 4321</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> SIGTERM (15) is sent, and the process exits after it cleans up, if it handles the signal.</p><p>kill without a number sends SIGTERM, a polite request. SIGKILL (9) is the forced version and gives the program no chance to clean up.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A systemd unit has Restart=on-failure. The service exits with code 0 after finishing its work. Does systemd restart it?</p><pre class="predict-code" tabindex="0"><code>[Service]
+ExecStart=/usr/local/bin/job
+Restart=on-failure</code></pre><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. A clean exit with code 0 is not a failure.</p><p>on-failure restarts for non-zero exit codes, signals and timeouts. Use Restart=always if it must run again after any exit.</p></div></div>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A service is hanging, so restart it quickly.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>kill -9 $(pgrep -f myapp)</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ systemctl status myapp
+  Active: inactive (dead)
+$ journalctl -u myapp | tail -2
+myapp: database file is locked, possible corruption</code></pre><p class="wp-why"><strong>Why it fails.</strong> SIGKILL gives the process no chance to flush data or release locks, and since the process was started by systemd outside its control, systemd does not know it is gone. Use the service manager, and ask nicely before forcing.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>sudo systemctl restart myapp
+systemctl status myapp
+journalctl -u myapp -n 20</code></pre><p>Use systemctl so shutdown hooks run and the state stays known. Keep kill -9 as the last step after a timeout.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Editing a unit file and forgetting <code>systemctl daemon-reload</code></li>
+<li>Using relative paths in <code>ExecStart</code></li>
+<li>Using <code>kill -9</code> as the first step</li>
+<li>Reading only <code>systemctl status</code> and missing earlier errors in <code>journalctl</code></li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/processes-and-services">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../users-groups-permissions/">Previous: Users, groups and permissions</a> <a href="../disks-and-filesystems/">Next: Disks and filesystems</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

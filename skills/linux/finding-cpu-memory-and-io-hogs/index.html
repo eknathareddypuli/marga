@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding CPU, memory and I/O hogs | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use top, vmstat, iostat and pidstat to tell CPU, memory and disk problems apart and find the process responsible. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/finding-cpu-memory-and-io-hogs/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Finding CPU, memory and I/O hogs | Linux for engineers">
+<meta property="og:description" content="Use top, vmstat, iostat and pidstat to tell CPU, memory and disk problems apart and find the process responsible. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/finding-cpu-memory-and-io-hogs/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Finding CPU, memory and I/O hogs | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/finding-cpu-memory-and-io-hogs/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Finding CPU, memory and I/O hogs","description":"Use top, vmstat, iostat and pidstat to tell CPU, memory and disk problems apart and find the process responsible.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Finding CPU, memory and I/O hogs</h1><p class="lede">Use top, vmstat, iostat and pidstat to tell CPU, memory and disk problems apart and find the process responsible.</p><p class="small">7 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>When a server feels slow, the first job is to find out what it is short of. Linux gives clear signals for CPU, memory and disk, and each has a standard command. Learning to read those signals in order turns a vague complaint into a named resource and a named process.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Load average, CPU states and the run queue</li>
+<li>Memory, cache and swap: what is really used</li>
+<li>Disk latency and utilisation with iostat</li>
+<li>A short checklist for the first minute</li>
+</ul>
+<h2 id="the-first-minute">The first minute</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">uptime</span></span><span class="ln out"> 14:02:11 up 41 days, load average: 9.80, 8.20, 5.10</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">nproc</span></span><span class="ln out">4</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vmstat 1 3</span><span class="ln out">procs --memory-- --swap-- --io-- --cpu--</span><span class="ln out"> r  b  swpd   free   si so  bi  bo  us sy id wa</span><span class="ln out">12  3  81920  91000   0  0 220 900  20 10 10 60</span></code></pre></div>
+<p>Load average 9.8 on 4 cores means more runnable work than cores. In <code>vmstat</code>, <code>r</code> is the run queue, <code>b</code> processes blocked on I/O, <code>si/so</code> swap in and out, and <code>wa</code> the share of time the CPU waits for disk. Here <code>wa</code> is 60: the cores are waiting, not computing.</p>
+<h2 id="which-resource">Which resource?</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Signal</th>
+<th>Points to</th>
+</tr>
+</thead><tbody><tr>
+<td><code>us</code> + <code>sy</code> high, <code>wa</code> low</td>
+<td>CPU bound</td>
+</tr>
+<tr>
+<td><code>wa</code> high, disk <code>%util</code> near 100</td>
+<td>Disk bound</td>
+</tr>
+<tr>
+<td><code>si/so</code> above 0, little free memory</td>
+<td>Memory pressure</td>
+</tr>
+<tr>
+<td>Load high, CPU idle</td>
+<td>Blocked on I/O or locks</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -x 1 2</span><span class="ln out">Device  r/s   w/s  rkB/s  wkB/s  await  %util</span><span class="ln out">sda     310   260  24000  18000   42.0   99.5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pidstat -d 1 1</span><span class="ln out">UID  PID   kB_rd/s  kB_wr/s  Command</span><span class="ln out">0    9001  21000    120      backup-tool</span></code></pre></div>
+<p><code>await</code> is the average time a request waits, in milliseconds; <code>%util</code> near 100 means the device is saturated. <code>pidstat -d</code> names the process doing the I/O.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">The first-minute performance check</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Load and CPU</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Memory and swap</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Disk</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Process</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Action</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Load and CPU to Memory and swap; 2, Memory and swap to Disk; 3, Disk to Process; 4, Process to Action.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Load and CPU <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> uptime and vmstat show load, run queue and CPU states.</dd><dd><span class="dg-k">If it fails or is weak:</span> High load alone does not say which resource is short.</dd></div><div class="dg-item"><dt>Memory and swap <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> free -m and vmstat si/so show pressure and swapping.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cache is not used memory; look at available and swap activity.</dd></div><div class="dg-item"><dt>Disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> iostat -x shows await and %util per device.</dd><dd><span class="dg-k">If it fails or is weak:</span> One saturated disk slows everything that touches it.</dd></div><div class="dg-item"><dt>Process <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> top, pidstat or iotop names the process responsible.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixing the wrong process leaves the real cause.</dd></div><div class="dg-item"><dt>Action <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Move, throttle, schedule or fix the offender.</dd><dd><span class="dg-k">If it fails or is weak:</span> Adding hardware before finding the cause hides waste.</dd></div></dl></figure>
+<h2 id="memory-is-not-what-free-first-shows">Memory is not what free first shows</h2>
+<p>Linux uses spare memory as cache, so &quot;free&quot; can look small on a healthy system. Read <code>available</code>. Real pressure shows as swap activity, the kernel killing processes (check <code>dmesg | grep -i oom</code>) or <code>si/so</code> above zero for long periods.</p>
+<h2 id="incident-the-cpu-nobody-could-find">Incident: The CPU nobody could find</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A slow application showed low CPU and high load, and teams added cores that changed nothing.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>vmstat 1 2</span><span class="ln out">r b swpd free  si so bi bo us sy id wa</span><span class="ln out">12 3 81920 91000 0 0 220 900 20 10 10 60</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>iostat -x 1 1</span><span class="ln out">sda  await 42.0  %util 99.5</span></code></pre></div>
+<p>The backup job shared a disk with the database. Moving it to off-peak hours and a separate volume restored normal latency, and a dashboard now shows I/O wait next to CPU.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Adding CPU before checking I/O wait</li>
+<li>Reading free memory as used memory and panicking</li>
+<li>Looking at average numbers only and missing short spikes</li>
+<li>Killing the top process without understanding what it does</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/finding-cpu-memory-and-io-hogs">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../open-files-and-proc-with-lsof/">Previous: Open files and /proc: find leaks and who holds what</a> <a href="../kernel-messages-journal-and-core-dumps/">Next: Kernel messages, the journal and core dumps</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

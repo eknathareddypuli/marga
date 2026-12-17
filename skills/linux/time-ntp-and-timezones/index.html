@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time, NTP and time zones | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep server clocks correct with NTP, understand UTC versus local time, and diagnose failures that come from clock drift. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/time-ntp-and-timezones/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Time, NTP and time zones | Linux for engineers">
+<meta property="og:description" content="Keep server clocks correct with NTP, understand UTC versus local time, and diagnose failures that come from clock drift. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/time-ntp-and-timezones/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Time, NTP and time zones | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/time-ntp-and-timezones/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Time, NTP and time zones","description":"Keep server clocks correct with NTP, understand UTC versus local time, and diagnose failures that come from clock drift.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Time, NTP and time zones</h1><p class="lede">Keep server clocks correct with NTP, understand UTC versus local time, and diagnose failures that come from clock drift.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A login token is rejected as &quot;not yet valid&quot;, a certificate seems to expire a day early, and logs from two servers cannot be lined up. All three problems have the same cause: the servers do not agree on the time. Time looks like a small topic until it breaks authentication, replication and every investigation that relies on timestamps.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The difference between the hardware clock, the system clock and a time zone</li>
+<li>How NTP keeps clocks in step and how to check that it works</li>
+<li>Why servers should log and run in UTC</li>
+<li>How clock drift breaks tokens, certificates and logs</li>
+</ul>
+<h2 id="clocks-and-zones">Clocks and zones</h2>
+<p>Linux keeps a <strong>system clock</strong> that counts time since 1970 in UTC. A <strong>time zone</strong> only decides how that number is shown to people. The <strong>hardware clock</strong> (RTC) keeps time while the machine is off, and is read at boot.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">date</span></span><span class="ln out">Tue Jan  6 10:02:11 UTC 2026</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>timedatectl</span><span class="ln out">               Local time: Tue 2026-01-06 10:02:11 UTC</span><span class="ln out">           Universal time: Tue 2026-01-06 10:02:11 UTC</span><span class="ln out">                 Time zone: Etc/UTC (UTC, +0000)</span><span class="ln out">System clock synchronized: yes</span><span class="ln out">              NTP service: active</span></code></pre></div>
+<p>The two lines to watch are <code>System clock synchronized</code> and <code>NTP service</code>. Set the zone with <code>sudo timedatectl set-timezone Etc/UTC</code>. For servers, UTC is the best choice: no daylight saving changes, and logs from every region sort in one order.</p>
+<h2 id="how-ntp-keeps-time">How NTP keeps time</h2>
+<p>The <strong>Network Time Protocol</strong> asks several time servers for the time, estimates the network delay, and adjusts the local clock. Small errors are corrected by <em>slewing</em>, which runs the clock slightly faster or slower. Large errors may cause a <em>step</em>, a sudden jump, which can upset software that measures durations.</p>
+<p>On most distributions the client is <code>systemd-timesyncd</code> or <code>chrony</code>. Chrony is the usual choice on servers because it recovers quickly and works well on virtual machines.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>chronyc tracking</span><span class="ln out">Reference ID    : A9FEA97B (169.254.169.123)</span><span class="ln out">Stratum         : 4</span><span class="ln out">System time     : 0.000012345 seconds fast of NTP time</span><span class="ln out">Last offset     : +0.000008123 seconds</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>chronyc sources -v</span></code></pre></div>
+<p>The <code>System time</code> line is the current error. Milliseconds are normal; seconds are a problem. In a cloud, prefer the provider&#39;s own time source (for example the link-local address shown above), which is close and reliable.</p>
+<h2 id="what-breaks-when-time-is-wrong">What breaks when time is wrong</h2>
+<p>Many systems trust the clock more than you might expect:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Feature</th>
+<th>What goes wrong with a wrong clock</th>
+</tr>
+</thead><tbody><tr>
+<td>TLS certificates</td>
+<td>A certificate looks &quot;not yet valid&quot; or &quot;expired&quot;</td>
+</tr>
+<tr>
+<td>Signed tokens (JWT, cloud API signatures)</td>
+<td>Requests rejected, often with a clock skew message</td>
+</tr>
+<tr>
+<td>Kerberos</td>
+<td>Logins fail when skew is more than a few minutes</td>
+</tr>
+<tr>
+<td>Databases and clusters</td>
+<td>Replication ordering and leases misbehave</td>
+</tr>
+<tr>
+<td>Logs and metrics</td>
+<td>Events from two hosts appear in the wrong order</td>
+</tr>
+</tbody></table></div>
+<p>A cloud API that says the signature has expired, when the key is correct, is a classic sign of drift of more than five minutes.</p>
+<h2 id="fixing-and-checking-drift">Fixing and checking drift</h2>
+<p>Check first, then fix the cause, not only the symptom.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">timedatectl status
+chronyc tracking
+<span class="hljs-built_in">sudo</span> systemctl <span class="hljs-built_in">enable</span> --now chrony
+<span class="hljs-built_in">sudo</span> chronyc makestep      <span class="hljs-comment"># step the clock once, now</span></code></pre></div>
+<p>If a virtual machine drifts after it was paused or migrated, enable the guest time-sync feature or point chrony at the hypervisor or cloud time source. Never set the clock by hand on a production server as a lasting fix. It hides the problem and the drift returns. Add a monitoring alert on the offset (for example, over 100 ms) so that you hear about drift before users do.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A server shows `System clock synchronized: no`. Name two things you check before changing anything.</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Check that the time service is running (systemctl status chrony) and that it can reach a time source (chronyc sources). Then look at firewall rules for UDP port 123.</p><p>Synchronization needs a running client and a reachable source. NTP uses UDP port 123, which strict outbound firewalls often block.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Time, NTP and time zones fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Clocks and zones</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">How NTP keeps time</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What breaks when time is wrong</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fixing and checking drift</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Clocks and zones to How NTP keeps time; 2, How NTP keeps time to What breaks when time is wrong; 3, What breaks when time is wrong to Fixing and checking drift.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clocks and zones <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Linux keeps a system clock that counts time since 1970 in UTC.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using local time with daylight saving on servers, so logs repeat or skip an hour.</dd></div><div class="dg-item"><dt>How NTP keeps time <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The Network Time Protocol asks several time servers for the time, estimates the network delay, and adjusts the local clock.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting that a restored or paused virtual machine may start with an old clock.</dd></div><div class="dg-item"><dt>What breaks when time is wrong <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Many systems trust the clock more than you might expect.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting the clock by hand and not fixing the time service.</dd></div><div class="dg-item"><dt>Fixing and checking drift <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Check first, then fix the cause, not only the symptom.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blocking UDP port 123 on a firewall and not noticing for months.</dd></div></dl></figure>
+<h2 id="incident-tokens-rejected-after-a-restore">Incident: Tokens rejected after a restore</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a virtual machine was restored from a snapshot, every call from it to the cloud API fails with &quot;signature expired&quot;, although the credentials are valid.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">date</span> -u</span><span class="ln out">Mon Jan  5 08:15:40 UTC 2026</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI https://api.example.com | grep -i ^<span class="hljs-built_in">date</span></span><span class="ln out">date: Tue, 06 Jan 2026 10:02:05 GMT</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>chronyc tracking | grep <span class="hljs-string">&quot;System time&quot;</span></span><span class="ln out">System time     : 93815.2 seconds slow of NTP time</span></code></pre></div>
+<p>The restored machine woke up with the time of the snapshot, a day behind, and the time client was disabled in the image. Cloud APIs reject signatures that differ from their own clock by more than a few minutes. The fix was <code>chronyc makestep</code> and enabling the chrony service, and the team added a start-up check that waits for synchronization before the application starts, plus an alert on clock offset.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Setting the clock by hand and not fixing the time service</li>
+<li>Using local time with daylight saving on servers, so logs repeat or skip an hour</li>
+<li>Forgetting that a restored or paused virtual machine may start with an old clock</li>
+<li>Blocking UDP port 123 on a firewall and not noticing for months</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/time-ntp-and-timezones">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../working-efficiently-in-the-terminal/">Previous: Working efficiently in the terminal</a> <a href="../systemd-overrides-targets-and-dependencies/">Next: systemd in depth: overrides, targets and dependencies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

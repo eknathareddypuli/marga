@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacks, change sets and safe updates | CloudFormation and Bicep | MARGA by EknathaLabs</title>
+<meta name="description" content="Preview updates with change sets, understand replacement versus in-place changes, and protect critical resources during stack updates. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cfn-bicep/stacks-change-sets-and-safe-updates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Stacks, change sets and safe updates | CloudFormation and Bicep">
+<meta property="og:description" content="Preview updates with change sets, understand replacement versus in-place changes, and protect critical resources during stack updates. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cfn-bicep/stacks-change-sets-and-safe-updates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Stacks, change sets and safe updates | CloudFormation and Bicep","item":"https://marga.eknathalabs.com/skills/cfn-bicep/stacks-change-sets-and-safe-updates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Stacks, change sets and safe updates","description":"Preview updates with change sets, understand replacement versus in-place changes, and protect critical resources during stack updates.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"CloudFormation and Bicep","url":"https://marga.eknathalabs.com/skills/cfn-bicep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CloudFormation and Bicep</a></p><h1>Stacks, change sets and safe updates</h1><p class="lede">Preview updates with change sets, understand replacement versus in-place changes, and protect critical resources during stack updates.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>CloudFormation updates are safe when you preview them and dangerous when you do not. Each property has an update behaviour, and some force a replacement that destroys data.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Update behaviours</li>
+<li>Creating and reading a change set</li>
+<li>Retention policies and stack policies</li>
+<li>Rollback and stuck stacks</li>
+</ul>
+<h2 id="update-behaviours">Update behaviours</h2>
+<p>Every property has one of three behaviours: <strong>no interruption</strong> (changed in place), <strong>some interruption</strong> (restart or brief outage), or <strong>replacement</strong> (a new resource is created, then the old one deleted). Replacement of a database or volume loses data unless protected.</p>
+<h2 id="change-sets">Change sets</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation create-change-set --stack-name app --change-set-name c1 \</span><span class="ln cmd cont">    --template-body file://app.yaml --parameters ParameterKey=Env,ParameterValue=prod</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation describe-change-set --stack-name app --change-set-name c1 \</span><span class="ln cmd cont">    --query <span class="hljs-string">&#x27;Changes[].ResourceChange.[Action,LogicalResourceId,Replacement]&#x27;</span></span><span class="ln out">[[&quot;Modify&quot;,&quot;Database&quot;,&quot;True&quot;]]</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation execute-change-set --stack-name app --change-set-name c1</span></code></pre></div>
+<p>Read each row: <strong>Action</strong> (Add, Modify, Remove) and <strong>Replacement</strong> (True, False, Conditional). Treat True or Remove on stateful resources as a stop sign.</p>
+<h2 id="protection">Protection</h2>
+<ul>
+<li><code>DeletionPolicy: Retain</code> or <code>Snapshot</code> keeps or snapshots a resource when the stack removes it.</li>
+<li><code>UpdateReplacePolicy: Snapshot</code> snapshots the old resource when replaced.</li>
+<li><strong>Termination protection</strong> blocks deleting the stack.</li>
+<li>A <strong>stack policy</strong> denies updates to chosen resources unless explicitly overridden.</li>
+</ul>
+<h2 id="when-updates-fail">When updates fail</h2>
+<p>By default a failed update <strong>rolls back</strong> to the previous state. A failed rollback leaves <code>UPDATE_ROLLBACK_FAILED</code>; fix the cause (often a resource changed by hand) and continue the rollback, skipping resources only as a last resort.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A safe update</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="87.5" y1="75.0" x2="87.5" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Edit the template</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Create change set</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Review</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Execute</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Retention policies</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Edit the template to Create change set; 2, Create change set to Review; 3, Review to Execute; 4, Retention policies to Execute.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Edit the template <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Change a property in Git.</dd><dd><span class="dg-k">If it fails or is weak:</span> Some properties force replacement.</dd></div><div class="dg-item"><dt>Create change set <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows what would change without doing it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping it hides replacement.</dd></div><div class="dg-item"><dt>Review <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A person reads Action and Replacement.</dd><dd><span class="dg-k">If it fails or is weak:</span> Approving without reading defeats the purpose.</dd></div><div class="dg-item"><dt>Execute <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> CloudFormation applies the changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> A failure triggers rollback.</dd></div><div class="dg-item"><dt>Retention policies <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Snapshot or retain stateful resources.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without them replacement loses data.</dd></div></dl></figure>
+<h2 id="incident-the-database-that-was-recreated">Incident: The database that was recreated</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A small property change replaced a database with an empty one.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation describe-change-set --change-set-name c1</span><span class="ln out">Modify  Database  Replacement: True</span><span class="ln out">stack status: UPDATE_COMPLETE</span><span class="ln out">select count(*) from orders;  0</span></code></pre></div>
+<p>The update was run directly with no change set and no snapshot policy. The team restored from backup, added DeletionPolicy and UpdateReplacePolicy Snapshot, and made change-set review part of the pipeline.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Updating production without a change set</li>
+<li>No retention policy on databases and volumes</li>
+<li>Editing resources by hand, causing failed rollbacks</li>
+<li>Skipping resources in a rollback without understanding why</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cfn-bicep/stacks-change-sets-and-safe-updates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cfn-bicep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../intrinsic-functions-conditions-and-mappings/">Previous: Intrinsic functions, conditions and mappings</a> <a href="../nested-stacks-stacksets-and-reusable-modules/">Next: Nested stacks, StackSets and reusable modules</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

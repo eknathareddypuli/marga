@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting playbook: network drops and slow connections on a host | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Check a Linux host's network path in layers: interface errors, MTU, retransmits, DNS delay and connection tracking, then capture packets only when you need proof. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-network-drops-and-slow-connections/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Troubleshooting playbook: network drops and slow connections on a host | Linux for engineers">
+<meta property="og:description" content="Check a Linux host's network path in layers: interface errors, MTU, retransmits, DNS delay and connection tracking, then capture packets only when you need proof. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-network-drops-and-slow-connections/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Troubleshooting playbook: network drops and slow connections on a host | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/troubleshooting-playbook-network-drops-and-slow-connections/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Troubleshooting playbook: network drops and slow connections on a host","description":"Check a Linux host's network path in layers: interface errors, MTU, retransmits, DNS delay and connection tracking, then capture packets only when you need proof.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Troubleshooting playbook: network drops and slow connections on a host</h1><p class="lede">Check a Linux host's network path in layers: interface errors, MTU, retransmits, DNS delay and connection tracking, then capture packets only when you need proof.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>&quot;The network is slow&quot; is a claim, not a diagnosis. On a single host you can check each layer in a few minutes and either find the fault or hand the network team evidence that it is not on the host.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Check interface counters, link speed and drops</li>
+<li>Spot retransmits and MTU problems</li>
+<li>Separate DNS delay from connection delay</li>
+<li>Take a focused packet capture</li>
+</ul>
+<h2 id="layer-by-layer">Layer by layer</h2>
+<p>Work from the bottom up. First the link and the interface:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip -s <span class="hljs-built_in">link</span> show eth0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ethtool eth0 | grep -E <span class="hljs-string">&#x27;Speed|Duplex|Link detected&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ethtool -S eth0 | grep -i -E <span class="hljs-string">&#x27;err|drop|miss&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route get 10.0.8.5</span></code></pre></div>
+<p>Growing <code>errors</code>, <code>dropped</code> or <code>overruns</code> counters point to a cable, driver, ring buffer or overloaded interface. A link negotiated at 100 Mb/s instead of 10 Gb/s is a classic hidden fault. <code>ip route get</code> shows which interface and gateway the kernel will really use.</p>
+<h2 id="retransmits-and-mtu">Retransmits and MTU</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nstat -az | grep -i -E <span class="hljs-string">&#x27;retrans|listendrops&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ss -ti dst 10.0.8.5 | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ping -M <span class="hljs-keyword">do</span> -s 1472 -c 3 10.0.8.5</span></code></pre></div>
+<p>A rising retransmit count means packets are lost somewhere on the path. The <code>ping -M do -s 1472</code> test forbids fragmentation: if it fails while small pings work, the path MTU is smaller than expected (tunnels, VPNs and overlay networks often reduce it), so large responses hang while small ones succeed. The fix is to set the right MTU or clamp the TCP MSS, not to retry.</p>
+<h2 id="is-it-dns">Is it DNS?</h2>
+<p>Measure the phases separately. <code>curl</code> can print timings:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&#x27;dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n&#x27;</span> https://api.example.com/</span><span class="ln out">dns=5.003 connect=5.021 tls=5.080 total=5.150</span></code></pre></div>
+<p>Here five seconds went to the name lookup, and the rest was fast. Check <code>/etc/resolv.conf</code> (unreachable first nameserver, long search list, timeouts), and compare <code>dig</code> against each resolver. A fixed 5-second delay is a typical resolver timeout followed by a retry.</p>
+<h2 id="connection-tracking-and-capture">Connection tracking and capture</h2>
+<p>Run <code>conntrack -C</code> against <code>nf_conntrack_max</code>, and check <code>dmesg</code> for <code>nf_conntrack: table full</code>. When you need proof, capture a narrow slice:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> tcpdump -i eth0 -nn -c 200 host 10.0.8.5 and port 443 -w /tmp/case.pcap</span></code></pre></div>
+<p>Filter by host and port, limit the count, and write to a file for analysis in Wireshark. Keep captures short and delete them afterwards, because they can contain sensitive data.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Small requests work, but large responses hang. ping -M do -s 1472 fails. What is the likely cause?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A path MTU problem: packets larger than the path allows are dropped. Fix the MTU or clamp the TCP MSS.</p><p>Test with the do-not-fragment flag.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Troubleshooting playbook: network drops and slow... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Layer by layer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Retransmits and MTU</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Is it DNS?</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Connection tracking and capture</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Layer by layer to Retransmits and MTU; 2, Retransmits and MTU to Is it DNS?; 3, Is it DNS? to Connection tracking and capture.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Layer by layer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Work from the bottom up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Retransmits and MTU <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A rising retransmit count means packets are lost somewhere on the path.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring MTU on tunnels and overlays.</dd></div><div class="dg-item"><dt>Is it DNS? <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Measure the phases separately.</dd><dd><span class="dg-k">If it fails or is weak:</span> Blaming the network without measuring DNS, connect and TLS time.</dd></div><div class="dg-item"><dt>Connection tracking and capture <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run conntrack -C against nf_conntrack_max, and check dmesg for nf_conntrack: table full.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving packet captures with sensitive data lying around.</dd></div></dl></figure>
+<h2 id="incident-five-seconds-every-time">Incident: Five seconds, every time</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A service made calls to an internal API that took exactly five seconds now and then, while the API itself answered in 20 ms.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&#x27;dns=%{time_namelookup} total=%{time_total}\n&#x27;</span> http://billing.internal/health</span><span class="ln out">dns=5.002 total=5.030</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln out">nameserver 10.0.0.2</span><span class="ln out">nameserver 10.0.0.3</span></code></pre></div>
+<p>The first nameserver had been decommissioned. Every lookup waited five seconds for it to time out, then used the second one. The team removed the dead address, added the resolver health to their checks and set <code>options timeout:1 attempts:2</code> as a safety net. No network change was needed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Blaming the network without measuring DNS, connect and TLS time</li>
+<li>Ignoring MTU on tunnels and overlays</li>
+<li>Capturing everything and filling the disk</li>
+<li>Leaving packet captures with sensitive data lying around</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/troubleshooting-playbook-network-drops-and-slow-connections">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../troubleshooting-playbook-disk-full-inodes-and-io-stalls/">Previous: Troubleshooting playbook: disk full, inodes and I/O stalls</a> <a href="../troubleshooting-playbook-boot-failures-and-services-that-wont-start/">Next: Troubleshooting playbook: boot failures and services that will not start</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

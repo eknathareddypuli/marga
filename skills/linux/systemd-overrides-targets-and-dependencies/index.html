@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>systemd in depth: overrides, targets and dependencies | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Change a service safely with drop-in overrides, understand ordering and dependencies, and use targets and resource settings. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/systemd-overrides-targets-and-dependencies/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="systemd in depth: overrides, targets and dependencies | Linux for engineers">
+<meta property="og:description" content="Change a service safely with drop-in overrides, understand ordering and dependencies, and use targets and resource settings. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/systemd-overrides-targets-and-dependencies/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"systemd in depth: overrides, targets and dependencies | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/systemd-overrides-targets-and-dependencies/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"systemd in depth: overrides, targets and dependencies","description":"Change a service safely with drop-in overrides, understand ordering and dependencies, and use targets and resource settings.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>systemd in depth: overrides, targets and dependencies</h1><p class="lede">Change a service safely with drop-in overrides, understand ordering and dependencies, and use targets and resource settings.</p><p class="small">12 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>You need one extra environment variable for a packaged service. Editing the file under /usr/lib works until the next package update replaces it, and then the service quietly loses the setting. systemd has a clean answer, the drop-in override, and a few concepts that explain why services start in the order they do.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Edit a unit safely with <code>systemctl edit</code> and drop-in files</li>
+<li>Order and dependencies: After, Requires, Wants</li>
+<li>Targets and what happens at boot</li>
+<li>Restart policies and resource limits in a unit</li>
+</ul>
+<h2 id="where-unit-files-live-and-who-wins">Where unit files live and who wins</h2>
+<p>Packages install units in <code>/usr/lib/systemd/system/</code>. Your changes belong in <code>/etc/systemd/system/</code>, which has priority and is never touched by package updates.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl <span class="hljs-built_in">cat</span> shop.service</span><span class="ln out"># /usr/lib/systemd/system/shop.service</span><span class="ln out">[Service]</span><span class="ln out">ExecStart=/usr/bin/shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> systemctl edit shop.service</span></code></pre></div>
+<p><code>systemctl edit</code> opens an empty file at <code>/etc/systemd/system/shop.service.d/override.conf</code>. Put only the lines you want to change there:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Service]</span>
+<span class="hljs-attr">Environment</span>=SHOP_MODE=production
+<span class="hljs-attr">Restart</span>=<span class="hljs-literal">on</span>-failure
+<span class="hljs-attr">RestartSec</span>=<span class="hljs-number">5</span></code></pre></div>
+<p>After saving, systemd reloads the configuration for you. To clear a list setting such as <code>ExecStart</code>, set it to empty first, then set the new value. <code>systemctl cat</code> shows the original and all drop-ins together, which is the first thing to read when a service behaves unexpectedly.</p>
+<h2 id="ordering-is-not-the-same-as-dependency">Ordering is not the same as dependency</h2>
+<p>Two ideas are often confused:</p>
+<ul>
+<li><strong>Ordering</strong> (<code>After=</code>, <code>Before=</code>) says which unit starts first if both are being started.</li>
+<li><strong>Dependency</strong> (<code>Requires=</code>, <code>Wants=</code>) says that starting this unit pulls in another.</li>
+</ul>
+<p><code>Wants=</code> is a soft dependency: if the other unit fails, this one still starts. <code>Requires=</code> is hard: failure of the other stops this unit. A common, correct pair is <code>Wants=network-online.target</code> together with <code>After=network-online.target</code>, so the service starts after the network is really up.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Unit]</span>
+<span class="hljs-attr">Description</span>=Shop API
+<span class="hljs-attr">Wants</span>=network-<span class="hljs-literal">on</span>line.target postgresql.service
+<span class="hljs-attr">After</span>=network-<span class="hljs-literal">on</span>line.target postgresql.service</code></pre></div>
+<p>If you write only <code>After=</code> the other unit is not started for you, and if you write only <code>Wants=</code> the two may start at the same moment. You usually need both.</p>
+<h2 id="targets-and-boot">Targets and boot</h2>
+<p>A <strong>target</strong> is a named group of units, a goal for boot. <code>multi-user.target</code> is the usual server state (no graphical session), and <code>graphical.target</code> adds a desktop. <code>systemctl enable</code> makes a symlink so that a unit is pulled in by a target, usually <code>multi-user.target</code>, through the <code>WantedBy=</code> line in <code>[Install]</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl get-default</span><span class="ln out">multi-user.target</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl list-dependencies multi-user.target | <span class="hljs-built_in">head</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemd-analyze blame | <span class="hljs-built_in">head</span> -5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemd-analyze critical-chain</span></code></pre></div>
+<p><code>systemd-analyze blame</code> shows which units took the most time to start, and <code>critical-chain</code> shows the chain that decided the total boot time. Use them when a server boots slowly.</p>
+<h2 id="restarts-and-limits">Restarts and limits</h2>
+<p>A unit can describe how it should behave when things go wrong, so that you do not need a separate watchdog script.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">[Service]</span>
+<span class="hljs-attr">Restart</span>=<span class="hljs-literal">on</span>-failure
+<span class="hljs-attr">RestartSec</span>=<span class="hljs-number">5</span>
+<span class="hljs-attr">StartLimitIntervalSec</span>=<span class="hljs-number">300</span>
+<span class="hljs-attr">StartLimitBurst</span>=<span class="hljs-number">5</span>
+<span class="hljs-attr">MemoryMax</span>=<span class="hljs-number">1</span>G
+<span class="hljs-attr">CPUQuota</span>=<span class="hljs-number">150</span>%
+<span class="hljs-attr">LimitNOFILE</span>=<span class="hljs-number">65536</span>
+<span class="hljs-attr">ProtectSystem</span>=strict
+<span class="hljs-attr">NoNewPrivileges</span>=<span class="hljs-literal">true</span></code></pre></div>
+<p><code>StartLimit*</code> stops a crash loop after five tries in five minutes, and the unit then shows <code>failed</code> instead of hiding the problem. <code>MemoryMax</code> and <code>CPUQuota</code> use cgroups, so one service cannot starve the others. The <code>Protect*</code> and <code>NoNewPrivileges</code> lines reduce what a compromised service can do, and <code>systemd-analyze security shop.service</code> scores them.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You change a drop-in file by hand with a text editor and the service ignores it. What did you forget?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Run `sudo systemctl daemon-reload` so systemd re-reads the files, then restart the service.</p><p>systemctl edit reloads for you, but a manual edit does not. Check the result with systemctl cat and systemctl show.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How systemd in depth: overrides, targets and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Where unit files live and who wins</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Ordering is not the same as</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Targets and boot</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Restarts and limits</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Where unit files live and who wins to Ordering is not the same as; 2, Ordering is not the same as to Targets and boot; 3, Targets and boot to Restarts and limits.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Where unit files live and who wins <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Packages install units in /usr/lib/systemd/system/.</dd><dd><span class="dg-k">If it fails or is weak:</span> Editing files in /usr/lib/systemd/system instead of using an override.</dd></div><div class="dg-item"><dt>Ordering is not the same as <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Two ideas are often confused.</dd><dd><span class="dg-k">If it fails or is weak:</span> Writing After= without Wants=, so the dependency never starts.</dd></div><div class="dg-item"><dt>Targets and boot <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A target is a named group of units, a goal for boot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using Restart=always with no start limit, which hides crash loops.</dd></div><div class="dg-item"><dt>Restarts and limits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A unit can describe how it should behave when things go wrong, so that you do not need a separate watchdog script.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting daemon-reload after a manual edit.</dd></div></dl></figure>
+<h2 id="incident-the-setting-that-vanished">Incident: The setting that vanished</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a routine package update, the shop service started failing at 03:00 because a database password variable was missing.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl <span class="hljs-built_in">cat</span> shop.service | <span class="hljs-built_in">head</span> -4</span><span class="ln out"># /usr/lib/systemd/system/shop.service</span><span class="ln out">[Service]</span><span class="ln out">ExecStart=/usr/bin/shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> /etc/systemd/system/shop.service.d/</span><span class="ln out">ls: cannot access ...: No such file or directory</span></code></pre></div>
+<p>Someone had added <code>Environment=</code> lines straight into the packaged file under /usr/lib. The package update replaced the file, and the variable was gone. The fix was a drop-in override in /etc, plus an <code>EnvironmentFile=</code> with strict permissions for the secret. The team also added a check to the weekly review that lists services with local changes by running systemd-delta.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Editing files in /usr/lib/systemd/system instead of using an override</li>
+<li>Writing After= without Wants=, so the dependency never starts</li>
+<li>Forgetting daemon-reload after a manual edit</li>
+<li>Using Restart=always with no start limit, which hides crash loops</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/systemd-overrides-targets-and-dependencies">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../time-ntp-and-timezones/">Previous: Time, NTP and time zones</a> <a href="../kernel-modules-sysctl-and-boot-parameters/">Next: Kernel modules, sysctl and boot parameters</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namespaces and cgroups: what a container really is | Linux for engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand the two kernel features behind every container, namespaces that limit what a process can see and cgroups that limit what it can use, and inspect them with plain Linux tools. Free lesson.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/linux/namespaces-and-cgroups/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Namespaces and cgroups: what a container really is | Linux for engineers">
+<meta property="og:description" content="Understand the two kernel features behind every container, namespaces that limit what a process can see and cgroups that limit what it can use, and inspect them with plain Linux tools. Free lesson.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/linux/namespaces-and-cgroups/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Namespaces and cgroups: what a container really is | Linux for engineers","item":"https://marga.eknathalabs.com/skills/linux/namespaces-and-cgroups/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Namespaces and cgroups: what a container really is","description":"Understand the two kernel features behind every container, namespaces that limit what a process can see and cgroups that limit what it can use, and inspect them with plain Linux tools.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Linux for engineers","url":"https://marga.eknathalabs.com/skills/linux/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Linux for engineers</a></p><h1>Namespaces and cgroups: what a container really is</h1><p class="lede">Understand the two kernel features behind every container, namespaces that limit what a process can see and cgroups that limit what it can use, and inspect them with plain Linux tools.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A container is not a small virtual machine. It is an ordinary Linux process that the kernel has been told to treat in two special ways: it sees a restricted view of the system, and it may use only a limited amount of resources. Both features are in the kernel itself, and you can use them without Docker. Knowing this makes container behaviour, limits and escapes much easier to reason about.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The main namespace types and what each isolates</li>
+<li>How cgroups limit CPU, memory and process counts</li>
+<li>How to look at both for any running process</li>
+<li>Why memory limits kill processes, and why &quot;container root&quot; is still root</li>
+</ul>
+<h2 id="namespaces-a-restricted-view">Namespaces: a restricted view</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Namespace</th>
+<th>Isolates</th>
+<th>Effect</th>
+</tr>
+</thead><tbody><tr>
+<td>pid</td>
+<td>Process ids</td>
+<td>The first process inside is pid 1 and cannot see host processes</td>
+</tr>
+<tr>
+<td>net</td>
+<td>Network devices, addresses, routes</td>
+<td>Its own interfaces and ports</td>
+</tr>
+<tr>
+<td>mnt</td>
+<td>Mount points</td>
+<td>Its own filesystem view</td>
+</tr>
+<tr>
+<td>uts</td>
+<td>Hostname</td>
+<td>Its own hostname</td>
+</tr>
+<tr>
+<td>ipc</td>
+<td>Shared memory and queues</td>
+<td>No sharing with other groups</td>
+</tr>
+<tr>
+<td>user</td>
+<td>User and group ids</td>
+<td>Root inside can be a normal user outside</td>
+</tr>
+<tr>
+<td>cgroup</td>
+<td>The cgroup tree</td>
+<td>Hides the host&#39;s resource layout</td>
+</tr>
+</tbody></table></div>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> unshare --pid --fork --mount-proc --uts bash</span><span class="ln out"># hostname lab &amp;&amp; ps aux</span><span class="ln out">USER  PID %CPU %MEM COMMAND</span><span class="ln out">root    1  0.0  0.1 bash</span><span class="ln out">root    8  0.0  0.0 ps aux</span></code></pre></div>
+<p>Inside the new shell only two processes exist, because the pid namespace hides the rest. Every process has links to its namespaces in <code>/proc</code>:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">ls</span> -l /proc/$/ns            <span class="hljs-comment"># namespace ids of the current shell</span>
+<span class="hljs-built_in">sudo</span> nsenter -t 4321 -n ip a <span class="hljs-comment"># run `ip a` inside the network namespace of process 4321</span>
+lsns                         <span class="hljs-comment"># list namespaces on the host</span></code></pre></div>
+<p><code>nsenter</code> is the way to debug a container that has no tools: run the host&#39;s tools inside the container&#39;s namespaces.</p>
+<h2 id="cgroups-a-limited-budget">cgroups: a limited budget</h2>
+<p>Control groups account for and limit resources of a set of processes. On modern systems (cgroup v2) they appear as files:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">cat</span> /sys/fs/cgroup/system.slice/shop.service/memory.max     <span class="hljs-comment"># memory limit in bytes</span>
+<span class="hljs-built_in">cat</span> /sys/fs/cgroup/system.slice/shop.service/memory.current <span class="hljs-comment"># use right now</span>
+<span class="hljs-built_in">cat</span> /sys/fs/cgroup/system.slice/shop.service/cpu.max        <span class="hljs-comment"># quota and period, e.g. 50000 100000 = half a CPU</span>
+<span class="hljs-built_in">cat</span> /sys/fs/cgroup/system.slice/shop.service/pids.max</code></pre></div>
+<p>Memory is a hard limit: when a group goes over <code>memory.max</code> and cannot free memory, the kernel kills a process in it (an OOM kill, exit code 137). CPU is a throttle: a group over its quota is paused until the next period, which shows up as latency, not as a crash. Check <code>cpu.stat</code> for <code>nr_throttled</code>.</p>
+<p>systemd uses cgroups too: <code>systemctl set-property shop.service MemoryMax=512M CPUQuota=50%</code> sets limits on a service with no containers at all.</p>
+<h2 id="what-this-means-in-practice">What this means in practice</h2>
+<ul>
+<li>A container shares the host kernel, so a kernel bug affects every container. This is the main difference from a virtual machine.</li>
+<li>Root in a container is real root unless a user namespace maps it. Drop capabilities, run as non-root, and use seccomp profiles.</li>
+<li>Tools inside a container may show the host&#39;s memory or CPU count, not the limit, so applications must read cgroup values to size themselves.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A container has a CPU limit of 0.5 CPU and an application that wants a full core. What does the application experience?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It is throttled: it runs for part of each scheduling period and waits for the rest, so requests become slower, but it is not killed.</p><p>CPU is a rate limit. Memory is the resource that causes kills. Look at nr_throttled in cpu.stat to confirm throttling.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Namespaces and cgroups: what a container really is fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Namespaces: a restricted view</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">cgroups: a limited budget</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">What this means in practice</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Namespaces: a restricted view to cgroups: a limited budget; 2, cgroups: a limited budget to What this means in practice.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Namespaces: a restricted view <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Inside the new shell only two processes exist, because the pid namespace hides the rest.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading free inside a container and trusting it as the limit.</dd></div><div class="dg-item"><dt>cgroups: a limited budget <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Control groups account for and limit resources of a set of processes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting a memory limit equal to the heap size.</dd></div><div class="dg-item"><dt>What this means in practice <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A container shares the host kernel, so a kernel bug affects every container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Thinking a container is a virtual machine.</dd></div></dl></figure>
+<h2 id="incident-the-java-service-that-kept-dying">Incident: the Java service that kept dying</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A service in a container with a 1 GB limit is killed every few hours with exit code 137, while its own heap setting looks safe.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /sys/fs/cgroup/memory.max</span><span class="ln out">1073741824</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">cat</span> /sys/fs/cgroup/memory.events</span><span class="ln out">oom_kill 7</span></code></pre></div>
+<p>The runtime saw the host&#39;s 64 GB and sized its heap and thread stacks for that, so total process memory (heap plus native memory) went past 1 GB. The team set the heap as a percentage of the container limit, left room for native memory, and alerted on <code>memory.current</code> approaching <code>memory.max</code>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Thinking a container is a virtual machine</li>
+<li>Reading <code>free</code> inside a container and trusting it as the limit</li>
+<li>Setting a memory limit equal to the heap size</li>
+<li>Giving containers capabilities &quot;to make it work&quot;</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/linux/namespaces-and-cgroups">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/linux">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../security-hardening/">Previous: Server hardening and auditing</a> <a href="../working-efficiently-in-the-terminal/">Next: Working efficiently in the terminal</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

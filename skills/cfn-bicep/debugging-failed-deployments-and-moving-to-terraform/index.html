@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging failed deployments and moving to Terraform | CloudFormation and Bicep | MARGA by EknathaLabs</title>
+<meta name="description" content="Read CloudFormation events and Azure deployment errors, fix common failures and plan a safe migration to or from Terraform. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/cfn-bicep/debugging-failed-deployments-and-moving-to-terraform/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging failed deployments and moving to Terraform | CloudFormation and Bicep">
+<meta property="og:description" content="Read CloudFormation events and Azure deployment errors, fix common failures and plan a safe migration to or from Terraform. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/cfn-bicep/debugging-failed-deployments-and-moving-to-terraform/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging failed deployments and moving to Terraform | CloudFormation and Bicep","item":"https://marga.eknathalabs.com/skills/cfn-bicep/debugging-failed-deployments-and-moving-to-terraform/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging failed deployments and moving to Terraform","description":"Read CloudFormation events and Azure deployment errors, fix common failures and plan a safe migration to or from Terraform.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"CloudFormation and Bicep","url":"https://marga.eknathalabs.com/skills/cfn-bicep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">CloudFormation and Bicep</a></p><h1>Debugging failed deployments and moving to Terraform</h1><p class="lede">Read CloudFormation events and Azure deployment errors, fix common failures and plan a safe migration to or from Terraform.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Failed deployments feel mysterious because the final status is vague. The details sit one level down, in the events or operations of the individual resources. A fixed method gets you there fast.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading events and operations</li>
+<li>Common errors and fixes</li>
+<li>Cleaning up stuck or partial deployments</li>
+<li>Migrating between native tools and Terraform</li>
+</ul>
+<h2 id="cloudformation">CloudFormation</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws cloudformation describe-stack-events --stack-name app \</span><span class="ln cmd cont">    --query <span class="hljs-string">&#x27;StackEvents[?ResourceStatus==`CREATE_FAILED`].[LogicalResourceId,ResourceStatusReason]&#x27;</span></span></code></pre></div>
+<p>Find the <strong>earliest</strong> failed resource. Later <code>CREATE_FAILED</code> lines for dependants usually say &quot;resource creation cancelled&quot;.</p>
+<h2 id="azure">Azure</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az deployment group show -g rg-app -n main --query properties.error</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az deployment operation group list -g rg-app -n main \</span><span class="ln cmd cont">    --query <span class="hljs-string">&quot;[?properties.provisioningState==&#x27;Failed&#x27;].properties.statusMessage&quot;</span></span></code></pre></div>
+<p>Open the operation for the failed resource; the top-level error often says only &quot;deployment failed&quot;. Check the <strong>Activity Log</strong> for who attempted what.</p>
+<h2 id="common-causes">Common causes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Message contains</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead><tbody><tr>
+<td>AlreadyExists / AlreadyTaken</td>
+<td>Name collision</td>
+<td>Use generated or unique names</td>
+</tr>
+<tr>
+<td>AccessDenied / AuthorizationFailed</td>
+<td>Missing permission</td>
+<td>Add the specific action to the role</td>
+</tr>
+<tr>
+<td>LimitExceeded / QuotaExceeded</td>
+<td>Account quota</td>
+<td>Request an increase or change region</td>
+</tr>
+<tr>
+<td>InvalidTemplate / ValidationError</td>
+<td>Bad value or type</td>
+<td>Run lint and what-if</td>
+</tr>
+<tr>
+<td>DependsOn / ResourceNotFound</td>
+<td>Order or wrong scope</td>
+<td>Reference the resource to create a dependency</td>
+</tr>
+</tbody></table></div>
+<h2 id="migrating">Migrating</h2>
+<p>To move to Terraform, write matching Terraform, then <strong>import</strong> each resource into Terraform state (<code>terraform import</code>, or <code>aztfexport</code> for Azure), confirm <code>terraform plan</code> shows no change, set <code>DeletionPolicy: Retain</code> in CloudFormation, then remove the stack. Moving the other way follows the same steps with <code>aws cloudformation</code> resource import. Migrate one layer at a time.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Finding the real error</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Deployment failed</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Events or operations</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">First failed resource</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cause category</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CloudTrail or Activity Log</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Deployment failed to Events or operations; 2, Events or operations to First failed resource; 3, First failed resource to Cause category; 4, Events or operations to CloudTrail or Activity Log.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Deployment failed <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The final status gives no detail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading only this line wastes time.</dd></div><div class="dg-item"><dt>Events or operations <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Per-resource log of what happened.</dd><dd><span class="dg-k">If it fails or is weak:</span> Later failures are often consequences.</dd></div><div class="dg-item"><dt>First failed resource <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The earliest failure holds the true reason.</dd><dd><span class="dg-k">If it fails or is weak:</span> A fix to later items does not help.</dd></div><div class="dg-item"><dt>Cause category <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Name, permission, quota, value or order.</dd><dd><span class="dg-k">If it fails or is weak:</span> Misreading the category sends you the wrong way.</dd></div><div class="dg-item"><dt>CloudTrail or Activity Log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows who attempted the action and the denied permission.</dd><dd><span class="dg-k">If it fails or is weak:</span> Disabled logs leave no evidence.</dd></div></dl></figure>
+<h2 id="incident-the-permission-nobody-looked-at">Incident: The permission nobody looked at</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pipeline deployment failed with a generic message for two days.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az deployment group show -g rg-app -n main --query properties.error.message</span><span class="ln out">At least one resource deployment operation failed.</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>az deployment operation group list -g rg-app -n main</span><span class="ln out">vnet  Failed  AuthorizationFailed: no permission for Microsoft.Network/virtualNetworks/write</span></code></pre></div>
+<p>The summary hid a simple permission gap. Adding the one missing action to the pipeline role fixed it, and the team added a runbook step: open the failed operation first.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Reading only the last error line</li>
+<li>Fixing later failures before the first</li>
+<li>Giving owner rights to fix a permission error</li>
+<li>Deleting a stack before importing its resources elsewhere</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/cfn-bicep/debugging-failed-deployments-and-moving-to-terraform">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/cfn-bicep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-linting-and-policy-checks-for-templates/">Previous: Testing, linting and policy checks for templates</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRE automation: safe bulk operations and audit trails | Python for automation | MARGA by EknathaLabs</title>
+<meta name="description" content="Run changes across many hosts or resources with a plan, batches, rate limits, a kill switch, resumable state and a clear audit trail. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/python/sre-automation-safe-bulk-operations-and-audit-trails/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SRE automation: safe bulk operations and audit trails | Python for automation">
+<meta property="og:description" content="Run changes across many hosts or resources with a plan, batches, rate limits, a kill switch, resumable state and a clear audit trail. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/python/sre-automation-safe-bulk-operations-and-audit-trails/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SRE automation: safe bulk operations and audit trails | Python for automation","item":"https://marga.eknathalabs.com/skills/python/sre-automation-safe-bulk-operations-and-audit-trails/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SRE automation: safe bulk operations and audit trails","description":"Run changes across many hosts or resources with a plan, batches, rate limits, a kill switch, resumable state and a clear audit trail.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Python for automation","url":"https://marga.eknathalabs.com/skills/python/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Python for automation</a></p><h1>SRE automation: safe bulk operations and audit trails</h1><p class="lede">Run changes across many hosts or resources with a plan, batches, rate limits, a kill switch, resumable state and a clear audit trail.</p><p class="small">8 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>Running a command on one server is a task; running it on 800 servers is an operation. The risks multiply: a mistake repeats everywhere, the target may be overloaded, and half-finished work is hard to describe. Bulk automation needs a small set of safety features built in from the start.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Build a plan and review it before any change</li>
+<li>Work in small batches with a pause and a health check</li>
+<li>Respect rate limits and concurrency limits</li>
+<li>Keep state so a run can resume, and write an audit trail</li>
+</ul>
+<h2 id="plan-then-apply">Plan, then apply</h2>
+<p>Separate the decision of what to change from the act of changing. The plan step reads current state and produces a list of exact actions. A person (or a check) reviews the list, and only then does the apply step run it. If state changes between plan and apply, re-plan.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> json, time
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">make_plan</span>(<span class="hljs-params">hosts, wanted</span>):
+    <span class="hljs-keyword">return</span> [{<span class="hljs-string">&quot;host&quot;</span>: h[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;from&quot;</span>: h[<span class="hljs-string">&quot;version&quot;</span>], <span class="hljs-string">&quot;to&quot;</span>: wanted}
+            <span class="hljs-keyword">for</span> h <span class="hljs-keyword">in</span> hosts <span class="hljs-keyword">if</span> h[<span class="hljs-string">&quot;version&quot;</span>] != wanted]
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">save_plan</span>(<span class="hljs-params">plan, path=<span class="hljs-string">&quot;plan.json&quot;</span></span>):
+    <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&quot;w&quot;</span>) <span class="hljs-keyword">as</span> fh:
+        json.dump(plan, fh, indent=<span class="hljs-number">2</span>)
+    <span class="hljs-built_in">print</span>(<span class="hljs-built_in">len</span>(plan), <span class="hljs-string">&quot;changes planned, review&quot;</span>, path)</code></pre></div>
+<p>Printing the count is a cheap sanity check: a plan that touches 780 of 800 hosts when you expected 12 should stop you.</p>
+<h2 id="batches-limits-and-a-health-gate">Batches, limits and a health gate</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> concurrent.futures <span class="hljs-keyword">import</span> ThreadPoolExecutor
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">run</span>(<span class="hljs-params">plan, apply_one, healthy, batch=<span class="hljs-number">10</span>, workers=<span class="hljs-number">3</span>, pause=<span class="hljs-number">30</span></span>):
+    done = []
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(plan), batch):
+        chunk = plan[i:i + batch]
+        <span class="hljs-keyword">with</span> ThreadPoolExecutor(max_workers=workers) <span class="hljs-keyword">as</span> pool:
+            results = <span class="hljs-built_in">list</span>(pool.<span class="hljs-built_in">map</span>(apply_one, chunk))
+        done.extend(results)
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> healthy():
+            <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;health check failed, stopping after&quot;</span>, <span class="hljs-built_in">len</span>(done))
+            <span class="hljs-keyword">break</span>
+        time.sleep(pause)
+    <span class="hljs-keyword">return</span> done</code></pre></div>
+<p>Start with one canary target, then a small batch, then larger ones. Limit workers to what the target systems and APIs can take, and stop on the first failed health check. Add a <strong>kill switch</strong>: a file or flag the script checks between batches, so any person can halt the run without killing processes.</p>
+<h2 id="resume-and-audit">Resume and audit</h2>
+<p>Record each result as it happens, in an append-only file, with time, operator, target, action and outcome. On restart, skip targets already marked done, so a run that died halfway continues without repeating work. Make each action idempotent in case the last one was cut off. After the run, print a summary: planned, succeeded, failed, skipped, with the failures listed.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A bulk script stops after 300 of 800 hosts because the laptop lost network. What lets you continue safely?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A saved state file of completed targets and idempotent actions: restart, skip finished hosts and run the rest.</p><p>Make long runs resumable.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How SRE automation: safe bulk operations and audit... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Plan, then apply</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Batches, limits and a health gate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Resume and audit</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Plan, then apply to Batches, limits and a health gate; 2, Batches, limits and a health gate to Resume and audit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Plan, then apply <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Separate the decision of what to change from the act of changing.</dd><dd><span class="dg-k">If it fails or is weak:</span> No canary, no health check and no stop button.</dd></div><div class="dg-item"><dt>Batches, limits and a health gate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Start with one canary target, then a small batch, then larger ones.</dd><dd><span class="dg-k">If it fails or is weak:</span> No record of who changed what and when.</dd></div><div class="dg-item"><dt>Resume and audit <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Record each result as it happens, in an append-only file, with time, operator, target, action and outcome.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hidden state that makes reruns repeat work.</dd></div></dl></figure>
+<h2 id="incident-the-change-that-went-everywhere">Incident: The change that went everywhere</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A script that updated an agent configuration on all hosts applied a bad value to 600 machines in four minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python rollout.py --all --workers 50</span><span class="ln out">applied 600/800 ... monitoring: errors rising</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> kill-switch</span><span class="ln out">ls: cannot access 'kill-switch': No such file or directory</span></code></pre></div>
+<p>There was no plan review, no canary and no health gate, and 50 workers worked with no pause, so the whole fleet was affected before anyone saw the first alert. Recovery meant a rollback script written during the incident. The team changed the tool to require a plan file, start with one canary, run in batches of 20 with a health check between them and a kill switch, and to log every host change to an audit file.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Applying to everything at once</li>
+<li>No canary, no health check and no stop button</li>
+<li>Hidden state that makes reruns repeat work</li>
+<li>No record of who changed what and when</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/python/sre-automation-safe-bulk-operations-and-audit-trails">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/python">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../sre-automation-chatops-alert-handlers-and-webhooks/">Previous: SRE automation: chatops, alert handlers and webhooks</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
