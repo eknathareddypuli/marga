@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cloud-init and first-boot configuration | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure a new machine on its first boot with cloud-init user data, and debug why a node came up without its settings. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/cloud-init-and-first-boot-configuration/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="cloud-init and first-boot configuration | Bare metal and datacenter">
+<meta property="og:description" content="Configure a new machine on its first boot with cloud-init user data, and debug why a node came up without its settings. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/cloud-init-and-first-boot-configuration/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"cloud-init and first-boot configuration | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/cloud-init-and-first-boot-configuration/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"cloud-init and first-boot configuration","description":"Configure a new machine on its first boot with cloud-init user data, and debug why a node came up without its settings.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>cloud-init and first-boot configuration</h1><p class="lede">Configure a new machine on its first boot with cloud-init user data, and debug why a node came up without its settings.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Building a new image for every server does not scale. Instead you build one image and let cloud-init configure each machine the first time it boots, using data supplied by the platform, a metadata service or a small seed disk.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Datasources, metadata and user data</li>
+<li>Writing a cloud-config file</li>
+<li>The stages cloud-init runs through</li>
+<li>Debugging a first boot that did not apply</li>
+</ul>
+<h2 id="cloud-config">cloud-config</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment">#cloud-config</span>
+<span class="hljs-attr">hostname:</span> <span class="hljs-string">web-014</span>
+<span class="hljs-attr">users:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">ops</span>
+    <span class="hljs-attr">groups:</span> [<span class="hljs-string">sudo</span>]
+    <span class="hljs-attr">shell:</span> <span class="hljs-string">/bin/bash</span>
+    <span class="hljs-attr">ssh_authorized_keys:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">ssh-ed25519</span> <span class="hljs-string">AAAAC3Nza...</span> <span class="hljs-string">ops@example.com</span>
+<span class="hljs-attr">package_update:</span> <span class="hljs-literal">true</span>
+<span class="hljs-attr">packages:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">chrony</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">nginx</span>
+<span class="hljs-attr">write_files:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">path:</span> <span class="hljs-string">/etc/motd</span>
+    <span class="hljs-attr">content:</span> <span class="hljs-string">|
+      Managed by platform team
+</span><span class="hljs-attr">runcmd:</span>
+  <span class="hljs-bullet">-</span> [<span class="hljs-string">systemctl</span>, <span class="hljs-string">enable</span>, <span class="hljs-string">--now</span>, <span class="hljs-string">chrony</span>]</code></pre></div>
+<p>The file starts with <code>#cloud-config</code> and uses modules such as users, packages, write_files and runcmd. It is handed to the machine as <strong>user data</strong>, while <strong>metadata</strong> such as instance ID and hostname comes from the datasource: a cloud metadata service, a config drive or a NoCloud seed.</p>
+<h2 id="stages">Stages</h2>
+<p>cloud-init runs in order: <strong>local</strong> (find the datasource), <strong>network</strong> (get metadata and user data), <strong>config</strong> (run configuration modules) and <strong>final</strong> (package installs and scripts). Most per-instance work runs only once, keyed by instance ID, so rebooting does not repeat it.</p>
+<h2 id="debugging">Debugging</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cloud-init status --long
+cloud-init schema --system
+journalctl -u cloud-init -b
+less /var/log/cloud-init.log
+less /var/log/cloud-init-output.log</code></pre></div>
+<p>Check that the datasource was found, that the YAML is valid and which module failed. To re-test on a throwaway machine, run <code>cloud-init clean --logs</code> and reboot. Never do that on a node that already serves traffic.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How cloud-init and first-boot configuration fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-external" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">cloud-config</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Stages</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Debugging</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, cloud-config to Stages; 2, Stages to Debugging.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>cloud-config <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> The file starts with #cloud-config and uses modules such as users, packages, write_files and runcmd.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting secrets in user data that others can read.</dd></div><div class="dg-item"><dt>Stages <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> cloud-init runs in order: local (find the datasource), network (get metadata and user data), config (run configuration modules) and final (package installs and scripts).</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming cloud-init runs every boot.</dd></div><div class="dg-item"><dt>Debugging <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Check that the datasource was found, that the YAML is valid and which module failed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not validating the YAML schema.</dd></div></dl></figure>
+<h2 id="incident-the-node-with-no-keys">Incident: The node with no keys</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A fresh server booted but nobody could log in.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">cloud-init[611]: Failed to fetch metadata: connection timed out</span><span class="ln out">cloud-init[611]: no datasource found</span><span class="ln out">status: error</span></code></pre></div>
+<p>The network interface took longer than usual to come up, so cloud-init timed out and fell back to defaults without the SSH key. The team added a retry setting for the datasource, a post-boot health check that fails the node if cloud-init status is not done, and a rescue procedure through the BMC.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Putting secrets in user data that others can read</li>
+<li>Assuming cloud-init runs every boot</li>
+<li>Not validating the YAML schema</li>
+<li>Baking per-server details into the image</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/cloud-init-and-first-boot-configuration">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../uefi-bootloaders-and-secure-boot/">Previous: UEFI, bootloaders and Secure Boot</a> <a href="../firmware-and-bios-management-at-scale/">Next: Firmware and BIOS management at scale</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

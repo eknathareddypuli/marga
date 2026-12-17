@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a news feed and timeline | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Design a feed for a social product: fan-out on write versus read, ranking, hot accounts and cache failures. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-a-news-feed-and-timeline/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a news feed and timeline | System design for platform and SRE">
+<meta property="og:description" content="Design a feed for a social product: fan-out on write versus read, ranking, hot accounts and cache failures. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-a-news-feed-and-timeline/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a news feed and timeline | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-a-news-feed-and-timeline/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a news feed and timeline","description":"Design a feed for a social product: fan-out on write versus read, ranking, hot accounts and cache failures.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a news feed and timeline</h1><p class="lede">Design a feed for a social product: fan-out on write versus read, ranking, hot accounts and cache failures.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A feed shows each user a recent, ranked list of posts from people they follow. Reading is far more common than writing, and a few accounts have millions of followers. The whole design is a choice between doing work when a post is written and doing it when the feed is read. This lesson works through that choice and its failure modes.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Compare fan-out on write with fan-out on read</li>
+<li>Handle accounts with millions of followers</li>
+<li>Combine ranking with a cached candidate list</li>
+<li>Protect the feed from cache and ranking failures</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Users follow others, post short items with media links, and open a home feed of recent posts from those they follow. The feed should load in under 300 milliseconds and show a new post within a few seconds. A user may follow up to 5,000 accounts. Perfect freshness is not required, and a slightly stale feed is better than an empty one.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>Assume 100 million daily users who open the feed 10 times a day, so a billion feed reads a day, about 12,000 a second and 35,000 at peak. Posts are 100 times fewer: 10 million a day, about 120 a second. Each post is delivered to the feeds of followers; with an average of 200 followers that is 2 billion feed insertions a day, about 23,000 a second.</p>
+<h2 id="3-fan-out-on-write">3. Fan-out on write</h2>
+<p>When a post is created, the system pushes its id into the feed list of every follower, held in a cache such as a sorted set per user. Reads are then very fast: take the latest ids and fetch the posts. The cost is write amplification, which is acceptable for ordinary accounts and a problem for an account with 20 million followers.</p>
+<h2 id="4-fan-out-on-read">4. Fan-out on read</h2>
+<p>The feed is built when the user opens it: fetch recent posts from each followed account and merge them. Writes are cheap, but reads are expensive and slow for users who follow many accounts. This suits rarely active users, where precomputing is wasted.</p>
+<h2 id="5-the-hybrid">5. The hybrid</h2>
+<p>Use write fan-out for normal accounts and read-time merge for celebrity accounts. At read time, take the user&#39;s precomputed list, then merge in recent posts from the few high-follower accounts they follow. A threshold such as 100,000 followers decides which path an account uses. Skip write fan-out for inactive users and build their feed on first return.</p>
+<h2 id="6-ranking-and-failure-modes">6. Ranking and failure modes</h2>
+<p>Rank a few hundred candidates with a lightweight model, and fall back to reverse-chronological order if the ranker is slow.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Feed cache node lost</td>
+<td>some feeds empty</td>
+<td>rebuild from the post store on demand, serve stale</td>
+</tr>
+<tr>
+<td>Celebrity posts</td>
+<td>write spike</td>
+<td>read-time merge for those accounts</td>
+</tr>
+<tr>
+<td>Ranker slow</td>
+<td>feed latency</td>
+<td>strict timeout, chronological fallback</td>
+</tr>
+<tr>
+<td>Post store slow</td>
+<td>partial feeds</td>
+<td>show cached items and mark gaps</td>
+</tr>
+<tr>
+<td>Delete or block</td>
+<td>removed items remain</td>
+<td>filter at read time against a deletion set</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-trade-offs">7. Trade-offs</h2>
+<p>Write fan-out spends storage and write work to buy fast reads. The hybrid avoids the worst case at the price of two code paths. Ranking improves engagement but needs a fallback, so the feed never goes blank. Say how freshness, cost and complexity trade, and what you would change for ten times the users.</p>
+<h2 id="counting-feed-insertions">Counting feed insertions</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python3 -c <span class="hljs-string">&quot;inserts=10_000_000*200; print(inserts, round(inserts/86_400), &#x27;celebrity post inserts&#x27;, 20_000_000)&quot;</span></span><span class="ln out">2000000000 23148 celebrity post inserts 20000000</span></code></pre></div>
+<p>The average account is fine for write fan-out, but one post from an account with 20 million followers would create 20 million inserts at once. That is why celebrities use read-time merge.</p>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A celebrity post floods the write path. The cache is lost and every feed rebuilds at once. The ranker adds seconds of latency. Deleted posts keep showing. A user who follows thousands of accounts times out.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a news feed and timeline fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Fan-out on read</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">The hybrid</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Counting feed insertions</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Fan-out on read; 3, Fan-out on read to The hybrid; 4, The hybrid to Trade-offs; 5, Trade-offs to Counting feed insertions.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Users follow others, post short items with media links, and open a home feed of recent posts from those they follow.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rebuilding every feed at once after a cache loss.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Assume 100 million daily users who open the feed 10 times a day, so a billion feed reads a day, about 12,000 a second and 35,000 at peak.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Fan-out on read <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The feed is built when the user opens it: fetch recent posts from each followed account and merge them.</dd><dd><span class="dg-k">If it fails or is weak:</span> No fallback when ranking is slow.</dd></div><div class="dg-item"><dt>The hybrid <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use write fan-out for normal accounts and read-time merge for celebrity accounts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fan-out on write for every account.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Write fan-out spends storage and write work to buy fast reads.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ranking improves engagement but needs a fallback, so the feed never goes blank.</dd></div><div class="dg-item"><dt>Counting feed insertions <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The average account is fine for write fan-out, but one post from an account with 20 million followers would create 20 million inserts at once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-a-post-from-an-account-with-millions-of-followers">Incident: A post from an account with millions of followers</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A very popular account posted during a busy hour. The system pushed the post into millions of feed lists in a burst, which queued behind ordinary writes and delayed everyone&#39;s feed by several minutes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>queuectl depth feed-fanout</span><span class="ln out">queue          depth      oldest</span><span class="ln out">feed-fanout    18400000   412s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>queuectl top-producers feed-fanout</span><span class="ln out">account:88231  17900000 pending</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The output is a simulated illustration. Moving high-follower accounts to read-time merge, and putting their fan-out in a separate queue with limits, keeps one post from delaying everyone.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a news feed.&quot; Estimate reads and writes, compare write and read fan-out, propose the hybrid with a follower threshold, add ranking with a chronological fallback, and discuss celebrity posts and cache failure.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Fan-out on write for every account</li>
+<li>No fallback when ranking is slow</li>
+<li>Ignoring deletes and blocks</li>
+<li>Rebuilding every feed at once after a cache loss</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-a-news-feed-and-timeline">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-chat-and-messaging-service/">Previous: Worked design: a chat and messaging service</a> <a href="../worked-design-video-upload-and-streaming/">Next: Worked design: video upload and streaming</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

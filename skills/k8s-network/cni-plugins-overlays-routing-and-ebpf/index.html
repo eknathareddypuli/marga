@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNI plugins: overlays, routing and eBPF | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare the main CNI designs, overlay encapsulation, native routing and eBPF dataplanes, and choose one with the trade-offs in mind. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/cni-plugins-overlays-routing-and-ebpf/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CNI plugins: overlays, routing and eBPF | Kubernetes networking deep dive">
+<meta property="og:description" content="Compare the main CNI designs, overlay encapsulation, native routing and eBPF dataplanes, and choose one with the trade-offs in mind. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/cni-plugins-overlays-routing-and-ebpf/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CNI plugins: overlays, routing and eBPF | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/cni-plugins-overlays-routing-and-ebpf/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CNI plugins: overlays, routing and eBPF","description":"Compare the main CNI designs, overlay encapsulation, native routing and eBPF dataplanes, and choose one with the trade-offs in mind.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>CNI plugins: overlays, routing and eBPF</h1><p class="lede">Compare the main CNI designs, overlay encapsulation, native routing and eBPF dataplanes, and choose one with the trade-offs in mind.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Several CNI plugins satisfy the same network model in different ways. They differ in performance, in the features they add and in how you debug them. A choice made at cluster creation is hard to undo, so it is worth understanding the families.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Overlay and encapsulation</li>
+<li>Native routing with BGP or cloud routes</li>
+<li>eBPF dataplanes and what they replace</li>
+<li>Policy support and observability features</li>
+<li>How to choose</li>
+</ul>
+<h2 id="overlay-networks">Overlay networks</h2>
+<p>An overlay wraps pod packets inside packets between nodes, commonly with VXLAN or Geneve. It works over almost any underlying network, because the nodes only need to reach each other. The cost is a small overhead per packet, a lower effective MTU and an extra layer to debug. Flannel with VXLAN is a simple example.</p>
+<h2 id="native-routing">Native routing</h2>
+<p>A routed design gives pods addresses that the underlying network can route. Nodes advertise their pod ranges with BGP, as in Calico or Cilium in routing mode, or the cloud provider programs routes. There is no encapsulation, so performance is closer to the host network, and tools such as traceroute show the real path. It needs a network that cooperates, or cloud integration.</p>
+<h2 id="ebpf-dataplanes">eBPF dataplanes</h2>
+<p>eBPF lets a plugin attach small verified programs to kernel hooks. Cilium uses it to implement forwarding, service load balancing and policy without long iptables chains, and can replace kube-proxy. Benefits are scale and visibility, with identity based policy and flow observability. The costs are kernel version requirements and a new way to debug.</p>
+<h2 id="features-to-compare">Features to compare</h2>
+<p>Compare support for NetworkPolicy and any extensions, encryption between nodes, observability of flows, IPv6 and dual stack, multi-cluster connectivity, maximum cluster size and operational maturity. Check that the plugin supports your environment, for example a managed cloud with its own CNI.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get pods -n kube-system -o wide | grep -E <span class="hljs-string">&quot;calico|cilium|flannel|weave&quot;</span>
+ip -d <span class="hljs-built_in">link</span> show | grep -E <span class="hljs-string">&quot;vxlan|geneve&quot;</span> | <span class="hljs-built_in">head</span> -3
+ip route | <span class="hljs-built_in">head</span></code></pre></div>
+<h2 id="choosing">Choosing</h2>
+<p>Start with requirements: network policy, scale, encryption, the base platform. A small lab can use a simple overlay. A production cluster usually wants policy support and good observability, which points to Calico or Cilium. Run the choice through a test in your environment before you commit, and plan how you will upgrade the plugin, since it runs on every node.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">CNI plugins: overlays, routing and eBPF</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Overlay</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Native routing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">eBPF dataplane</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Policy</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Observability</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Overlay to Native routing; 2, Native routing to eBPF dataplane; 3, eBPF dataplane to Policy; 4, Policy to Observability.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Overlay <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> VXLAN or Geneve.</dd><dd><span class="dg-k">If it fails or is weak:</span> MTU too large.</dd></div><div class="dg-item"><dt>Native routing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> BGP or cloud routes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Network refuses routes.</dd></div><div class="dg-item"><dt>eBPF dataplane <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Kernel programs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Old kernel.</dd></div><div class="dg-item"><dt>Policy <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Enforced by the plugin.</dd><dd><span class="dg-k">If it fails or is weak:</span> Plugin without support.</dd></div><div class="dg-item"><dt>Observability <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Flow visibility.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not enabled.</dd></div></dl></figure>
+<h2 id="incident-large-responses-that-hung">Incident: Large responses that hung</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Small requests worked, but any response over a certain size stalled between pods on different nodes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-1 -- ping -c1 -M <span class="hljs-keyword">do</span> -s 1472 10.244.2.9</span><span class="ln out">ping: local error: message too long, mtu=1450</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip <span class="hljs-built_in">link</span> show vxlan.calico | grep mtu</span><span class="ln out">mtu 1450</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The overlay added headers, so the pod interface MTU was 1450, but the application tested paths with a larger size and relied on path MTU discovery that a firewall dropped. Small packets passed, and large ones stalled. Setting a consistent MTU across node and pod interfaces and allowing the relevant ICMP messages fixed it. Overlay overhead is a classic cause of &quot;works for small requests&quot; faults.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring MTU with overlays</li>
+<li>Choosing a plugin without policy support when you need policy</li>
+<li>Replacing the CNI on a running cluster casually</li>
+<li>Running an eBPF plugin on an unsupported kernel</li>
+<li>Not planning plugin upgrades</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/cni-plugins-overlays-routing-and-ebpf">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-kubernetes-network-model/">Previous: The Kubernetes network model: pods, nodes and the CNI</a> <a href="../services-clusterip-nodeport-and-kube-proxy/">Next: Services: ClusterIP, NodePort and kube-proxy modes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

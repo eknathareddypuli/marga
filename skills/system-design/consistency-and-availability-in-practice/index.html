@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consistency and availability in practice | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="What CAP and PACELC mean for real choices, and how to pick a consistency level per piece of data. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/consistency-and-availability-in-practice/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Consistency and availability in practice | System design for platform and SRE">
+<meta property="og:description" content="What CAP and PACELC mean for real choices, and how to pick a consistency level per piece of data. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/consistency-and-availability-in-practice/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Consistency and availability in practice | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/consistency-and-availability-in-practice/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Consistency and availability in practice","description":"What CAP and PACELC mean for real choices, and how to pick a consistency level per piece of data.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Consistency and availability in practice</h1><p class="lede">What CAP and PACELC mean for real choices, and how to pick a consistency level per piece of data.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When a network splits or a replica lags, a system must choose: answer with possibly stale data, or refuse. CAP names that choice. In daily work the sharper question is the trade between consistency and latency when nothing is broken. This lesson turns the theory into per-feature decisions.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>State CAP and PACELC without the myths</li>
+<li>Describe strong, eventual, read-your-writes and causal consistency</li>
+<li>Choose a level per feature, not per system</li>
+<li>Spot replication lag as a source of user-visible bugs</li>
+</ul>
+<h2 id="cap-stated-carefully">CAP, stated carefully</h2>
+<p>During a network <strong>partition</strong>, a system cannot both stay <strong>consistent</strong> (every read sees the latest write) and stay <strong>available</strong> (every request gets a non-error answer). Partitions happen, so the real choice is what to give up while one is in progress. It is not a menu of any two of three at all times.</p>
+<p><strong>PACELC</strong> adds the everyday case: if there is a Partition, choose Availability or Consistency; Else, choose Latency or Consistency. Even with a healthy network, waiting for replicas to confirm a write costs time. Most systems pay that cost somewhere.</p>
+<h2 id="levels-you-will-meet">Levels you will meet</h2>
+<ul>
+<li><strong>Strong (linearizable):</strong> reads see the latest completed write. Costs latency and availability.</li>
+<li><strong>Eventual:</strong> replicas converge given time; reads may be stale. Cheap and fast.</li>
+<li><strong>Read-your-writes:</strong> you see your own writes, others may lag. Fixes the most visible user bug.</li>
+<li><strong>Monotonic reads:</strong> you never see time go backwards between reads.</li>
+<li><strong>Causal:</strong> if B depends on A, everyone sees A first.</li>
+</ul>
+<h2 id="choose-per-feature">Choose per feature</h2>
+<p>A shopping site can use different levels at once. The cart: read-your-writes is enough. Stock count at checkout: strong, or reserve with a check at commit. The product description: eventual, cache freely. A bank balance after a transfer: strong. Ask for each piece of data: what is the cost of a wrong or stale answer, and what is the cost of an error or delay?</p>
+<h2 id="replication-lag">Replication lag</h2>
+<p>Read replicas lag. A user saves a profile, the page reloads from a replica, and the old profile shows. They save again, worse. Fixes: read from the primary for a short time after a write, route a user&#39;s reads to the same replica, or carry a version or timestamp token and wait until the replica has reached it. Measure lag and alert on it; lag also decides how much data a failover can lose.</p>
+<h2 id="failover-and-what-it-sacrifices">Failover and what it sacrifices</h2>
+<p>Asynchronous replication keeps writes fast but a primary failure can lose the last writes. Synchronous replication avoids that loss but halts writes if the replica is unreachable. Many teams use one synchronous replica as the failover target. The GoCardless case in 2017 shows a design that had this intent but whose automatic promotion did not trigger, so the outage lasted until engineers promoted a node by hand.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A user updates their email and the next page still shows the old one, though the database has the new value. What is the likely cause and a cheap fix?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The read went to a lagging replica. Read from the primary briefly after a write, or use a version token (read-your-writes).</p><p>The data is fine; the read path is stale.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Eventual consistency fails as confusing, not as down: duplicated actions, lost updates when two writers race, double spends. Strong consistency fails as unavailable: writes block during a partition. Name which failure the feature can tolerate.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Consistency and availability in practice fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">CAP, stated carefully</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Levels you will meet</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Choose per feature</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Replication lag</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Failover and what it sacrifices</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, CAP, stated carefully to Levels you will meet; 2, Levels you will meet to Choose per feature; 3, Choose per feature to Replication lag; 4, Replication lag to Failover and what it sacrifices.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>CAP, stated carefully <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> During a network partition, a system cannot both stay consistent (every read sees the latest write) and stay available (every request gets a non-error answer).</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading from replicas right after a write with no lag handling.</dd></div><div class="dg-item"><dt>Levels you will meet <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Strong (linearizable): reads see the latest completed write.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never testing failover.</dd></div><div class="dg-item"><dt>Choose per feature <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A shopping site can use different levels at once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Replication lag <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read replicas lag. A user saves a profile, the page reloads from a replica, and the old profile shows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Failover and what it sacrifices <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Asynchronous replication keeps writes fast but a primary failure can lose the last writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-failover-that-did-not-fail-over">Incident: The failover that did not fail over</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The primary database lost its disk array. The synchronous replica was healthy, but the cluster manager did not promote it.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crm status | <span class="hljs-built_in">head</span> -5</span><span class="ln out">Online: [ db-a db-b ]</span><span class="ln out">db-a  (ocf::heartbeat:pgsql)  FAILED</span><span class="ln out">db-b  (ocf::heartbeat:pgsql)  Started (not promoted)</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crm resource promote ms_pgsql</span></code></pre></div>
+<p>This block is a simulated illustration of the pattern. In the real GoCardless incident on 10 October 2017, the API and dashboard were down about 1 hour 50 minutes until a manual promotion. The lesson for design: automatic failover is a feature to be tested on a schedule, not trusted because it exists. See the case file for sourced detail.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Users see their old data right after saving. Walk me through it.&quot; Replication lag or a cache; prove which by reading from the primary and checking cache keys; then pick read-your-writes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Choosing one consistency level for the whole system</li>
+<li>Reading from replicas right after a write with no lag handling</li>
+<li>Never testing failover</li>
+<li>Treating CAP as three independent switches</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/consistency-and-availability-in-practice">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../queues-retries-and-idempotency/">Previous: Queues, retries, timeouts and idempotency</a> <a href="../quorum-leaders-and-split-brain/">Next: Quorums, leaders and split brain</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

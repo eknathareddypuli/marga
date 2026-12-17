@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: search autocomplete | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Suggest completions in a few milliseconds: prefix indexes, ranking, freshness and how to degrade gracefully under load. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-search-autocomplete/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: search autocomplete | System design for platform and SRE">
+<meta property="og:description" content="Suggest completions in a few milliseconds: prefix indexes, ranking, freshness and how to degrade gracefully under load. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-search-autocomplete/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: search autocomplete | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-search-autocomplete/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: search autocomplete","description":"Suggest completions in a few milliseconds: prefix indexes, ranking, freshness and how to degrade gracefully under load.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: search autocomplete</h1><p class="lede">Suggest completions in a few milliseconds: prefix indexes, ranking, freshness and how to degrade gracefully under load.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Autocomplete is a latency problem. A person types a letter and expects suggestions before the next keystroke, so the budget is tens of milliseconds. The data structure is simple, the interesting parts are ranking suggestions, keeping them fresh, and surviving a burst of traffic, since every keystroke is a request.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Size a request-per-keystroke service</li>
+<li>Choose a prefix index and a cache layer</li>
+<li>Rank and refresh suggestions</li>
+<li>Degrade safely when load or dependencies fail</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>The user types into a search box and sees up to ten suggestions after each keystroke. Suggestions come from popular past queries, filtered for safety. Latency must stay under 50 milliseconds at the 99th percentile. Suggestions may be minutes old, but a failure must never block the search box itself.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>Assume 200 million searches a day with six keystrokes on average that trigger suggestions, so 1.2 billion requests a day, about 14,000 a second and 40,000 at peak. The index of the top ten million queries at 50 bytes each is about 500 MB, small enough to hold in memory on every serving node.</p>
+<h2 id="3-prefix-index">3. Prefix index</h2>
+<p>Store queries in a trie or a sorted structure, and for each prefix keep the top ten suggestions precomputed. A lookup is then a single map read. Limit prefix length, for example the first 20 characters, and normalise case and accents so near-identical typings share entries.</p>
+<h2 id="4-caching-and-the-client">4. Caching and the client</h2>
+<p>Most keystroke sequences repeat, so cache by prefix at the edge for a short time. The client waits a small delay after typing, called debouncing, cancels outdated requests, and caches earlier results. Together these can cut the load by more than half and reduce wasted work.</p>
+<h2 id="5-ranking-and-freshness">5. Ranking and freshness</h2>
+<p>Rank suggestions by recent popularity, with a decay so old trends fade, and personalise lightly if the user allows it. Build the index offline from query logs every few minutes to hours, then ship it to serving nodes as a versioned file. A separate fast path can inject trending queries quickly, with an expiry.</p>
+<h2 id="6-failure-modes">6. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Serving node dies</td>
+<td>fewer replicas</td>
+<td>load balancer health checks, many replicas</td>
+</tr>
+<tr>
+<td>Bad index build</td>
+<td>wrong suggestions</td>
+<td>validate size and samples, staged rollout, rollback</td>
+</tr>
+<tr>
+<td>Traffic spike</td>
+<td>latency rises</td>
+<td>shed load, serve from cache, drop personalisation</td>
+</tr>
+<tr>
+<td>Offensive suggestion</td>
+<td>reputation harm</td>
+<td>blocklist filter at build time and at serve time</td>
+</tr>
+<tr>
+<td>Log pipeline lags</td>
+<td>stale suggestions</td>
+<td>alert on index age, keep last good index</td>
+</tr>
+<tr>
+<td>Backend down</td>
+<td>no suggestions</td>
+<td>the search box still works, show nothing</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-trade-offs">7. Trade-offs</h2>
+<p>Precomputing the top ten per prefix costs memory and rebuild time, and buys speed. Fresher indexes cost more compute. Personalisation helps relevance but breaks sharing of cache entries between users. Choose the simplest design that meets the latency target, and say what you would change if the index grew a hundred times.</p>
+<h2 id="checking-an-index-before-rollout">Checking an index before rollout</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>acindex validate --file index-2026-03-14T10.bin</span><span class="ln out">entries: 9,874,102  (previous 9,861,550)  size change +0.1%</span><span class="ln out">sample prefixes checked: 500, empty results: 3</span><span class="ln out">blocklist hits: 0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>acindex rollout --file index-2026-03-14T10.bin --stage 5%</span></code></pre></div>
+<p>A new index is checked for size, sample coverage and blocked terms before a small staged rollout. If the check fails, the last good index stays in place. The output is a simulated illustration.</p>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A bad index build ships to every node. A traffic spike at a big event overloads serving. An offensive suggestion appears. Debouncing is missing, so every keystroke is a request. The index is hours old and nobody notices.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: search autocomplete fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Caching and the client</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Ranking and freshness</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Checking an index before rollout</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Caching and the client; 3, Caching and the client to Ranking and freshness; 4, Ranking and freshness to Trade-offs; 5, Trade-offs to Checking an index before rollout.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The user types into a search box and sees up to ten suggestions after each keystroke.</dd><dd><span class="dg-k">If it fails or is weak:</span> Requests on every keystroke with no debouncing.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Assume 200 million searches a day with six keystrokes on average that trigger suggestions, so 1.2 billion requests a day, about 14,000 a second and 40,000 at peak.</dd><dd><span class="dg-k">If it fails or is weak:</span> Shipping a new index to every node at once.</dd></div><div class="dg-item"><dt>Caching and the client <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Most keystroke sequences repeat, so cache by prefix at the edge for a short time.</dd><dd><span class="dg-k">If it fails or is weak:</span> No blocklist at serving time.</dd></div><div class="dg-item"><dt>Ranking and freshness <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rank suggestions by recent popularity, with a decay so old trends fade, and personalise lightly if the user allows it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Precomputing the top ten per prefix costs memory and rebuild time, and buys speed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Personalisation helps relevance but breaks sharing of cache entries between users.</dd></div><div class="dg-item"><dt>Checking an index before rollout <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A new index is checked for size, sample coverage and blocked terms before a small staged rollout.</dd><dd><span class="dg-k">If it fails or is weak:</span> If the check fails, the last good index stays in place.</dd></div></dl></figure>
+<h2 id="incident-a-suggestion-nobody-should-have-seen">Incident: A suggestion nobody should have seen</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new index included a phrase that appeared in a burst of spam queries. It showed up as a suggestion for a common word, and users saw it for several hours before the next build.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>acindex lookup <span class="hljs-string">&quot;how to&quot;</span></span><span class="ln out">1 how to tie a tie</span><span class="ln out">2 how to &lt;redacted spam phrase&gt;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>acindex blocklist check --index current</span><span class="ln out">hits: 1</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The output is a simulated illustration. A blocklist filter at build time and at serving time, plus a fast way to remove one entry without a full rebuild, limits how long a bad suggestion can live.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design search autocomplete.&quot; Estimate requests per keystroke, hold a prefix to top-ten map in memory, cache at the edge with client debouncing, rebuild offline with staged rollout, add a blocklist, and shed load under spikes.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Requests on every keystroke with no debouncing</li>
+<li>Shipping a new index to every node at once</li>
+<li>No blocklist at serving time</li>
+<li>Letting autocomplete failures break the search box</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-search-autocomplete">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-payments-ledger/">Previous: Worked design: a payments ledger</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

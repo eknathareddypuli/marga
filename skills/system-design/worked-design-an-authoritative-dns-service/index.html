@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: an authoritative DNS service | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Design the name service that everything else depends on: anycast, zone data safety, DDoS resilience and the discipline of not changing everything at once. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-an-authoritative-dns-service/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: an authoritative DNS service | System design for platform and SRE">
+<meta property="og:description" content="Design the name service that everything else depends on: anycast, zone data safety, DDoS resilience and the discipline of not changing everything at once. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-an-authoritative-dns-service/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: an authoritative DNS service | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-an-authoritative-dns-service/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: an authoritative DNS service","description":"Design the name service that everything else depends on: anycast, zone data safety, DDoS resilience and the discipline of not changing everything at once.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: an authoritative DNS service</h1><p class="lede">Design the name service that everything else depends on: anycast, zone data safety, DDoS resilience and the discipline of not changing everything at once.</p><p class="small">11 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>DNS is the dependency under every other dependency. If your names stop resolving, nothing else matters, and your tools to fix it may depend on DNS too. Designing an authoritative service means designing for extreme availability, abuse and careful change.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Estimate query load and design anycast serving</li>
+<li>Keep zone data consistent and changes safe</li>
+<li>Resist floods and avoid a single provider</li>
+<li>Plan for the failure of the service that serves its own names</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Serve authoritative answers for customer zones (or a company&#39;s internal and public zones). Queries are small UDP requests, with TCP and DNSSEC as required. Customers update records through an API and expect changes to appear globally within a minute. Availability target: 100 percent of queries answered in practice; a published SLO of 99.999 percent. A wrong answer is worse than no answer for many records.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>100 million zones, 5 billion queries per day on average is about 58,000 per second, with attacks capable of 100x that. Each response is 100 to 500 bytes. A single modern server can answer hundreds of thousands of simple queries per second, so ordinary load is small; the design is driven by attack traffic, geographic latency and availability. Zone data: 100 million zones at about 1 KB each is about 100 GB, which fits in memory per node with compact encoding.</p>
+<h2 id="3-sketch">3. Sketch</h2>
+<p>A control plane (API, validation, change pipeline, zone database) and a data plane (name servers in many locations announcing the same addresses by anycast). Zone data flows one way from control to data plane through a replicated distribution system, and each name server serves from a local copy so it can keep answering if the control plane is gone.</p>
+<h2 id="4-deep-dive">4. Deep-dive</h2>
+<p><strong>Anycast.</strong> Many sites announce the same IP addresses; routing sends each client to a nearby healthy site, and a failing site withdraws its routes. This absorbs floods (attack traffic spreads across sites) and cuts latency. Publish several name server addresses from different network prefixes and different providers so one routing problem or one provider cannot remove them all. In October 2016 an attack on Dyn, partly from devices infected with the Mirai botnet, made many popular sites unreachable for users on the US East Coast; sites that used only that provider had no alternative. See the case file.</p>
+<p><strong>Static stability.</strong> Each site keeps its last known good zone data and keeps answering when the control plane or distribution is down. Health checks withdraw a site from anycast only when it cannot answer correctly, and never withdraw everything: a rule that withdraws a site if it cannot reach its backend can withdraw every site when the backend fails. Facebook&#39;s outage on 4 October 2021 removed routes to its DNS servers after a configuration change on the backbone, and the name stopped resolving; the case file uses Cloudflare&#39;s outside view.</p>
+<p><strong>Zone data safety.</strong> Treat zone changes as deployments. Validate syntax and semantics before publishing, run checks for dangerous changes (deleting an apex record, large deletions, a change that would remove most records), stage by site or percentage, watch for answer anomalies, and keep versioned snapshots for instant rollback. In July 2021 a software configuration update triggered a bug in a DNS component of Akamai&#39;s Secure Edge CDN, and some customer websites were unavailable for up to about an hour until it was rolled back. See the case file.</p>
+<p><strong>Software diversity and safe releases.</strong> A bug in name server software hits every site that runs it. Run releases through canary sites, bake time and automatic rollback on answer error rate; consider running two independent implementations at different sites so one bug cannot take all of them.</p>
+<p><strong>Abuse and floods.</strong> Rate limit per source with response rate limiting to blunt reflection abuse, drop malformed queries early, size for peak attack traffic with headroom, and use scrubbing for volumetric attacks. Keep TTLs on your own critical records sensible: short TTLs speed failover and increase query load; long TTLs hide problems for hours.</p>
+<p><strong>Consistency and propagation.</strong> Choose the freshness promise: changes visible within a minute at all sites. Distribute through a versioned log, show the version each site serves, and alert on sites that lag. Secondary DNS providers receive transfers or API updates; make sure the second provider is genuinely independent.</p>
+<p><strong>Its own dependencies.</strong> The control plane, its authentication, and the tools used to repair the service must not depend on the service&#39;s own names. Keep break-glass access by IP address.</p>
+<h2 id="5-failure-modes">5. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Volumetric attack</td>
+<td>sites saturated</td>
+<td>anycast spread, headroom, scrubbing, rate limits</td>
+</tr>
+<tr>
+<td>Bad zone change</td>
+<td>wrong or empty answers</td>
+<td>validation, staged rollout, snapshots, rollback</td>
+</tr>
+<tr>
+<td>Control plane down</td>
+<td>no updates</td>
+<td>sites serve last good data</td>
+</tr>
+<tr>
+<td>Bad software release</td>
+<td>all sites crash</td>
+<td>canary, bake, rollback, second implementation</td>
+</tr>
+<tr>
+<td>Site withdrawal cascade</td>
+<td>no sites left</td>
+<td>never withdraw all, health rules reviewed</td>
+</tr>
+<tr>
+<td>Provider outage</td>
+<td>some addresses dark</td>
+<td>multiple prefixes and providers</td>
+</tr>
+<tr>
+<td>Lag between sites</td>
+<td>inconsistent answers</td>
+<td>version tracking, lag alerts</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-trade-offs">6. Trade-offs</h2>
+<p>Short TTLs help failover and increase load. Two software implementations double maintenance and cut correlated failure. Aggressive health-based withdrawal removes sick sites quickly and risks cascades. A second provider costs money and demands careful zone sync. Choose and write it.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A health rule withdraws a site's anycast route if it cannot reach the zone database. The database fails. What happens?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Every site fails the check and withdraws its route, so no site is left to answer and the names stop resolving. Sites should serve their last good local data and never withdraw all at once.</p><p>Health checks can turn a backend fault into a total outage.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A single provider or single prefix. A health check that depends on the control plane. Zone changes pushed everywhere at once. The repair tools depending on the names that are down.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: an authoritative DNS service fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sketch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Deep-dive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure modes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Sketch; 3, Sketch to Deep-dive; 4, Deep-dive to Failure modes; 5, Failure modes to Trade-offs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Serve authoritative answers for customer zones (or a company's internal and public zones).</dd><dd><span class="dg-k">If it fails or is weak:</span> Zone changes applied everywhere at once.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> 100 million zones, 5 billion queries per day on average is about 58,000 per second, with attacks capable of 100x that.</dd><dd><span class="dg-k">If it fails or is weak:</span> Health checks that withdraw every site together.</dd></div><div class="dg-item"><dt>Sketch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A control plane (API, validation, change pipeline, zone database) and a data plane (name servers in many locations announcing the same addresses by anycast).</dd><dd><span class="dg-k">If it fails or is weak:</span> All name servers on one provider or prefix.</dd></div><div class="dg-item"><dt>Deep-dive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Anycast. Many sites announce the same IP addresses; routing sends each client to a nearby healthy site, and a failing site withdraws its routes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Repair tools that need the broken service.</dd></div><div class="dg-item"><dt>Failure modes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Short TTLs help failover and increase load.</dd><dd><span class="dg-k">If it fails or is weak:</span> A second provider costs money and demands careful zone sync.</dd></div></dl></figure>
+<h2 id="incident-when-the-name-servers-disappear">Incident: When the name servers disappear</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The routes to the DNS servers were withdrawn and the name stopped resolving anywhere.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short NS example-service.net</span><span class="ln out">;; connection timed out; no servers could be reached</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>bgpctl show ip bgp 198.51.100.0/24</span><span class="ln out">network not in table</span></code></pre></div>
+<p>The console output is a simulated illustration with documentation addresses. The real events in the case files are Facebook on 4 October 2021 (routes to its DNS servers withdrawn after a backbone configuration change), the Dyn attack of 21 October 2016, and the Akamai edge DNS bug of 22 July 2021. The shared design lessons are static stability, staged change, independent providers and recovery tools that do not need the broken names.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design an authoritative DNS service.&quot; Use anycast across diverse prefixes and providers, local zone copies, validated and staged zone changes, rate limiting, canary software releases, static stability, and an independent control plane and break-glass access.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>All name servers on one provider or prefix</li>
+<li>Health checks that withdraw every site together</li>
+<li>Zone changes applied everywhere at once</li>
+<li>Repair tools that need the broken service</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-an-authoritative-dns-service">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-multi-tenant-kubernetes-platform/">Previous: Worked design: a multi-tenant Kubernetes platform</a> <a href="../worked-design-a-chat-and-messaging-service/">Next: Worked design: a chat and messaging service</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

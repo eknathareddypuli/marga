@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Kubernetes network model: pods, nodes and the CNI | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="State the four rules of the Kubernetes network model and trace how a pod gets an address and a route through the CNI. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/the-kubernetes-network-model/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The Kubernetes network model: pods, nodes and the CNI | Kubernetes networking deep dive">
+<meta property="og:description" content="State the four rules of the Kubernetes network model and trace how a pod gets an address and a route through the CNI. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/the-kubernetes-network-model/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The Kubernetes network model: pods, nodes and the CNI | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/the-kubernetes-network-model/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The Kubernetes network model: pods, nodes and the CNI","description":"State the four rules of the Kubernetes network model and trace how a pod gets an address and a route through the CNI.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>The Kubernetes network model: pods, nodes and the CNI</h1><p class="lede">State the four rules of the Kubernetes network model and trace how a pod gets an address and a route through the CNI.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes does not implement networking itself. It defines rules that any network must satisfy and delegates the work to a plugin. Knowing the rules tells you what should be possible, which is what you need when something is not.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The rules every Kubernetes network must satisfy</li>
+<li>How the kubelet, the runtime and the CNI plugin create a pod network</li>
+<li>Pod CIDRs, node CIDRs and service CIDRs</li>
+<li>The three kinds of traffic: pod to pod, pod to service, outside to service</li>
+</ul>
+<h2 id="the-model">The model</h2>
+<p>The network model has a few simple rules. Every pod gets its own IP address. Pods on any node can reach pods on any other node using those addresses, without network address translation. Agents on a node, such as the kubelet, can reach all pods on that node. Containers inside one pod share a network namespace and talk over localhost. Services add a stable virtual IP on top, and are a separate layer.</p>
+<h2 id="how-a-pod-gets-its-address">How a pod gets its address</h2>
+<p>When the kubelet starts a pod, the container runtime creates a sandbox with a network namespace. The kubelet then calls the CNI plugin, a binary configured in <code>/etc/cni/net.d</code>, with the namespace and the pod identity. The plugin creates a virtual ethernet pair, puts one end in the pod and the other on the node, assigns an IP from the node pod range through IP address management, and sets up routes. When the pod is deleted, the plugin releases the address.</p>
+<h2 id="address-ranges">Address ranges</h2>
+<p>Three ranges must not overlap with each other or with your real networks. The pod CIDR is where pod IPs come from, and each node usually receives a slice, a /24 by default with kubeadm. The service CIDR is where ClusterIPs come from and exists only as rules on nodes. The node network carries node addresses. Overlap with an office or cloud range is a common cause of unreachable destinations.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get nodes -o custom-columns=NAME:.metadata.name,PODCIDR:.spec.podCIDR
+kubectl cluster-info dump | grep -m1 service-cluster-ip-range
+<span class="hljs-built_in">ls</span> /etc/cni/net.d</code></pre></div>
+<h2 id="three-kinds-of-traffic">Three kinds of traffic</h2>
+<p>Pod to pod traffic uses pod IPs directly and depends on the CNI. Pod to service traffic goes to a ClusterIP, which kube-proxy or an eBPF datapath rewrites to a pod IP. Traffic from outside enters through a NodePort, a load balancer or an ingress or gateway, and then reaches a service. Each kind has its own failure signature, so identify which one you are debugging first.</p>
+<h2 id="a-quick-address-check">A quick address check</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> ipaddress
+pod = ipaddress.ip_network(<span class="hljs-string">&quot;10.244.0.0/16&quot;</span>)
+svc = ipaddress.ip_network(<span class="hljs-string">&quot;10.96.0.0/12&quot;</span>)
+node = ipaddress.ip_network(<span class="hljs-string">&quot;10.0.0.0/16&quot;</span>)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;pod/service overlap:&quot;</span>, pod.overlaps(svc))
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;pod/node overlap:&quot;</span>, pod.overlaps(node))</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">The Kubernetes network model: pods, nodes and the CNI</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="16.7"/><line x1="62.5" y1="50.0" x2="87.5" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">kubelet</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Runtime</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CNI plugin</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">IPAM</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pod network</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, kubelet to Runtime; 2, Runtime to CNI plugin; 3, CNI plugin to IPAM; 4, CNI plugin to Pod network.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>kubelet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Asks the runtime for a sandbox.</dd><dd><span class="dg-k">If it fails or is weak:</span> Runtime down.</dd></div><div class="dg-item"><dt>Runtime <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Creates the namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sandbox error.</dd></div><div class="dg-item"><dt>CNI plugin <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Wires and addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> No config file.</dd></div><div class="dg-item"><dt>IPAM <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Allocates the IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Range exhausted.</dd></div><div class="dg-item"><dt>Pod network <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Veth, IP and routes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overlap.</dd></div></dl></figure>
+<h2 id="incident-a-pod-range-that-overlapped-the-office-network">Incident: A pod range that overlapped the office network</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Pods could not reach an internal database after the cluster was built.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-1 -- curl -s -m 3 10.244.5.20:5432</span><span class="ln out">curl: (28) Connection timed out after 3001 milliseconds</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ip route get 10.244.5.20</span><span class="ln out">10.244.5.20 via 10.244.0.1 dev cni0</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The database lived in an office network that used the same range as the pod CIDR, so the node routed traffic for it to a local bridge instead of the office gateway. Rebuilding with a non-overlapping pod range was the real fix. Choose address ranges before installing, because changing them later is painful.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Choosing a pod CIDR that overlaps real networks</li>
+<li>Assuming Services have network interfaces</li>
+<li>Mixing up the service CIDR and the pod CIDR</li>
+<li>Installing two CNI plugins</li>
+<li>Forgetting that the CNI must exist before pods can start</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/the-kubernetes-network-model">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../cni-plugins-overlays-routing-and-ebpf/">Next: CNI plugins: overlays, routing and eBPF</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

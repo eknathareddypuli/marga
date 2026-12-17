@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a multi-tenant Kubernetes platform | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Share clusters between teams safely: isolation levels, quotas, upgrades, networking, and keeping the platform's own dependencies from becoming the outage. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-a-multi-tenant-kubernetes-platform/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a multi-tenant Kubernetes platform | System design for platform and SRE">
+<meta property="og:description" content="Share clusters between teams safely: isolation levels, quotas, upgrades, networking, and keeping the platform's own dependencies from becoming the outage. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-a-multi-tenant-kubernetes-platform/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a multi-tenant Kubernetes platform | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-a-multi-tenant-kubernetes-platform/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a multi-tenant Kubernetes platform","description":"Share clusters between teams safely: isolation levels, quotas, upgrades, networking, and keeping the platform's own dependencies from becoming the outage.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a multi-tenant Kubernetes platform</h1><p class="lede">Share clusters between teams safely: isolation levels, quotas, upgrades, networking, and keeping the platform's own dependencies from becoming the outage.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An internal platform offers teams a place to run workloads without each building their own infrastructure. The design questions are isolation (how much can one tenant harm another), operability (how the platform itself is changed safely), and blast radius (how many tenants one mistake reaches).</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose a tenancy model: namespaces, clusters per team, or cells</li>
+<li>Apply quotas, policies and network rules for isolation</li>
+<li>Plan cluster upgrades and add-on changes as staged rollouts</li>
+<li>Identify the platform&#39;s shared dependencies</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>150 teams, 3,000 services, mixed criticality (customer-facing and batch). Teams self-serve namespaces, deployments and ingress. The platform team owns clusters, networking, ingress, DNS, observability agents and policies. Requirements: one team cannot starve or read another; platform upgrades cause no tenant downtime; cluster loss affects a bounded share; SLO for the control plane API 99.9 percent, for tenant workloads set by tenants.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>3,000 services at an average of 6 pods is 18,000 pods. A single cluster is practical up to a few thousand nodes and tens of thousands of pods, but limits (API server load, etcd size, DNS, network policies, rate limits) tighten earlier. Design for about 8 clusters of 400 to 600 nodes in 2 regions, not one very large cluster: failure of one cluster affects roughly an eighth of workloads and upgrades can be staged.</p>
+<h2 id="3-sketch">3. Sketch</h2>
+<p>Several clusters per region, each with the same platform layer (ingress, DNS, policy engine, observability agents, declarative delivery of platform config). A fleet controller assigns tenants to clusters. A global traffic layer routes by hostname. Shared services (identity, registry, secrets) are outside the clusters.</p>
+<h2 id="4-deep-dive">4. Deep-dive</h2>
+<p><strong>Tenancy model.</strong> Namespace-per-team in shared clusters is cheap and has weaker isolation; cluster-per-team gives strong isolation at high cost and operational load; a middle path groups tenants into a small number of clusters by risk tier (critical, standard, batch), so a noisy batch tenant cannot share a failure domain with payments.</p>
+<p><strong>Isolation controls.</strong> Resource quotas and limit ranges per namespace; requests and limits on every pod; priority classes so critical workloads preempt batch; pod security standards enforced by admission policy; network policies default deny with explicit allows; separate service accounts with least-privilege RBAC; node pools or taints for sensitive or noisy workloads; per-tenant limits on the number of objects (a tenant that creates a million objects can overload the API server and etcd).</p>
+<p><strong>Platform dependencies.</strong> Cluster DNS, the CNI network plugin, the ingress controller, the policy webhooks, the registry and the identity provider are shared by every tenant in a cluster. A failing admission webhook can block all deployments; a broken CNI breaks all networking. Reddit&#39;s 2023 outage came from a Kubernetes upgrade from 1.23 to 1.24 that removed a node label the Calico route reflectors depended on; cluster networking broke and the site was down for about 314 minutes. Zalando&#39;s 2019 DNS overload and Preply&#39;s 2020 DNS and conntrack problems show the same theme: platform add-ons are single points per cluster. Give each a dependency review, redundancy, resource limits and a rollback.</p>
+<p><strong>Upgrades.</strong> Treat upgrades as staged rollouts: a canary cluster with synthetic and real low-risk tenants, a bake time, then clusters in groups across regions. Read deprecation notes and run checks for removed APIs and labels before each upgrade, and test the add-ons against the new version in a copy of production. Keep the ability to rebuild a cluster from declarative config quickly instead of repairing in place, and keep the previous control plane version rollable where the platform supports it.</p>
+<p><strong>Control plane safety.</strong> Back up etcd (or the managed equivalent) and test restores; protect the API server from unbounded clients; keep admission webhooks fail-safe with timeouts and exclusions for system namespaces.</p>
+<p><strong>Cost and capacity.</strong> Use cluster autoscaling with maximums, per-team showback, and headroom for losing a zone (see the capacity lesson). Spread each service across zones with topology constraints and disruption budgets so node drains during upgrades do not take a service down.</p>
+<h2 id="5-failure-modes">5. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Noisy tenant</td>
+<td>neighbours starved</td>
+<td>quotas, limits, priority, node pools</td>
+</tr>
+<tr>
+<td>Admission webhook fails</td>
+<td>deployments blocked</td>
+<td>timeouts, fail-safe policy, exclusions, redundancy</td>
+</tr>
+<tr>
+<td>Bad cluster upgrade</td>
+<td>cluster-wide outage</td>
+<td>canary cluster, checks, staged groups, rebuild path</td>
+</tr>
+<tr>
+<td>DNS or CNI overload</td>
+<td>cluster networking fails</td>
+<td>sized replicas, limits, node-local caches, load tests</td>
+</tr>
+<tr>
+<td>API server overload</td>
+<td>control plane unusable</td>
+<td>client limits, per-tenant object caps, priority and fairness</td>
+</tr>
+<tr>
+<td>Registry rate limit or outage</td>
+<td>pods cannot start</td>
+<td>internal mirror, cached images</td>
+</tr>
+<tr>
+<td>Cluster loss</td>
+<td>up to an eighth of workloads</td>
+<td>multi-cluster deployment for critical services</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-trade-offs">6. Trade-offs</h2>
+<p>More clusters mean smaller blast radius and more operational work (more upgrades, more config). Shared clusters are efficient and demand strong policy. Strict network policy slows onboarding and prevents lateral movement. A mirror of images costs storage and avoids third-party rate limits (Docker Hub limits pulls by source address). State the tiering you chose.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A cluster upgrade removes a label that the network plugin's route reflectors need. What would have caught it before production, and what limits the damage?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Testing the add-ons against the new version in a copy of production and a canary cluster. Staged rollout across clusters limits the damage to one cluster, and a rebuild path restores it faster.</p><p>Upgrade the platform the way you would ship a risky release.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>One shared cluster for everything. Add-ons without redundancy or limits. Upgrades done everywhere in a weekend. Admission policies that block recovery actions. Tenants with no quotas.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a multi-tenant Kubernetes platform fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sketch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Deep-dive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure modes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Sketch; 3, Sketch to Deep-dive; 4, Deep-dive to Failure modes; 5, Failure modes to Trade-offs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> 150 teams, 3,000 services, mixed criticality (customer-facing and batch).</dd><dd><span class="dg-k">If it fails or is weak:</span> One giant shared cluster.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> 3,000 services at an average of 6 pods is 18,000 pods.</dd><dd><span class="dg-k">If it fails or is weak:</span> No tenant quotas or object limits.</dd></div><div class="dg-item"><dt>Sketch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Several clusters per region, each with the same platform layer (ingress, DNS, policy engine, observability agents, declarative delivery of platform config).</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Deep-dive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Tenancy model. Namespace-per-team in shared clusters is cheap and has weaker isolation; cluster-per-team gives strong isolation at high cost and operational load; a...</dd><dd><span class="dg-k">If it fails or is weak:</span> Upgrading every cluster at once.</dd></div><div class="dg-item"><dt>Failure modes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> More clusters mean smaller blast radius and more operational work (more upgrades, more config).</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-an-upgrade-that-broke-networking">Incident: An upgrade that broke networking</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A control plane upgrade changed a label that the network layer depended on, and cluster networking failed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes -l kubernetes.io/role=control-plane</span><span class="ln out">No resources found</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>calicoctl node status</span><span class="ln out">BGP peers: 0 established, 12 down</span></code></pre></div>
+<p>The console output is a simulated illustration. The real Reddit incident on 14 March 2023 is described in the case file with a sourced timeline: an upgrade of an older cluster from 1.23 to 1.24, a removed node label, broken Calico route reflection, about 314 minutes of downtime. The design answers are pre-upgrade checks for removed labels and APIs, canary clusters, and a faster rebuild.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a multi-tenant Kubernetes platform.&quot; Choose tenancy tiers and several clusters per region, apply quotas, policies and network isolation, treat add-ons as single points, stage upgrades, back up and restore, and keep critical services spread across clusters.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>One giant shared cluster</li>
+<li>Treating add-ons as invisible</li>
+<li>No tenant quotas or object limits</li>
+<li>Upgrading every cluster at once</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-a-multi-tenant-kubernetes-platform">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-metrics-and-log-pipeline/">Previous: Worked design: a metrics and log pipeline</a> <a href="../worked-design-an-authoritative-dns-service/">Next: Worked design: an authoritative DNS service</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

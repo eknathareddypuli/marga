@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: video upload and streaming | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="From upload to playback: chunked upload, transcoding queues, storage tiers and a CDN, with the failure modes of each stage. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-video-upload-and-streaming/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: video upload and streaming | System design for platform and SRE">
+<meta property="og:description" content="From upload to playback: chunked upload, transcoding queues, storage tiers and a CDN, with the failure modes of each stage. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-video-upload-and-streaming/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: video upload and streaming | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-video-upload-and-streaming/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: video upload and streaming","description":"From upload to playback: chunked upload, transcoding queues, storage tiers and a CDN, with the failure modes of each stage.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: video upload and streaming</h1><p class="lede">From upload to playback: chunked upload, transcoding queues, storage tiers and a CDN, with the failure modes of each stage.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A video service is mostly a pipeline and a cache. Large files go in, workers convert them into several formats, and a content delivery network serves millions of viewers. The design is about moving big data reliably, spending compute only where needed, and keeping playback smooth when a stage is slow.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Design resumable, chunked uploads</li>
+<li>Build a transcoding pipeline with queues and retries</li>
+<li>Pick storage tiers and use a CDN for delivery</li>
+<li>Handle hot videos, failed jobs and cost control</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Creators upload videos up to several gigabytes. Viewers watch on phones and televisions with different speeds. A video should be playable within minutes of upload. Availability of playback matters more than instant availability of new uploads. Cost matters, because storage and delivery are the biggest bills.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>Assume 500,000 uploads a day averaging 500 MB, which is 250 TB a day of originals. Each video is converted into five renditions that add about 1.5 times the original, so total storage grows by about 625 TB a day. Playback dominates traffic: 100 million views a day at 100 MB each is 10 PB a day, so a CDN carries almost all of it.</p>
+<h2 id="3-resumable-upload">3. Resumable upload</h2>
+<p>The client splits the file into chunks of a few megabytes and uploads each with an id and checksum. If the connection drops, it asks which chunks exist and sends only the missing ones. Once all chunks are present, the service assembles the file in object storage and records the upload as complete.</p>
+<h2 id="4-transcoding-pipeline">4. Transcoding pipeline</h2>
+<p>A completed upload creates a job in a queue. Workers split the video into segments, convert each segment into every rendition in parallel, then stitch the results and produce a playlist. Jobs are idempotent and have timeouts, so a failed worker is simply retried. Poison files that always fail go to a dead-letter queue for review.</p>
+<h2 id="5-storage-and-delivery">5. Storage and delivery</h2>
+<p>Keep originals in cheap, durable storage and renditions in standard storage. Serve playback through a CDN with segments of a few seconds, so players can switch quality as bandwidth changes. Popular videos stay in the CDN, and rarely watched ones are fetched from the origin on demand.</p>
+<h2 id="6-failure-modes">6. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Upload drops</td>
+<td>partial file</td>
+<td>resume by chunk, checksums</td>
+</tr>
+<tr>
+<td>Worker dies</td>
+<td>job stalls</td>
+<td>visibility timeout and retry</td>
+</tr>
+<tr>
+<td>Bad file</td>
+<td>job loops</td>
+<td>retry limit, dead-letter queue</td>
+</tr>
+<tr>
+<td>Queue backlog</td>
+<td>new videos delayed</td>
+<td>autoscale workers, priority for small jobs</td>
+</tr>
+<tr>
+<td>Origin slow</td>
+<td>playback stalls</td>
+<td>CDN shielding, request coalescing</td>
+</tr>
+<tr>
+<td>Viral video</td>
+<td>origin load spike</td>
+<td>pre-warm the CDN, cache at several tiers</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-trade-offs">7. Trade-offs</h2>
+<p>More renditions give better playback and cost more storage and compute. Converting every video on upload is simple but wasteful for videos nobody watches, so some services convert popular formats first and others on demand. A longer CDN time to live saves origin load but delays takedowns, so provide a purge path.</p>
+<h2 id="a-job-record-in-the-pipeline">A job record in the pipeline</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">job:</span> <span class="hljs-string">transcode</span>
+<span class="hljs-attr">video_id:</span> <span class="hljs-string">v_8f31a2</span>
+<span class="hljs-attr">source:</span> <span class="hljs-string">s3://originals/v_8f31a2/source.mp4</span>
+<span class="hljs-attr">segments:</span> <span class="hljs-number">120</span>
+<span class="hljs-attr">renditions:</span> [<span class="hljs-string">240p</span>, <span class="hljs-string">360p</span>, <span class="hljs-string">480p</span>, <span class="hljs-string">720p</span>, <span class="hljs-string">1080p</span>]
+<span class="hljs-attr">attempts:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">max_attempts:</span> <span class="hljs-number">3</span>
+<span class="hljs-attr">timeout_seconds:</span> <span class="hljs-number">900</span>
+<span class="hljs-attr">on_final_failure:</span> <span class="hljs-string">dead_letter</span>
+<span class="hljs-attr">output:</span> <span class="hljs-string">s3://renditions/v_8f31a2/</span></code></pre></div>
+<p>The job states its retry limit, timeout and where it goes if it fails for good. This is how a pipeline stays reliable without humans watching every job.</p>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A big upload restarts from zero after a network drop. A corrupt file makes workers retry forever. The queue backs up after a burst of uploads. A viral video overloads the origin. A takedown does not reach the CDN.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: video upload and streaming fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Transcoding pipeline</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-store" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Storage and delivery</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-queue" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">A job record in the pipeline</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Transcoding pipeline; 3, Transcoding pipeline to Storage and delivery; 4, Storage and delivery to Trade-offs; 5, Trade-offs to A job record in the pipeline.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Creators upload videos up to several gigabytes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Serving video from the origin instead of a CDN.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Assume 500,000 uploads a day averaging 500 MB, which is 250 TB a day of originals.</dd><dd><span class="dg-k">If it fails or is weak:</span> No path to purge a removed video from the cache.</dd></div><div class="dg-item"><dt>Transcoding pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> A completed upload creates a job in a queue.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unlimited retries for failing jobs.</dd></div><div class="dg-item"><dt>Storage and delivery <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Keep originals in cheap, durable storage and renditions in standard storage.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> More renditions give better playback and cost more storage and compute.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>A job record in the pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The job states its retry limit, timeout and where it goes if it fails for good.</dd><dd><span class="dg-k">If it fails or is weak:</span> A job record in the pipeline The job states its retry limit, timeout and where it goes if it fails for good.</dd></div></dl></figure>
+<h2 id="incident-a-file-that-never-finished-converting">Incident: A file that never finished converting</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One uploaded file had a corrupt header. Workers picked it up, crashed, and the job returned to the queue, over and over. Each retry consumed a worker, and the backlog delayed other creators.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>queuectl stats transcode</span><span class="ln out">depth 5400   in_flight 120   retries_today 38812</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>queuectl top-retries transcode</span><span class="ln out">v_9c20b7  attempts 412</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The output is a simulated illustration. A retry limit with a dead-letter queue turns a poison file into one reviewed item, instead of a long-running drain on shared workers.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design video upload and streaming.&quot; Estimate storage and egress, use chunked resumable upload, a queue of idempotent transcode jobs with a dead-letter queue, tiered storage and a CDN, and walk the failure table.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Uploading a large file in one request</li>
+<li>Unlimited retries for failing jobs</li>
+<li>Serving video from the origin instead of a CDN</li>
+<li>No path to purge a removed video from the cache</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-video-upload-and-streaming">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-news-feed-and-timeline/">Previous: Worked design: a news feed and timeline</a> <a href="../worked-design-a-distributed-key-value-store/">Next: Worked design: a distributed key-value store</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingress and the Gateway API | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Expose HTTP services with Ingress and the Gateway API, understand controllers, classes, routes and TLS, and know when each fits. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/ingress-and-the-gateway-api/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Ingress and the Gateway API | Kubernetes networking deep dive">
+<meta property="og:description" content="Expose HTTP services with Ingress and the Gateway API, understand controllers, classes, routes and TLS, and know when each fits. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/ingress-and-the-gateway-api/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Ingress and the Gateway API | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/ingress-and-the-gateway-api/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ingress and the Gateway API","description":"Expose HTTP services with Ingress and the Gateway API, understand controllers, classes, routes and TLS, and know when each fits.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>Ingress and the Gateway API</h1><p class="lede">Expose HTTP services with Ingress and the Gateway API, understand controllers, classes, routes and TLS, and know when each fits.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A Service gets traffic to pods. Ingress and the Gateway API take HTTP and HTTPS from outside the cluster and route it to the right Service by host and path. They are objects in the API, but they do nothing without a controller that implements them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Ingress objects, classes and controllers</li>
+<li>TLS termination and certificates</li>
+<li>Gateway, GatewayClass and routes</li>
+<li>Role separation and cross namespace routing</li>
+<li>Choosing between them and migration</li>
+</ul>
+<h2 id="ingress">Ingress</h2>
+<p>An Ingress declares host and path rules that map to Services, plus TLS settings. An ingress controller, such as Traefik, HAProxy, Envoy-based controllers or a cloud controller, watches Ingress objects and configures a proxy or load balancer. The community <strong>ingress-nginx</strong> controller was retired in March 2026: existing installs keep running, but there are no more releases or security fixes, and the Kubernetes project points users to the Gateway API. Which controller handles an object is chosen with <code>ingressClassName</code>. Without a controller, the Ingress is just data. Controller specific behaviour is added through annotations, which makes manifests less portable.</p>
+<h2 id="tls">TLS</h2>
+<p>Ingress can terminate TLS using a certificate stored in a Secret of type kubernetes.io/tls, referenced in the <code>tls</code> section. Tools such as cert-manager request and renew certificates automatically. The proxy then forwards plain or re-encrypted traffic to the backends.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">networking.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Ingress</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">ingressClassName:</span> <span class="hljs-string">nginx</span>
+  <span class="hljs-attr">tls:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">hosts:</span> [<span class="hljs-string">shop.example.com</span>]
+      <span class="hljs-attr">secretName:</span> <span class="hljs-string">shop-tls</span>
+  <span class="hljs-attr">rules:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">host:</span> <span class="hljs-string">shop.example.com</span>
+      <span class="hljs-attr">http:</span>
+        <span class="hljs-attr">paths:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">path:</span> <span class="hljs-string">/</span>
+            <span class="hljs-attr">pathType:</span> <span class="hljs-string">Prefix</span>
+            <span class="hljs-attr">backend:</span>
+              <span class="hljs-attr">service:</span>
+                <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+                <span class="hljs-attr">port:</span>
+                  <span class="hljs-attr">number:</span> <span class="hljs-number">80</span></code></pre></div>
+<h2 id="gateway-api">Gateway API</h2>
+<p>The Gateway API splits responsibilities across objects. A GatewayClass names a controller implementation, managed by the platform provider. A Gateway describes listeners, such as ports, protocols and TLS, and is owned by the cluster operator. Routes such as HTTPRoute attach to a Gateway and describe how requests reach Services, owned by application teams. The model supports header matching, traffic splitting, redirects and other features in the spec instead of annotations.</p>
+<h2 id="sharing-safely">Sharing safely</h2>
+<p>Gateways can restrict which namespaces may attach routes, and cross namespace references need a ReferenceGrant. This lets a platform team run a shared Gateway while teams manage only their own routes, which Ingress could not express cleanly.</p>
+<h2 id="choosing">Choosing</h2>
+<p>Ingress is mature, widely supported and enough for simple host and path routing. The Gateway API is the direction of the project, with richer features and a better ownership model, and is the choice for new designs when your controller supports it. Both need a controller you operate and monitor. Check events and the status of the objects when traffic does not arrive.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get ingressclass
+kubectl describe ingress web
+kubectl get gateway,httproute -A</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Ingress and the Gateway API</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="25.0"/><line x1="50.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-external" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Client</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Load balancer</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Controller and proxy</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Ingress or HTTPRoute</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Service and pods</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Client to Load balancer; 2, Load balancer to Controller and proxy; 3, Controller and proxy to Ingress or HTTPRoute; 4, Controller and proxy to Service and pods.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> HTTPS request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong DNS.</dd></div><div class="dg-item"><dt>Load balancer <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Entry point.</dd><dd><span class="dg-k">If it fails or is weak:</span> Health check fails.</dd></div><div class="dg-item"><dt>Controller and proxy <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Implements the rules.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing class.</dd></div><div class="dg-item"><dt>Ingress or HTTPRoute <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Host and path rules.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong backend.</dd></div><div class="dg-item"><dt>Service and pods <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Backends.</dd><dd><span class="dg-k">If it fails or is weak:</span> No endpoints.</dd></div></dl></figure>
+<h2 id="incident-an-ingress-that-nothing-served">Incident: An Ingress that nothing served</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new Ingress showed no address for days.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get ingress web</span><span class="ln out">NAME   CLASS    HOSTS              ADDRESS   PORTS</span><span class="ln out">web    &lt;none&gt;   shop.example.com             80</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get ingressclass</span><span class="ln out">NAME      CONTROLLER                      PARAMETERS</span><span class="ln out">traefik   traefik.io/ingress-controller   &lt;none&gt;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The Ingress had no class and there was no default class, so no controller claimed it. Setting ingressClassName to nginx made the controller pick it up and the address appeared. An Ingress with an empty address often just needs the right class, so check the class before debugging the proxy.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Creating an Ingress without a controller or class</li>
+<li>Relying on controller specific annotations for portability</li>
+<li>Forgetting that TLS Secrets must be in the same namespace</li>
+<li>Exposing a Service as NodePort instead of through a gateway</li>
+<li>Not checking the status of Gateway objects</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/ingress-and-the-gateway-api">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../network-policies-in-depth/">Previous: Network policies in depth</a> <a href="../debugging-kubernetes-networking/">Next: Debugging Kubernetes networking</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

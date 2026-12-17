@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caching without stampedes | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Where caches help, how invalidation and TTLs go wrong, and how to stop a cold cache from crushing the database behind it. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/caching-without-stampedes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Caching without stampedes | System design for platform and SRE">
+<meta property="og:description" content="Where caches help, how invalidation and TTLs go wrong, and how to stop a cold cache from crushing the database behind it. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/caching-without-stampedes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Caching without stampedes | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/caching-without-stampedes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Caching without stampedes","description":"Where caches help, how invalidation and TTLs go wrong, and how to stop a cold cache from crushing the database behind it.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Caching without stampedes</h1><p class="lede">Where caches help, how invalidation and TTLs go wrong, and how to stop a cold cache from crushing the database behind it.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A cache trades freshness for speed and load. It is the cheapest way to make a read-heavy system fast, and the commonest way to make a recovery fail: when a cache goes cold, every request lands on the store it was protecting. Design the cache and the cold-cache case together.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose a caching pattern: cache-aside, read-through, write-through, write-back</li>
+<li>Set TTLs and invalidate without serving wrong data for long</li>
+<li>Recognise and prevent stampedes, hot keys and cold starts</li>
+<li>Decide when not to cache</li>
+</ul>
+<h2 id="patterns">Patterns</h2>
+<p><strong>Cache-aside:</strong> the app reads the cache; on a miss it reads the database and fills the cache. Simple and common. <strong>Read-through:</strong> the cache itself loads on a miss. <strong>Write-through:</strong> writes go to cache and store together; reads are fresh, writes are slower. <strong>Write-back:</strong> writes go to the cache and flush later; fast, but data can be lost if the cache dies before flushing. Use write-back only when losing recent writes is acceptable.</p>
+<h2 id="ttl-and-invalidation">TTL and invalidation</h2>
+<p>A TTL bounds how stale data can be. It is also a promise: &quot;a user may see data up to this old&quot;. Pick it from the business rule, not from habit. Explicit invalidation (delete the key when the source changes) is fresher but fails in subtle ways: a delete that is lost leaves stale data until the TTL, so keep a TTL as a safety net even with invalidation.</p>
+<p>A classic race: reader A misses and reads old data from the database; writer updates the database and deletes the key; reader A then fills the cache with the old data. The cache is now stale until the TTL. Short TTLs on mutable data, or versioned keys, limit this.</p>
+<h2 id="the-stampede">The stampede</h2>
+<p>A popular key expires. Within milliseconds, thousands of requests miss together and all query the database for the same row. The database slows, so the refill takes longer, so more requests pile in. Defences:</p>
+<ul>
+<li><strong>Request coalescing:</strong> one request refills, the others wait for it.</li>
+<li><strong>Jittered TTLs:</strong> add random spread so keys do not expire together.</li>
+<li><strong>Serve stale while refreshing:</strong> return the old value and refresh in the background.</li>
+<li><strong>Early refresh:</strong> refresh a little before expiry for hot keys.</li>
+</ul>
+<h2 id="the-cold-start">The cold start</h2>
+<p>After a deploy, a cache restart or a failover, the cache is empty. If the database can only handle 10 percent of full traffic, a cold cache at full traffic is an outage. Plan for it: warm the cache before shifting traffic, ramp traffic slowly, and size the database for the miss rate you can reach, not only the steady state.</p>
+<h2 id="hot-keys-and-negative-caching">Hot keys and negative caching</h2>
+<p>One key getting a large share of traffic overloads the single cache node that holds it. Replicate hot keys or keep a short local in-process cache in front. Also cache &quot;not found&quot; answers briefly, or a missing item will hit the database every time.</p>
+<h2 id="when-not-to-cache">When not to cache</h2>
+<p>Skip a cache when data must be exactly current (account balances shown for payment), when the hit rate would be low, or when the store is fast enough. A cache you cannot explain is another failure point.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A cache with a 60 second TTL on 10,000 popular keys is filled all at once at startup. What happens at the 60 second mark?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> All keys expire together, a burst of misses reaches the database at the same moment. Jitter the TTLs and coalesce refills.</p><p>Synchronised expiry is the stampede recipe.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Silently. Stale data appears wrong only to the user who saw it. A stampede shows as a database spike right after a cache event. Alert on hit rate, miss rate and database load together; a hit rate that drops while database load rises is the signal.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Caching without stampedes fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Patterns</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">TTL and invalidation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">The stampede</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">The cold start</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Hot keys and negative caching</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">When not to cache</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Patterns to TTL and invalidation; 2, TTL and invalidation to The stampede; 3, The stampede to The cold start; 4, The cold start to Hot keys and negative caching; 5, Hot keys and negative caching to When not to cache.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Patterns <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cache-aside: the app reads the cache; on a miss it reads the database and fills the cache.</dd><dd><span class="dg-k">If it fails or is weak:</span> A database sized only for the warm-cache case.</dd></div><div class="dg-item"><dt>TTL and invalidation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A TTL bounds how stale data can be. It is also a promise: &quot;a user may see data up to this old&quot;.</dd><dd><span class="dg-k">If it fails or is weak:</span> No jitter on TTLs.</dd></div><div class="dg-item"><dt>The stampede <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A popular key expires. Within milliseconds, thousands of requests miss together and all query the database for the same row.</dd><dd><span class="dg-k">If it fails or is weak:</span> - Jittered TTLs: add random spread so keys do not expire together.</dd></div><div class="dg-item"><dt>The cold start <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> After a deploy, a cache restart or a failover, the cache is empty.</dd><dd><span class="dg-k">If it fails or is weak:</span> No cache hit-rate alert.</dd></div><div class="dg-item"><dt>Hot keys and negative caching <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> One key getting a large share of traffic overloads the single cache node that holds it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>When not to cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Skip a cache when data must be exactly current (account balances shown for payment), when the hit rate would be low, or when the store is fast enough.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using write-back for data you cannot lose.</dd></div></dl></figure>
+<h2 id="incident-recovery-that-needed-a-warm-cache">Incident: Recovery that needed a warm cache</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a restart the cache was empty and the database fell over under the full read load.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>redis-cli info stats | grep keyspace</span><span class="ln out">keyspace_hits:0</span><span class="ln out">keyspace_misses:482113</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;select count(*) from pg_stat_activity where state=&#x27;active&#x27;&quot;</span></span><span class="ln out"> count</span><span class="ln out">-------</span><span class="ln out">   398</span></code></pre></div>
+<p>This output is a simulated illustration of a common pattern, not one named outage. The database was sized for a 95 percent hit rate, so after the cache went empty it saw twenty times its normal read load. The team added request coalescing, warmed the cache from a replica before cutover, and ramped traffic in steps.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Your product page is cached for five minutes and a price change must show within seconds. What do you do?&quot; Invalidate on write, keep the TTL as a backstop, and consider versioned keys so a late fill cannot overwrite a newer value.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No jitter on TTLs</li>
+<li>A database sized only for the warm-cache case</li>
+<li>Using write-back for data you cannot lose</li>
+<li>No cache hit-rate alert</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/caching-without-stampedes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-design-method-and-estimation/">Previous: The design method and back-of-envelope estimation</a> <a href="../queues-retries-and-idempotency/">Next: Queues, retries, timeouts and idempotency</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

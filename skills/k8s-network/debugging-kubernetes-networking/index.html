@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Kubernetes networking | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Use a fixed order to find network faults: identify the traffic type, test layer by layer, and use the right tools from inside the cluster. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/debugging-kubernetes-networking/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Kubernetes networking | Kubernetes networking deep dive">
+<meta property="og:description" content="Use a fixed order to find network faults: identify the traffic type, test layer by layer, and use the right tools from inside the cluster. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/debugging-kubernetes-networking/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Kubernetes networking | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/debugging-kubernetes-networking/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Kubernetes networking","description":"Use a fixed order to find network faults: identify the traffic type, test layer by layer, and use the right tools from inside the cluster.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>Debugging Kubernetes networking</h1><p class="lede">Use a fixed order to find network faults: identify the traffic type, test layer by layer, and use the right tools from inside the cluster.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Network faults are easy to chase in circles. A fixed method, working from the symptom to the layer, saves time and works in an exam as well as in production.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Name the traffic type and the exact failing hop</li>
+<li>A layered checklist: DNS, Service, endpoints, pod, policy, node</li>
+<li>Tools: ephemeral debug containers, nicolaka netshoot, tcpdump, conntrack</li>
+<li>Reading conntrack and kube-proxy rules</li>
+<li>A worked sequence</li>
+</ul>
+<h2 id="start-with-the-question">Start with the question</h2>
+<p>Say precisely what fails: from which pod to which name and port, and what error you see. Connection refused means something answered with a reset, usually no listener. A timeout means packets are dropped or lost, so look at policy, routing or the endpoint being gone. Name resolution errors mean DNS. A TLS error is above the network.</p>
+<h2 id="the-layered-order">The layered order</h2>
+<p>Test in this order and stop at the first failure. One, can the client resolve the name. Two, does the Service exist with the right port and selector. Three, does it have ready endpoints. Four, can you reach a pod IP directly, which bypasses the Service. Five, does a policy block the flow. Six, is the node level path healthy: routes, kube-proxy rules, conntrack and MTU.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl <span class="hljs-built_in">exec</span> client -- nslookup web.shop
+kubectl get svc,endpointslices -n shop
+kubectl <span class="hljs-built_in">exec</span> client -- curl -s -m 3 http://10.244.2.9:8080/healthz
+kubectl get networkpolicy -n shop</code></pre></div>
+<h2 id="tools-in-the-cluster">Tools in the cluster</h2>
+<p>A minimal image often has no tools. Use an ephemeral debug container to attach to a running pod, or run a toolbox pod such as netshoot with curl, dig, tcpdump and ss. Debug on the same node as the failing pod when node level behaviour matters.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl debug -it web-1 --image=nicolaka/netshoot --target=app
+kubectl run tools --image=nicolaka/netshoot --restart=Never -- <span class="hljs-built_in">sleep</span> 3600</code></pre></div>
+<h2 id="node-level-checks">Node level checks</h2>
+<p>On the node, <code>ip route</code> shows pod routes, <code>ss -tnp</code> shows listeners, <code>iptables-save | grep KUBE-SVC</code> shows Service chains, and <code>conntrack -S</code> shows table statistics. A full conntrack table or insert failures cause random connection errors under load. UDP DNS traffic is a common victim.</p>
+<h2 id="a-worked-sequence">A worked sequence</h2>
+<p>A pod times out calling <code>cart</code>. Name resolves, the Service has a ClusterIP, endpoints are empty, the selector says app=cart and the pods say app=cart-api. The fix is the selector. If endpoints had been present, the next test would have been a direct call to a pod IP, then policy, then the node. The method is the same each time.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Debugging Kubernetes networking</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Symptom</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">DNS</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Service and endpoints</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Policy and routes</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Node and conntrack</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Symptom to DNS; 2, DNS to Service and endpoints; 3, Service and endpoints to Policy and routes; 4, Policy and routes to Node and conntrack.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Symptom <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Refused or timed out?</dd><dd><span class="dg-k">If it fails or is weak:</span> Vague.</dd></div><div class="dg-item"><dt>DNS <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Name resolves.</dd><dd><span class="dg-k">If it fails or is weak:</span> ndots, CoreDNS.</dd></div><div class="dg-item"><dt>Service and endpoints <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Ports and backends.</dd><dd><span class="dg-k">If it fails or is weak:</span> Selector.</dd></div><div class="dg-item"><dt>Policy and routes <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Allowed and routed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Silent drops.</dd></div><div class="dg-item"><dt>Node and conntrack <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rules and tables.</dd><dd><span class="dg-k">If it fails or is weak:</span> Table full.</dd></div></dl></figure>
+<h2 id="incident-random-resets-under-load">Incident: Random resets under load</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A busy service had random connection failures that no policy or Service change explained.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> conntrack -S | <span class="hljs-built_in">head</span> -3</span><span class="ln out">cpu=0 found=912 invalid=3 insert=4410 insert_failed=1873 drop=1873</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> sysctl net.netfilter.nf_conntrack_max net.netfilter.nf_conntrack_count</span><span class="ln out">net.netfilter.nf_conntrack_max = 131072</span><span class="ln out">net.netfilter.nf_conntrack_count = 131060</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The connection tracking table was full, so new connections were dropped at random. Raising nf_conntrack_max, reducing short lived connections with keepalives and moving DNS to a node local cache fixed the faults. When symptoms are random and load dependent, check node level tables before changing application settings.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping the Service and endpoint checks</li>
+<li>Testing only from a laptop</li>
+<li>Changing several things at once</li>
+<li>Assuming a timeout is the same as a refusal</li>
+<li>Ignoring node level limits such as conntrack</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/debugging-kubernetes-networking">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../ingress-and-the-gateway-api/">Previous: Ingress and the Gateway API</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

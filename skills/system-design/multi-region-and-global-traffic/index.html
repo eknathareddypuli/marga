@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-region design and global traffic | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose between active-passive and active-active, set RTO and RPO, and steer traffic with DNS and anycast without creating new single points. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/multi-region-and-global-traffic/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Multi-region design and global traffic | System design for platform and SRE">
+<meta property="og:description" content="Choose between active-passive and active-active, set RTO and RPO, and steer traffic with DNS and anycast without creating new single points. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/multi-region-and-global-traffic/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Multi-region design and global traffic | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/multi-region-and-global-traffic/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Multi-region design and global traffic","description":"Choose between active-passive and active-active, set RTO and RPO, and steer traffic with DNS and anycast without creating new single points.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Multi-region design and global traffic</h1><p class="lede">Choose between active-passive and active-active, set RTO and RPO, and steer traffic with DNS and anycast without creating new single points.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A second region protects against a region failing. It also doubles the things that can go wrong: data in two places, traffic steering, and a failover path that is rarely used. Multi-region is a trade, and it only helps if you can show it works.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Define RTO and RPO and map them to a pattern</li>
+<li>Compare backup and restore, pilot light, warm standby and active-active</li>
+<li>Handle data across regions</li>
+<li>Steer traffic with DNS, anycast and health checks</li>
+</ul>
+<h2 id="rto-and-rpo">RTO and RPO</h2>
+<p><strong>RTO</strong> (recovery time objective) is how long you can be down. <strong>RPO</strong> (recovery point objective) is how much data you can lose, measured in time. A target of RTO 1 hour and RPO 5 minutes rules out nightly backups alone. State both, per service, with the business owner.</p>
+<h2 id="patterns">Patterns</h2>
+<ul>
+<li><strong>Backup and restore:</strong> hours of RTO, data loss up to the last backup. Cheapest.</li>
+<li><strong>Pilot light:</strong> core data replicated, compute off until needed. Minutes to hours.</li>
+<li><strong>Warm standby:</strong> a scaled-down copy running, scaled up on failover. Minutes.</li>
+<li><strong>Active-active:</strong> both regions serve traffic. Seconds, highest cost and complexity.</li>
+</ul>
+<p>Active-passive is simpler, but the standby is untested by real traffic, so failover often fails when first used. Active-active tests both paths all the time, but writes need an answer: one write region per customer (sticky home region), a store with multi-region writes and a conflict rule, or accept stale reads in the second region. Latency across regions (100 to 200 milliseconds between continents) rules out synchronous writes on user paths.</p>
+<h2 id="data-is-the-hard-part">Data is the hard part</h2>
+<p>Asynchronous replication risks losing the last seconds on failover (RPO above zero). Synchronous across regions costs latency on each write. Pick per dataset. After a failover, decide how to fail back, and how to reconcile writes accepted during the split. Practise it.</p>
+<h2 id="steering-traffic">Steering traffic</h2>
+<ul>
+<li><strong>DNS (GeoDNS, weighted, health-checked):</strong> simple; limited by TTL and caches that ignore it, so failover takes minutes. Keep records low in TTL if you depend on it.</li>
+<li><strong>Anycast:</strong> many locations announce the same IP; routing sends users to a nearby one; a failed site withdraws its route. Fast, but it ties you to routing and can send a user&#39;s packets to different sites mid-connection.</li>
+<li><strong>Global load balancers:</strong> health-check regions and shift traffic.</li>
+</ul>
+<p>Make sure the steering layer is not the single point of failure. The Facebook outage on 4 October 2021 removed routes to its DNS servers, so the name stopped resolving anywhere. Dyn&#39;s DNS attack in 2016 took down many sites that used one DNS provider. Using two independent DNS providers is a standard mitigation. Akamai&#39;s edge DNS bug in 2021 shows a vendor change can fail globally in minutes.</p>
+<h2 id="region-wide-dependencies">Region-wide dependencies</h2>
+<p>Some services are effectively global in one place. A region can be &quot;up&quot; while the identity or control-plane API it needs runs elsewhere. The October 2025 AWS DynamoDB DNS fault in us-east-1 left many AWS services failing for about 15 hours, which shows how much can hang on one regional endpoint. Map which calls leave your region and test with that region blocked.</p>
+<h2 id="prove-it">Prove it</h2>
+<p>Run failover drills on a schedule. Verify capacity: the surviving region must take 100 percent of load (or the load you promise), not 50. Track the time from decision to full traffic and compare it with the RTO.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two regions each run at 60 percent of capacity and you call it active-active for high availability. One region fails. What happens?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The survivor needs 120 percent of its capacity, so it overloads. Active-active at N regions needs headroom so the survivors can absorb the lost share, or load shedding to protect the core.</p><p>Availability is capacity plus design.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A standby that was never exercised. A runbook that depends on the region that failed. DNS caches pinning users to a dead region. Replication lag larger than the RPO. Credentials or configs present only in the primary.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Multi-region design and global traffic fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">RTO and RPO</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Patterns</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Data is the hard part</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Steering traffic</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Region-wide dependencies</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Prove it</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, RTO and RPO to Patterns; 2, Patterns to Data is the hard part; 3, Data is the hard part to Steering traffic; 4, Steering traffic to Region-wide dependencies; 5, Region-wide dependencies to Prove it.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>RTO and RPO <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RTO (recovery time objective) is how long you can be down.</dd><dd><span class="dg-k">If it fails or is weak:</span> A recovery plan hosted on the failing system.</dd></div><div class="dg-item"><dt>Patterns <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Backup and restore: hours of RTO, data loss up to the last backup.</dd><dd><span class="dg-k">If it fails or is weak:</span> A failover path used only in drills.</dd></div><div class="dg-item"><dt>Data is the hard part <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Asynchronous replication risks losing the last seconds on failover (RPO above zero).</dd><dd><span class="dg-k">If it fails or is weak:</span> After a failover, decide how to fail back, and how to reconcile writes accepted during the split.</dd></div><div class="dg-item"><dt>Steering traffic <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> DNS (GeoDNS, weighted, health-checked): simple; limited by TTL and caches that ignore it, so failover takes minutes.</dd><dd><span class="dg-k">If it fails or is weak:</span> One DNS provider.</dd></div><div class="dg-item"><dt>Region-wide dependencies <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Some services are effectively global in one place.</dd><dd><span class="dg-k">If it fails or is weak:</span> No capacity in the surviving region.</dd></div><div class="dg-item"><dt>Prove it <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run failover drills on a schedule. Verify capacity: the surviving region must take 100 percent of load (or the load you promise), not 50.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-name-that-stopped-resolving">Incident: The name that stopped resolving</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A change on the internal backbone withdrew the routes to the company&#39;s DNS servers. The domain stopped resolving and internal tools that used the same network were also unreachable.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short example-social.com NS</span><span class="ln out">;; connection timed out; no servers could be reached</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>traceroute -n 203.0.113.53</span><span class="ln out"> 1  10.0.0.1  0.4 ms</span><span class="ln out"> 2  *</span></code></pre></div>
+<p>The console output is a simulated illustration. In the real 4 October 2021 outage the services were down about six hours; the case file uses Cloudflare&#39;s outside view as its source. The design lesson: keep the means to fix a failure, such as out-of-band access and status communication, off the system that is failing.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a service for 99.99 percent across regions.&quot; Cells in each region, active-active with a home region per customer, health-checked traffic steering with two DNS providers, staged deploys per region, tested failover with survivor capacity, and a clear RPO per dataset.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No capacity in the surviving region</li>
+<li>One DNS provider</li>
+<li>A failover path used only in drills</li>
+<li>A recovery plan hosted on the failing system</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/multi-region-and-global-traffic">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rate-limiting-and-load-shedding/">Previous: Rate limiting, load shedding and admission control</a> <a href="../config-and-control-plane-change-safety/">Next: Configuration and control plane change safety</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

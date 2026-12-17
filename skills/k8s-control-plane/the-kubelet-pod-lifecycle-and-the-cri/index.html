@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The kubelet: pod lifecycle and the container runtime interface | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand what the kubelet does on each node: its sync loop, pod phases and probes, the CRI, CNI and CSI calls, node heartbeats and static pods. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/the-kubelet-pod-lifecycle-and-the-cri/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The kubelet: pod lifecycle and the container runtime interface | Control plane and etcd internals">
+<meta property="og:description" content="Understand what the kubelet does on each node: its sync loop, pod phases and probes, the CRI, CNI and CSI calls, node heartbeats and static pods. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/the-kubelet-pod-lifecycle-and-the-cri/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The kubelet: pod lifecycle and the container runtime interface | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/the-kubelet-pod-lifecycle-and-the-cri/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The kubelet: pod lifecycle and the container runtime interface","description":"Understand what the kubelet does on each node: its sync loop, pod phases and probes, the CRI, CNI and CSI calls, node heartbeats and static pods.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>The kubelet: pod lifecycle and the container runtime interface</h1><p class="lede">Understand what the kubelet does on each node: its sync loop, pod phases and probes, the CRI, CNI and CSI calls, node heartbeats and static pods.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The control plane decides, and the kubelet does. It is the agent on every node that turns pod specifications into running containers and reports what is actually happening. Most node level problems, from pods stuck in ContainerCreating to NotReady nodes, are kubelet problems.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The sync loop and how the kubelet gets its pods</li>
+<li>The CRI, CNI and CSI calls during pod start</li>
+<li>Pod phases, container states and probes</li>
+<li>Node status, heartbeats and eviction</li>
+<li>Static pods and the kubelet configuration</li>
+</ul>
+<h2 id="where-pods-come-from">Where pods come from</h2>
+<p>The kubelet watches the API server for pods bound to its node. It also reads static pod manifests from a local directory and optionally an HTTP source. For each pod it runs a sync loop that compares the desired containers with what the runtime reports and takes action to match.</p>
+<h2 id="starting-a-pod">Starting a pod</h2>
+<p>The kubelet asks the container runtime, through the Container Runtime Interface, to create a pod sandbox. A CNI plugin then sets up the pod network and assigns an IP. Volumes are mounted, with CSI drivers for dynamic storage. Images are pulled, then containers are created and started in order, init containers first. Each step can fail visibly: ContainerCreating with a network or mount event, ImagePullBackOff, or CrashLoopBackOff.</p>
+<h2 id="phases-states-and-probes">Phases, states and probes</h2>
+<p>A pod phase is Pending, Running, Succeeded, Failed or Unknown. Each container is Waiting, Running or Terminated, with a reason. Startup, liveness and readiness probes let the kubelet decide whether to restart a container or whether to include it in service endpoints. A failing readiness probe removes the pod from endpoints without restarting it.</p>
+<h2 id="node-status-and-heartbeats">Node status and heartbeats</h2>
+<p>The kubelet updates the node object conditions such as Ready, MemoryPressure and DiskPressure, and renews a Lease in the kube-node-lease namespace as a cheap heartbeat. If the control plane stops seeing heartbeats for the grace period, the node controller marks the node NotReady and later taints it so pods are evicted. Under pressure the kubelet itself evicts pods, lowest priority and highest overuse first.</p>
+<h2 id="configuration-and-diagnosis">Configuration and diagnosis</h2>
+<p>The kubelet runs as a systemd service on the host, not as a pod. Its settings live in a config file, typically <code>/var/lib/kubelet/config.yaml</code>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">systemctl status kubelet
+journalctl -u kubelet --since <span class="hljs-string">&quot;10 min ago&quot;</span> | <span class="hljs-built_in">tail</span> -20
+crictl ps -a | <span class="hljs-built_in">head</span>
+grep staticPodPath /var/lib/kubelet/config.yaml</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">The kubelet: pod lifecycle and the container runtime interface</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">kubelet</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Container runtime</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">CNI plugin</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">CSI driver</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, API server to kubelet; 2, kubelet to Container runtime; 3, kubelet to CNI plugin; 4, kubelet to CSI driver.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>API server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Source of pods.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unreachable.</dd></div><div class="dg-item"><dt>kubelet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Sync loop.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stopped service.</dd></div><div class="dg-item"><dt>Container runtime <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Creates containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Runtime down.</dd></div><div class="dg-item"><dt>CNI plugin <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Pod network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing config.</dd></div><div class="dg-item"><dt>CSI driver <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Volumes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mount error.</dd></div></dl></figure>
+<h2 id="incident-the-node-that-went-notready-after-a-reboot">Incident: The node that went NotReady after a reboot</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A worker came back from a reboot as NotReady and its pods were rescheduled.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">NAME       STATUS     ROLES    AGE   VERSION</span><span class="ln out">worker-2   NotReady   &lt;none&gt;   90d   v1.35.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl is-active containerd kubelet</span><span class="ln out">active</span><span class="ln out">inactive</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The container runtime started, but the kubelet service was not enabled to start at boot, so no heartbeats reached the control plane. After the grace period the node controller marked the node NotReady and evicted its pods. Starting and enabling the kubelet fixed it. Check the lowest layer first: is the service running, and is it enabled.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Looking in kubectl before checking the kubelet service on a NotReady node</li>
+<li>Forgetting that readiness failures remove endpoints but do not restart</li>
+<li>Confusing the pod phase with the container state</li>
+<li>Editing static pod manifests without a backup</li>
+<li>Not enabling the kubelet and runtime services at boot</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/the-kubelet-pod-lifecycle-and-the-cri">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../controllers-the-reconcile-loop-and-leader-election/">Previous: Controllers: the reconcile loop and leader election</a> <a href="../control-plane-failure-modes-and-diagnosis/">Next: Control plane failure modes and diagnosis</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

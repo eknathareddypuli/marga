@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP boot, iPXE and their failure modes | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Move network boot from slow TFTP to HTTP with UEFI HTTP boot and iPXE, and learn the common failures: DHCP options, certificates, Secure Boot and MTU. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/http-boot-and-ipxe-and-their-failure-modes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="HTTP boot, iPXE and their failure modes | Bare metal and datacenter">
+<meta property="og:description" content="Move network boot from slow TFTP to HTTP with UEFI HTTP boot and iPXE, and learn the common failures: DHCP options, certificates, Secure Boot and MTU. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/http-boot-and-ipxe-and-their-failure-modes/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"HTTP boot, iPXE and their failure modes | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/http-boot-and-ipxe-and-their-failure-modes/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HTTP boot, iPXE and their failure modes","description":"Move network boot from slow TFTP to HTTP with UEFI HTTP boot and iPXE, and learn the common failures: DHCP options, certificates, Secure Boot and MTU.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>HTTP boot, iPXE and their failure modes</h1><p class="lede">Move network boot from slow TFTP to HTTP with UEFI HTTP boot and iPXE, and learn the common failures: DHCP options, certificates, Secure Boot and MTU.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Network boot is how a server with an empty disk starts. The classic way, PXE with TFTP, is simple but slow and fragile. HTTP based boot is faster and easier to secure. This lesson explains the options and how to find the cause when the boot stops.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>PXE, TFTP, UEFI HTTP boot and iPXE compared</li>
+<li>DHCP options that matter</li>
+<li>iPXE scripts and chain loading</li>
+<li>Secure Boot and certificates</li>
+<li>Debugging a boot that stops</li>
+</ul>
+<h2 id="from-pxe-to-http">From PXE to HTTP</h2>
+<p>Classic PXE uses DHCP to find a boot file and TFTP to fetch it. TFTP uses small UDP packets and no connection control, so it is slow and sensitive to loss. <strong>UEFI HTTP boot</strong> lets the firmware fetch a boot file over HTTP using a URL given by DHCP. <strong>iPXE</strong> is a more capable boot loader that supports HTTP and HTTPS, scripts and many network cards. A common design is that firmware loads a small iPXE binary by TFTP or HTTP, and iPXE then loads everything else over HTTP.</p>
+<h2 id="dhcp-options">DHCP options</h2>
+<p>DHCP replies tell the client where to boot from. Important details:</p>
+<ul>
+<li>The <strong>next server</strong> and <strong>boot file name</strong> for PXE, or the <strong>boot URL</strong> for HTTP boot.</li>
+<li>Different files for different client types, because BIOS and UEFI clients, and ARM and x86, need different binaries. DHCP uses the client architecture option to choose.</li>
+<li>When the client is already running iPXE, give it a script URL instead of the iPXE binary, or it will load itself again in a loop.</li>
+</ul>
+<h2 id="an-ipxe-script">An iPXE script</h2>
+<p>A script chooses what to do for each machine, can log and can fall back.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">#!ipxe
+dhcp
+echo Booting ${serial} from ${next-server}
+kernel http://boot.example.net/images/ubuntu/vmlinuz ip=dhcp autoinstall ds=nocloud-net;s=http://boot.example.net/seed/${serial}/
+initrd http://boot.example.net/images/ubuntu/initrd
+boot || goto failed
+:failed
+echo Boot failed, retrying in 30 seconds
+sleep 30
+chain http://boot.example.net/boot.ipxe</code></pre></div>
+<h2 id="secure-boot-and-certificates">Secure Boot and certificates</h2>
+<p>With Secure Boot on, the firmware runs only boot loaders signed by a key it trusts. Standard iPXE builds are not signed by the common vendor keys, so use a signed shim and loader chain or enrol your own key. For HTTPS, the firmware or iPXE must trust the web server&#39;s certificate, so the certificate authority must be built into the iPXE binary or the firmware. An expired or unknown certificate stops the boot with an error that looks like a network problem.</p>
+<h2 id="common-failures">Common failures</h2>
+<ul>
+<li><strong>No DHCP offer.</strong> The VLAN or relay is missing on the switch port.</li>
+<li><strong>Offer received, no file.</strong> Wrong next server or file name, or TFTP blocked.</li>
+<li><strong>File loads but hangs.</strong> Large MTU mismatch, or a slow TFTP.</li>
+<li><strong>Loop.</strong> iPXE chained to the iPXE binary instead of a script.</li>
+<li><strong>Certificate error.</strong> Expired or untrusted certificate, or the clock is wrong because there is no time source at boot.</li>
+<li><strong>Secure Boot violation.</strong> An unsigned loader.</li>
+</ul>
+<p>Capture DHCP traffic on the server&#39;s VLAN, check the web server access log for the request and use the iPXE shell on the console to run commands by hand.</p>
+<h2 id="how-the-parts-fit">How the parts fit</h2>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Network boot chain</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DHCP</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Firmware</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">iPXE</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Kernel and installer</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, DHCP to Firmware; 2, Firmware to iPXE; 3, iPXE to Kernel and installer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>DHCP <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Offer with boot file or URL.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing relay or VLAN.</dd></div><div class="dg-item"><dt>Firmware <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Loads a signed boot loader.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unsigned loader with Secure Boot.</dd></div><div class="dg-item"><dt>iPXE <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Runs a script over HTTP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Loading itself in a loop.</dd></div><div class="dg-item"><dt>Kernel and installer <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Fetched over HTTP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Certificate or MTU problems.</dd></div></dl></figure>
+<h2 id="incident-an-ipxe-boot-that-restarted-forever">Incident: An iPXE boot that restarted forever</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A rack of servers rebooted into the same boot menu repeatedly.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">tail</span> -3 /var/log/nginx/access.log</span><span class="ln out">10.30.4.17 &quot;GET /undionly.kpxe HTTP/1.1&quot; 200 78472</span><span class="ln out">10.30.4.17 &quot;GET /undionly.kpxe HTTP/1.1&quot; 200 78472</span><span class="ln out">10.30.4.17 &quot;GET /undionly.kpxe HTTP/1.1&quot; 200 78472</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The DHCP server sent the iPXE binary to every client, including clients already running iPXE, so each machine loaded iPXE again without reaching the script. The team added a DHCP condition that sends the script URL when the client identifies as iPXE, and the loop ended at once.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Sending the iPXE binary to clients that already run iPXE.</li>
+<li>Using one boot file for both BIOS and UEFI clients.</li>
+<li>Ignoring certificate expiry on the boot server.</li>
+<li>Leaving Secure Boot questions until hardware arrives.</li>
+<li>Having no web access log to read.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/http-boot-and-ipxe-and-their-failure-modes">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../disk-encryption-tpm-and-measured-boot/">Previous: Disk encryption, TPM and measured boot</a> <a href="../bare-metal-kubernetes-cluster-api-metal3-and-talos/">Next: Bare metal Kubernetes: Cluster API, Metal3 and Talos</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

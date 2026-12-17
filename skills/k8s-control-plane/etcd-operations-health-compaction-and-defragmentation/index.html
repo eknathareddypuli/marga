@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>etcd operations: health, compaction and defragmentation | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep etcd healthy: check status and alarms, understand compaction and defragmentation, and recover from a space quota alarm. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-operations-health-compaction-and-defragmentation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="etcd operations: health, compaction and defragmentation | Control plane and etcd internals">
+<meta property="og:description" content="Keep etcd healthy: check status and alarms, understand compaction and defragmentation, and recover from a space quota alarm. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-operations-health-compaction-and-defragmentation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"etcd operations: health, compaction and defragmentation | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-operations-health-compaction-and-defragmentation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"etcd operations: health, compaction and defragmentation","description":"Keep etcd healthy: check status and alarms, understand compaction and defragmentation, and recover from a space quota alarm.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>etcd operations: health, compaction and defragmentation</h1><p class="lede">Keep etcd healthy: check status and alarms, understand compaction and defragmentation, and recover from a space quota alarm.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Most etcd incidents are boring and preventable: a database that grew past its quota, a slow disk, or a member that fell behind. This lesson covers the routine checks and the exact steps to recover from the most common failure, the space quota alarm.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading endpoint status, health and alarms</li>
+<li>Why the database grows and what compaction does</li>
+<li>Defragmentation and when it is safe</li>
+<li>The space quota alarm and how to clear it</li>
+<li>Metrics worth alerting on</li>
+</ul>
+<h2 id="routine-checks">Routine checks</h2>
+<p>Run three commands regularly, with the same endpoint and certificate flags you use for backups. <code>endpoint health</code> tests that each member can commit. <code>endpoint status</code> shows database size, leader and raft index for each member. <code>alarm list</code> shows any active alarm.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">export</span> ETCDCTL_API=3
+E=<span class="hljs-string">&quot;--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key&quot;</span>
+etcdctl <span class="hljs-variable">$E</span> endpoint health
+etcdctl <span class="hljs-variable">$E</span> endpoint status -w table
+etcdctl <span class="hljs-variable">$E</span> alarm list</code></pre></div>
+<h2 id="why-the-database-grows">Why the database grows</h2>
+<p>Because etcd keeps old revisions, the data file grows with every change, and objects that change often, such as leases and events, create many revisions. Compaction discards revisions older than a chosen one. The API server compacts automatically on a schedule, by default every five minutes, so growth normally stays bounded.</p>
+<h2 id="compaction-is-not-defragmentation">Compaction is not defragmentation</h2>
+<p>Compaction marks old revisions as free, but the file on disk does not shrink. Free space inside the file is reused for new data. Defragmentation rewrites the file to give space back to the filesystem. It blocks the member while it runs, so defragment one member at a time, and not the leader first.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">etcdctl <span class="hljs-variable">$E</span> defrag --endpoints=https://127.0.0.1:2379</code></pre></div>
+<h2 id="the-space-quota-alarm">The space quota alarm</h2>
+<p>etcd has a backend quota, 2 GiB by default and commonly raised to 8 GiB. If the data file reaches it, etcd raises a NOSPACE alarm and rejects writes, with the error &quot;mvcc: database space exceeded&quot;. Recovery is: find the current revision, compact to it, defragment each member, then disarm the alarm.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">REV=$(etcdctl <span class="hljs-variable">$E</span> endpoint status -w json | grep -o <span class="hljs-string">&#x27;&quot;revision&quot;:[0-9]*&#x27;</span> | <span class="hljs-built_in">head</span> -1 | <span class="hljs-built_in">cut</span> -d: -f2)
+etcdctl <span class="hljs-variable">$E</span> compact <span class="hljs-variable">$REV</span>
+etcdctl <span class="hljs-variable">$E</span> defrag
+etcdctl <span class="hljs-variable">$E</span> alarm disarm</code></pre></div>
+<h2 id="what-to-alert-on">What to alert on</h2>
+<p>Alert on database size close to the quota, on a rising rate of leader changes, on high wal_fsync and backend_commit latency, and on failed proposals. Also watch the number of objects, since a runaway controller that creates many events or secrets is the usual cause of growth.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">etcd operations: health, compaction and defragmentation</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Health and status</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-store" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Database growth</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Compaction</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Defragmentation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">NOSPACE alarm</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Health and status to Database growth; 2, Database growth to Compaction; 3, Compaction to Defragmentation; 4, Defragmentation to NOSPACE alarm.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Health and status <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Weekly checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipped.</dd></div><div class="dg-item"><dt>Database growth <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Revisions pile up.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hot objects.</dd></div><div class="dg-item"><dt>Compaction <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Frees old revisions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not run.</dd></div><div class="dg-item"><dt>Defragmentation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Returns disk space.</dd><dd><span class="dg-k">If it fails or is weak:</span> Run on all at once.</dd></div><div class="dg-item"><dt>NOSPACE alarm <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Rejects writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not disarmed.</dd></div></dl></figure>
+<h2 id="incident-database-space-exceeded">Incident: Database space exceeded</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Cluster changes started failing with an etcd space error after a noisy controller created millions of events.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl create namespace <span class="hljs-built_in">test</span></span><span class="ln out">Error from server: etcdserver: mvcc: database space exceeded</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>etcdctl alarm list</span><span class="ln out">memberID:8e9e05c52164694d alarm:NOSPACE</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The data file had reached its quota and etcd had gone into protection mode. The team compacted to the current revision, defragmented members one at a time, disarmed the alarm and then fixed the controller that created the events. Raising the quota alone would only have delayed the next alarm. Always find and fix the writer.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Defragmenting every member at once</li>
+<li>Raising the quota without finding the cause</li>
+<li>Forgetting to disarm the alarm after cleaning up</li>
+<li>Not checking health after maintenance</li>
+<li>Ignoring growth until writes fail</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/etcd-operations-health-compaction-and-defragmentation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../etcd-data-model-raft-and-quorum/">Previous: etcd: data model, Raft and quorum</a> <a href="../the-scheduler-filtering-scoring-and-binding/">Next: The scheduler: filtering, scoring and binding</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

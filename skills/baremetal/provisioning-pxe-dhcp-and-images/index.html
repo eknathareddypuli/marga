@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provisioning: PXE, DHCP and images | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow a new server from power-on to a running operating system with PXE, DHCP, TFTP and an automated install, and learn why each step can fail. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/provisioning-pxe-dhcp-and-images/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Provisioning: PXE, DHCP and images | Bare metal and datacenter">
+<meta property="og:description" content="Follow a new server from power-on to a running operating system with PXE, DHCP, TFTP and an automated install, and learn why each step can fail. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/provisioning-pxe-dhcp-and-images/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Provisioning: PXE, DHCP and images | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/provisioning-pxe-dhcp-and-images/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Provisioning: PXE, DHCP and images","description":"Follow a new server from power-on to a running operating system with PXE, DHCP, TFTP and an automated install, and learn why each step can fail.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>Provisioning: PXE, DHCP and images</h1><p class="lede">Follow a new server from power-on to a running operating system with PXE, DHCP, TFTP and an automated install, and learn why each step can fail.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A new server arrives with empty disks. Nobody wants to install an operating system on a hundred machines by hand. Provisioning means the machine installs itself over the network, the same way every time.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The boot chain: DHCP, TFTP or HTTP, a boot loader, an installer</li>
+<li>What a kickstart, preseed or cloud-init file does</li>
+<li>Image based provisioning compared with installing from packages</li>
+<li>Tools that manage the process: MAAS, Ironic and Foreman</li>
+</ul>
+<h2 id="the-boot-chain">The boot chain</h2>
+<ol>
+<li>The server powers on and its network card sends a <strong>DHCP</strong> request. The BIOS or UEFI was set to try the network first.</li>
+<li>The DHCP server answers with an IP address, plus two extra pieces of information: <code>next-server</code> (where the boot files are) and <code>filename</code> (which file to load).</li>
+<li>The server fetches the boot loader (for example <code>pxelinux.0</code> or <code>grubx64.efi</code>) over <strong>TFTP</strong>. Modern setups chain to <strong>iPXE</strong>, which can use HTTP and is much faster.</li>
+<li>The boot loader loads a kernel and an initial ramdisk and starts an installer.</li>
+<li>The installer reads an <strong>answer file</strong> and installs without asking questions, then reboots from disk.</li>
+</ol>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> journalctl -u dnsmasq -n 4</span><span class="ln out">dnsmasq-dhcp: DHCPDISCOVER(eth0) 3c:ec:ef:12:34:56</span><span class="ln out">dnsmasq-dhcp: DHCPOFFER(eth0) 10.20.1.77 3c:ec:ef:12:34:56</span><span class="ln out">dnsmasq-tftp: sent /srv/tftp/grubx64.efi to 10.20.1.77</span><span class="ln out">dnsmasq-tftp: file /srv/tftp/grub.cfg-3c:ec:ef:12:34:56 not found</span></code></pre></div>
+<p>The last line is normal: the loader first looks for a config file named after its own MAC address, then falls back to a default.</p>
+<h2 id="the-answer-file">The answer file</h2>
+<ul>
+<li><strong>Kickstart</strong> (Red Hat family), <strong>preseed</strong> (Debian) and <strong>autoinstall</strong> (Ubuntu) describe disks, packages, users and network.</li>
+<li><strong>cloud-init</strong> runs on first boot and sets the hostname, keys and extra setup.</li>
+</ul>
+<p>A good rule: the installer makes the machine generic, and configuration management (Ansible, Puppet) makes it specific. That way, rebuilding is safe and repeatable.</p>
+<h2 id="images-instead-of-installs">Images instead of installs</h2>
+<p>Installing packages on every machine is slow and each one drifts. <strong>Image based</strong> provisioning writes a prepared disk image to the machine, then lets cloud-init personalise it. It is faster and every node starts identical. OpenStack Ironic and MAAS both work this way.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><strong>MAAS</strong> (Canonical) discovers machines, controls power through the BMC and deploys images.</li>
+<li><strong>OpenStack Ironic</strong> makes bare metal servers look like cloud instances.</li>
+<li><strong>Foreman</strong> with Katello manages Red Hat style installs and patching.</li>
+</ul>
+<p>All of them rest on the same chain, so when one fails you debug DHCP, then TFTP or HTTP, then the loader, then the installer.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A new server PXE boots but never reaches the installer. It shows &quot;No bootable device&quot;.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># reinstall the operating system from a USB stick in the datacentre
+# and skip finding out why PXE failed</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code># works once, but the next ten servers fail the same way
+# the DHCP config still has the wrong next-server</code></pre><p class="wp-why"><strong>Why it fails.</strong> Installing by hand hides the fault. The cause is in the DHCP answer, which every other new server also receives. Fixing one machine leaves the process broken.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>sudo journalctl -u dnsmasq -n 20
+grep -E &quot;next-server|filename|dhcp-boot&quot; /etc/dnsmasq.conf
+sudo systemctl restart dnsmasq</code></pre><p>Watch the DHCP log while the server boots. If there is an offer but no TFTP transfer, the next-server address or the file name is wrong.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Provisioning: PXE, DHCP and images fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The boot chain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The answer file</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Images instead of installs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tools</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The boot chain to The answer file; 2, The answer file to Images instead of installs; 3, Images instead of installs to Tools.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The boot chain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The server powers on and its network card sends a DHCP request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving network boot first on machines in service.</dd></div><div class="dg-item"><dt>The answer file <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Kickstart (Red Hat family), preseed (Debian) and autoinstall (Ubuntu) describe disks, packages, users and network.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting settings inside the install image instead of in cloud-init or configuration management.</dd></div><div class="dg-item"><dt>Images instead of installs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Installing packages on every machine is slow and each one drifts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running a single provisioning server that is itself unavailable when you need it.</dd></div><div class="dg-item"><dt>Tools <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> MAAS (Canonical) discovers machines, controls power through the BMC and deploys images.</dd><dd><span class="dg-k">If it fails or is weak:</span> Having no DHCP log to read when PXE fails.</dd></div></dl></figure>
+<h2 id="incident-every-new-node-booted-into-a-reinstall">Incident: Every new node booted into a reinstall</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After an upgrade, nodes that were already in service rebooted into the installer and wiped themselves.</p>
+</aside>
+<p>The boot order on those servers was network first. Normally the PXE server answered only unknown machines. After the change, it answered every machine, so a routine reboot ran the installer again. The fix was to answer only machines marked &quot;to be built&quot;, and to set the disk first in the boot order once a machine is deployed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Leaving network boot first on machines in service</li>
+<li>Putting settings inside the install image instead of in cloud-init or configuration management</li>
+<li>Having no DHCP log to read when PXE fails</li>
+<li>Running a single provisioning server that is itself unavailable when you need it</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/provisioning-pxe-dhcp-and-images">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../servers-racks-and-remote-management/">Previous: Servers, racks and remote management</a> <a href="../disks-raid-firmware-and-burn-in/">Next: Disks, RAID, firmware and burn-in</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

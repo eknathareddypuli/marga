@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operating a fleet: failures, lifecycle and capacity | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Diagnose common hardware failures, plan the life of a server from rack to retirement, and keep enough spare capacity and parts. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/operating-a-fleet-failures-lifecycle-and-capacity/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Operating a fleet: failures, lifecycle and capacity | Bare metal and datacenter">
+<meta property="og:description" content="Diagnose common hardware failures, plan the life of a server from rack to retirement, and keep enough spare capacity and parts. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/operating-a-fleet-failures-lifecycle-and-capacity/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Operating a fleet: failures, lifecycle and capacity | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/operating-a-fleet-failures-lifecycle-and-capacity/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Operating a fleet: failures, lifecycle and capacity","description":"Diagnose common hardware failures, plan the life of a server from rack to retirement, and keep enough spare capacity and parts.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>Operating a fleet: failures, lifecycle and capacity</h1><p class="lede">Diagnose common hardware failures, plan the life of a server from rack to retirement, and keep enough spare capacity and parts.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>With hundreds of servers, hardware failure is routine, not exceptional. Operating bare metal well means finding faults quickly, replacing parts safely and planning ahead.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading hardware events: ECC memory, disks, fans, power</li>
+<li>A repeatable method for a sick server</li>
+<li>The lifecycle: receive, rack, provision, run, repair, retire</li>
+<li>Spares, warranty and capacity</li>
+<li>How bare metal and the cloud differ in who fixes what</li>
+</ul>
+<h2 id="common-hardware-failures">Common hardware failures</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Sign</th>
+<th>Likely cause</th>
+<th>First check</th>
+</tr>
+</thead><tbody><tr>
+<td>Random reboots</td>
+<td>Failing memory or power supply</td>
+<td>BMC event log</td>
+</tr>
+<tr>
+<td>Correctable ECC errors</td>
+<td>A DIMM starting to fail</td>
+<td>Which slot, how often</td>
+</tr>
+<tr>
+<td>Slow disk, many retries</td>
+<td>Disk with bad sectors</td>
+<td><code>smartctl -a</code></td>
+</tr>
+<tr>
+<td>Fan or temperature alarms</td>
+<td>Failed fan, blocked airflow</td>
+<td><code>ipmitool sensor list</code></td>
+</tr>
+<tr>
+<td>Network errors</td>
+<td>Bad cable, optic or port</td>
+<td><code>ip -s link</code>, switch counters</td>
+</tr>
+</tbody></table></div>
+<p><strong>ECC memory</strong> corrects single-bit errors silently. A few correctable errors are normal. A DIMM that keeps reporting them is likely to produce an <strong>uncorrectable</strong> error soon, which crashes the machine. Replace it at the first maintenance window.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ipmitool sel elist | grep -i ecc</span><span class="ln out"> 3 | 11/02/2026 | 03:14:22 | Memory #0x87 | Correctable ECC | Asserted</span><span class="ln out"> 4 | 11/02/2026 | 03:41:09 | Memory #0x87 | Correctable ECC | Asserted</span><span class="ln out"> 5 | 11/02/2026 | 04:02:55 | Memory #0x87 | Correctable ECC | Asserted</span></code></pre></div>
+<p>The same sensor three times in an hour points at one DIMM slot.</p>
+<h2 id="a-method-for-a-sick-server">A method for a sick server</h2>
+<ol>
+<li><strong>Drain</strong> it: move workloads away so repair is safe.</li>
+<li><strong>Read</strong> the evidence: BMC log, SMART, kernel log, switch counters.</li>
+<li><strong>Decide</strong> the part: do not swap parts at random.</li>
+<li><strong>Replace</strong> one thing, then test.</li>
+<li><strong>Record</strong> it, so a repeat failure on the same machine shows up.</li>
+<li>Return it to service only after it passes a short burn-in.</li>
+</ol>
+<h2 id="lifecycle">Lifecycle</h2>
+<p>A server goes through receiving (check against the order and asset tag), racking, provisioning, service, repair and retirement. Retirement includes <strong>wiping disks securely</strong> and removing the machine from inventory, monitoring, DNS and the configuration database. Forgotten machines keep drawing power and keep old credentials alive.</p>
+<h2 id="spares-and-warranty">Spares and warranty</h2>
+<ul>
+<li>Keep spare drives, DIMMs, power supplies and cables on site, since shipping can take days.</li>
+<li>Know the warranty terms. Vendors usually ship the part but you replace it, unless you buy on-site service.</li>
+<li>Track <strong>mean time between failures</strong> across your fleet. If one batch fails faster, ask the vendor early.</li>
+</ul>
+<h2 id="capacity">Capacity</h2>
+<p>Plan for losing a rack and a feed. Leave room so that when machines are out for repair, the rest still carry the load. Order lead times for hardware can be weeks or months, so plan quarters ahead, not days.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> A server crashes about once a week. Stop the crashes.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># reboot it each time and replace the disk &quot;just in case&quot;
+sudo reboot</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ ipmitool sel elist | grep -c ECC
+214
+# the disk change changes nothing, the crashes continue</code></pre><p class="wp-why"><strong>Why it fails.</strong> Rebooting clears the symptom and the disk was never the cause. The event log shows hundreds of correctable memory errors from one slot. The fault was a DIMM that grew worse until it caused an uncorrectable error.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>ipmitool sel elist | grep -i memory
+# note the slot, drain the host, replace that DIMM, run a memory test
+ipmitool sel clear</code></pre><p>Use the evidence the hardware already collects. Replace the part it points to, and clear the log only after you have saved it.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Operating a fleet: failures, lifecycle and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Common hardware failures</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">A method for a sick server</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Lifecycle</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Spares and warranty</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Capacity</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Common hardware failures to A method for a sick server; 2, A method for a sick server to Lifecycle; 3, Lifecycle to Spares and warranty; 4, Spares and warranty to Capacity.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Common hardware failures <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> ECC memory corrects single-bit errors silently.</dd><dd><span class="dg-k">If it fails or is weak:</span> Replacing parts at random.</dd></div><div class="dg-item"><dt>A method for a sick server <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Drain it: move workloads away so repair is safe.</dd><dd><span class="dg-k">If it fails or is weak:</span> Decide the part: do not swap parts at random.</dd></div><div class="dg-item"><dt>Lifecycle <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A server goes through receiving (check against the order and asset tag), racking, provisioning, service, repair and retirement.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting to wipe disks and remove retired servers from inventory.</dd></div><div class="dg-item"><dt>Spares and warranty <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep spare drives, DIMMs, power supplies and cables on site, since shipping can take days.</dd><dd><span class="dg-k">If it fails or is weak:</span> Having no spares and waiting days for a cable.</dd></div><div class="dg-item"><dt>Capacity <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Plan for losing a rack and a feed. Leave room so that when machines are out for repair, the rest still carry the load.</dd><dd><span class="dg-k">If it fails or is weak:</span> Updating firmware everywhere at once.</dd></div></dl></figure>
+<h2 id="incident-a-fleet-wide-reboot-loop-after-a-firmware-update">Incident: A fleet-wide reboot loop after a firmware update</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a firmware update across 120 servers, 30 would not come back.</p>
+</aside>
+<p>The update was pushed to every host at once. A batch with an older BMC version needed an intermediate firmware first, and without it the BMC hung. With no BMC, the team had to visit the datacentre. Afterwards updates went in waves of five, starting with one canary, with a check that each host was healthy before the next wave.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Replacing parts at random</li>
+<li>Updating firmware everywhere at once</li>
+<li>Forgetting to wipe disks and remove retired servers from inventory</li>
+<li>Having no spares and waiting days for a cable</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/operating-a-fleet-failures-lifecycle-and-capacity">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../datacenter-networking-leaf-spine-and-bonding/">Previous: Datacenter networking: leaf-spine and bonding</a> <a href="../bmc-ipmi-and-redfish-automation/">Next: BMC, IPMI and Redfish automation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

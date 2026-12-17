@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk encryption, TPM and measured boot | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect data at rest on servers with disk encryption, store keys safely with a TPM and network unlock, and prove what booted with measured boot and attestation. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/disk-encryption-tpm-and-measured-boot/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Disk encryption, TPM and measured boot | Bare metal and datacenter">
+<meta property="og:description" content="Protect data at rest on servers with disk encryption, store keys safely with a TPM and network unlock, and prove what booted with measured boot and attestation. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/disk-encryption-tpm-and-measured-boot/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Disk encryption, TPM and measured boot | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/disk-encryption-tpm-and-measured-boot/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Disk encryption, TPM and measured boot","description":"Protect data at rest on servers with disk encryption, store keys safely with a TPM and network unlock, and prove what booted with measured boot and attestation.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>Disk encryption, TPM and measured boot</h1><p class="lede">Protect data at rest on servers with disk encryption, store keys safely with a TPM and network unlock, and prove what booted with measured boot and attestation.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Servers hold data, and disks leave the datacentre when they fail, are replaced or are stolen. Encryption makes lost disks harmless. This lesson explains how to encrypt server disks without needing someone at the console, and how measured boot lets you check that a machine started in a trusted state.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why encrypt disks on servers</li>
+<li>LUKS and what it protects</li>
+<li>Unlocking without a person: TPM and network binding</li>
+<li>Measured boot and attestation</li>
+<li>Key recovery and destruction</li>
+</ul>
+<h2 id="what-disk-encryption-protects">What disk encryption protects</h2>
+<p>Full disk or volume encryption protects data when the disk is not in the machine: a failed drive sent for replacement, a stolen server, a spare that is resold. It does not protect against someone who is logged in to a running machine, because the disk is unlocked while it runs. It also does not replace access control or application encryption.</p>
+<h2 id="luks">LUKS</h2>
+<p>On Linux, LUKS is the standard format for encrypted volumes. A volume has a master key, protected by one or more key slots, each unlocked by a passphrase, a key file or a hardware or network source. Multiple slots allow a recovery passphrase to be stored safely apart from the normal unlock method.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cryptsetup luksFormat /dev/sdb
+cryptsetup open /dev/sdb data
+mkfs.ext4 /dev/mapper/data</code></pre></div>
+<h2 id="unlock-without-a-person">Unlock without a person</h2>
+<p>A server in a datacentre must be able to reboot at 3 a.m. without someone typing a passphrase. Two common ways:</p>
+<ul>
+<li><strong>TPM binding.</strong> A <strong>TPM</strong> is a chip on the board that can seal a key so that it is released only when the boot measurements match expected values. If someone changes the firmware or boot loader, the key is not released.</li>
+<li><strong>Network binding.</strong> With Clevis and Tang, the server obtains its key by contacting a key server on a trusted network. A stolen disk or server outside that network cannot unlock.</li>
+</ul>
+<p>Many teams combine both, so a machine unlocks only if it is both in the right place and in the right state.</p>
+<h2 id="measured-boot-and-attestation">Measured boot and attestation</h2>
+<p>During boot, each stage measures the next, firmware, boot loader and kernel, and stores a hash in the TPM&#39;s registers. Secure Boot blocks unsigned code. Measured boot records what actually ran, and a remote <strong>attestation</strong> service can ask the TPM for a signed report and compare it with a known good list. A cluster can then refuse to admit a node whose measurements are unexpected, which helps detect a modified boot loader or firmware.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Measured boot and attestation</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Firmware</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Boot loader</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Kernel</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Attestation</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Firmware to Boot loader; 2, Boot loader to Kernel; 3, Kernel to Attestation.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Firmware <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Measures the boot loader into the TPM.</dd><dd><span class="dg-k">If it fails or is weak:</span> Outdated firmware.</dd></div><div class="dg-item"><dt>Boot loader <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Measures the kernel and settings.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unsigned loaders.</dd></div><div class="dg-item"><dt>Kernel <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Starts with a known configuration.</dd><dd><span class="dg-k">If it fails or is weak:</span> Changed command line.</dd></div><div class="dg-item"><dt>Attestation <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> A service compares the signed report with known good values.</dd><dd><span class="dg-k">If it fails or is weak:</span> No policy for failures.</dd></div></dl></figure>
+<h2 id="recovery-and-destruction">Recovery and destruction</h2>
+<p>Plan for lost keys. Keep a recovery passphrase in a secure vault, separate from the server, and test that it works. When decommissioning, you can destroy the data fast by erasing the key slots, a technique called crypto erase, though you should still follow your disk wipe policy for assurance. Firmware or hardware changes can change measurements, so update expected values as part of planned maintenance.</p>
+<h2 id="incident-a-disk-for-sale-with-customer-files">Incident: A disk for sale with customer files</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A replaced drive was found readable outside the company.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>lsblk -f /dev/sdb</span><span class="ln out">NAME FSTYPE LABEL UUID MOUNTPOINT</span><span class="ln out">sdb  ext4         3e1a9f0c-77d2-4c1e-9d0a-aa31d4b0c2f1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>cryptsetup isLuks /dev/sdb; <span class="hljs-built_in">echo</span> $?</span><span class="ln out">1</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The drive held a plain filesystem, so anyone could mount it. Encryption had been skipped because the team believed every reboot would need a person. After the incident they used LUKS with TPM and Tang binding, stored recovery passphrases in a vault and made encryption a requirement in the image and provisioning checks.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping encryption because of fear of manual unlock.</li>
+<li>Storing recovery passphrases on the same server.</li>
+<li>Assuming encryption protects a running, logged in machine.</li>
+<li>Binding keys to measurements and then updating firmware with no plan.</li>
+<li>Never testing the recovery passphrase.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/disk-encryption-tpm-and-measured-boot">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../tinkerbell-and-foreman-alternatives-to-maas-and-ironic/">Previous: Tinkerbell and Foreman: alternatives to MAAS and Ironic</a> <a href="../http-boot-and-ipxe-and-their-failure-modes/">Next: HTTP boot, iPXE and their failure modes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

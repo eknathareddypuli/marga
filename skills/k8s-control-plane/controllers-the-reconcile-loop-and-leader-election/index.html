@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controllers: the reconcile loop and leader election | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn how controllers drive the cluster toward the desired state with informers, work queues and reconcile loops, and how leader election keeps one active copy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/controllers-the-reconcile-loop-and-leader-election/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Controllers: the reconcile loop and leader election | Control plane and etcd internals">
+<meta property="og:description" content="Learn how controllers drive the cluster toward the desired state with informers, work queues and reconcile loops, and how leader election keeps one active copy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/controllers-the-reconcile-loop-and-leader-election/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Controllers: the reconcile loop and leader election | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/controllers-the-reconcile-loop-and-leader-election/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Controllers: the reconcile loop and leader election","description":"Learn how controllers drive the cluster toward the desired state with informers, work queues and reconcile loops, and how leader election keeps one active copy.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>Controllers: the reconcile loop and leader election</h1><p class="lede">Learn how controllers drive the cluster toward the desired state with informers, work queues and reconcile loops, and how leader election keeps one active copy.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes is a set of control loops. You declare what you want, and controllers keep comparing it with what exists and acting on the difference. When something does not scale, restart or clean up, the explanation is almost always in a controller, so it is worth knowing how they work.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The observe, compare, act loop and level-triggered design</li>
+<li>Informers, caches and work queues</li>
+<li>The built-in controllers and the controller manager</li>
+<li>Owner references and garbage collection</li>
+<li>Leader election with Leases</li>
+</ul>
+<h2 id="level-triggered-control">Level-triggered control</h2>
+<p>A controller does not react to each event as a command. It reads the current desired state and the current actual state and acts to close the gap. If it misses an event or restarts, it simply looks again, so the system recovers by design. This is why Kubernetes objects have a spec for what you want and a status for what exists.</p>
+<h2 id="informers-and-work-queues">Informers and work queues</h2>
+<p>A controller uses an informer to list and watch a resource type and keep a local cache. Changes put the object key into a rate limited work queue. A worker takes a key, reads the object from the cache, reconciles, and either finishes or requeues with backoff. Using the cache keeps load off the API server.</p>
+<h2 id="the-controller-manager">The controller manager</h2>
+<p>The kube-controller-manager runs many controllers in one process: the Deployment, ReplicaSet, Job, Node, Endpoints and ServiceAccount controllers, among others. A Deployment controller creates ReplicaSets, a ReplicaSet controller creates pods, and so on, so a single scale request fans out through several loops. The cloud-controller-manager does the same for cloud specific resources such as load balancers and node lifecycle.</p>
+<h2 id="owner-references-and-garbage-collection">Owner references and garbage collection</h2>
+<p>Objects created by a controller carry an ownerReference to their parent. When the parent is deleted, the garbage collector deletes dependents, in background by default or foreground if requested. That is why deleting a Deployment removes its pods, and why an orphaned object may point to an owner that no longer exists.</p>
+<h2 id="leader-election">Leader election</h2>
+<p>Control plane components usually run more than one copy for availability, but only one controller manager or scheduler may act at a time. Each copy tries to hold a Lease object in kube-system, renewing it before it expires. The holder is the leader. If it stops renewing, another copy takes over after the lease duration.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get lease -n kube-system kube-controller-manager -o jsonpath=<span class="hljs-string">&#x27;{.spec.holderIdentity}{&quot;\n&quot;}&#x27;</span>
+kubectl get lease -n kube-system</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Controllers: the reconcile loop and leader election</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Desired state</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Informer cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Work queue</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Reconcile</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Act via API</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Desired state to Informer cache; 2, Informer cache to Work queue; 3, Work queue to Reconcile; 4, Reconcile to Act via API.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Desired state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Written by users.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong spec.</dd></div><div class="dg-item"><dt>Informer cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Watches and caches.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale cache.</dd></div><div class="dg-item"><dt>Work queue <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rate limited keys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hot loop.</dd></div><div class="dg-item"><dt>Reconcile <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Closes the gap.</dd><dd><span class="dg-k">If it fails or is weak:</span> Error loops.</dd></div><div class="dg-item"><dt>Act via API <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Creates or deletes objects.</dd><dd><span class="dg-k">If it fails or is weak:</span> Permission denied.</dd></div></dl></figure>
+<h2 id="incident-leader-flapping-on-a-loaded-control-plane">Incident: Leader flapping on a loaded control plane</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The controller manager kept changing leaders, and deployments scaled slowly.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get lease -n kube-system kube-controller-manager -o jsonpath=<span class="hljs-string">&#x27;{.spec.leaseTransitions}&#x27;</span></span><span class="ln out">187</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs -n kube-system -l component=kube-controller-manager --<span class="hljs-built_in">tail</span>=3</span><span class="ln out">E1114 08:12:01 leaderelection.go:332] error retrieving resource lock kube-system/kube-controller-manager: context deadline exceeded</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The active controller could not renew its Lease because API requests to the server were slow, so it lost leadership, and another copy had to start its caches before acting. Each transition delayed reconciliation. The cause was an overloaded API server with a slow etcd disk. Fixing the storage latency stopped the flapping. Leader election problems usually point to slow API or etcd rather than a bug in the controller.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Expecting controllers to act on a single event rather than on state</li>
+<li>Editing a ReplicaSet owned by a Deployment and expecting it to stick</li>
+<li>Ignoring leaseTransitions as a health signal</li>
+<li>Deleting an owner without checking the dependents</li>
+<li>Running controllers that write every second without backoff</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/controllers-the-reconcile-loop-and-leader-election">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-scheduler-filtering-scoring-and-binding/">Previous: The scheduler: filtering, scoring and binding</a> <a href="../the-kubelet-pod-lifecycle-and-the-cri/">Next: The kubelet: pod lifecycle and the container runtime interface</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

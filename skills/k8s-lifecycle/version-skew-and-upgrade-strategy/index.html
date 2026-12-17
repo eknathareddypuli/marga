@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version skew and upgrade strategy | Cluster lifecycle and HA | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn the supported version skew rules and plan upgrades one minor version at a time with checks before, during and after each step. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-lifecycle/version-skew-and-upgrade-strategy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Version skew and upgrade strategy | Cluster lifecycle and HA">
+<meta property="og:description" content="Learn the supported version skew rules and plan upgrades one minor version at a time with checks before, during and after each step. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-lifecycle/version-skew-and-upgrade-strategy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Version skew and upgrade strategy | Cluster lifecycle and HA","item":"https://marga.eknathalabs.com/skills/k8s-lifecycle/version-skew-and-upgrade-strategy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Version skew and upgrade strategy","description":"Learn the supported version skew rules and plan upgrades one minor version at a time with checks before, during and after each step.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cluster lifecycle and HA","url":"https://marga.eknathalabs.com/skills/k8s-lifecycle/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cluster lifecycle and HA</a></p><h1>Version skew and upgrade strategy</h1><p class="lede">Learn the supported version skew rules and plan upgrades one minor version at a time with checks before, during and after each step.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Kubernetes releases a minor version about every four months, and each is supported for roughly a year. Staying inside the support window means upgrading regularly, and upgrading safely means respecting the skew rules between components.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Supported version skew between components</li>
+<li>Why skipping minor versions is not allowed</li>
+<li>The upgrade order</li>
+<li>Pre-flight checks: deprecations, add-ons, backups</li>
+<li>In-place and replace strategies</li>
+</ul>
+<h2 id="skew-rules">Skew rules</h2>
+<p>The API server is the reference. The controller manager and scheduler may be at most one minor version older than the API server. Kubelets may be up to three minor versions older in recent releases, never newer. kubectl may be one minor version newer or older. kube-proxy must match the kubelet on its node. Check the current policy for your version, since the numbers have changed over time.</p>
+<h2 id="one-minor-at-a-time">One minor at a time</h2>
+<p>A cluster must move through each minor version in turn. Upgrading from 1.35 to 1.37 means 1.35 to 1.36, then 1.36 to 1.37. Patch versions can be skipped within a minor. The reason is that API conversion and storage migrations are tested only between adjacent versions.</p>
+<h2 id="the-order">The order</h2>
+<p>Upgrade the control plane first, one node at a time, then the workers. On the first control plane node run <code>kubeadm upgrade plan</code> and <code>kubeadm upgrade apply</code>. On other control plane nodes run <code>kubeadm upgrade node</code>. For every node, drain it, upgrade the kubelet and kubectl packages, restart the kubelet and uncordon.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sudo</span> kubeadm upgrade plan
+<span class="hljs-built_in">sudo</span> kubeadm upgrade apply v1.37.3
+kubectl drain cp2 --ignore-daemonsets --delete-emptydir-data
+<span class="hljs-built_in">sudo</span> systemctl daemon-reload &amp;&amp; <span class="hljs-built_in">sudo</span> systemctl restart kubelet
+kubectl uncordon cp2</code></pre></div>
+<h2 id="before-you-start">Before you start</h2>
+<p>Read the release notes for deprecations and removed APIs. Run a tool such as kubent or pluto, or check apiserver_requested_deprecated_apis, to find manifests that use APIs about to be removed. Confirm that add-ons, the CNI plugin, ingress controller and operators support the target version. Take an etcd snapshot. Check that PodDisruptionBudgets will not block draining.</p>
+<h2 id="in-place-or-replace">In place or replace</h2>
+<p>In place upgrades update the existing nodes, as above. The replace strategy builds new nodes at the new version, joins them, drains the old ones and deletes them. Replacement is cleaner for workers, especially with autoscaling groups or Cluster API, and gives a fast rollback because the old nodes still exist until you remove them. Control plane nodes with etcd data are usually upgraded in place or replaced one at a time with care.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Version skew and upgrade strategy</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Plan and backup</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Control plane</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Workers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Add-ons</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Verify</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Plan and backup to Control plane; 2, Control plane to Workers; 3, Workers to Add-ons; 4, Add-ons to Verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Plan and backup <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Release notes and snapshot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipped.</dd></div><div class="dg-item"><dt>Control plane <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> One node at a time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skew breach.</dd></div><div class="dg-item"><dt>Workers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Drain, upgrade, uncordon.</dd><dd><span class="dg-k">If it fails or is weak:</span> PDB blocks.</dd></div><div class="dg-item"><dt>Add-ons <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Match versions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Incompatible CNI.</dd></div><div class="dg-item"><dt>Verify <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Nodes and workloads.</dd><dd><span class="dg-k">If it fails or is weak:</span> No smoke test.</dd></div></dl></figure>
+<h2 id="incident-a-removed-api-found-after-the-upgrade">Incident: A removed API found after the upgrade</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After an upgrade a deployment pipeline began failing on every apply.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl apply -f ingress.yaml</span><span class="ln out">error: resource mapping not found for name: &quot;web&quot; namespace: &quot;shop&quot; from &quot;ingress.yaml&quot;: no matches for kind &quot;Ingress&quot; in version &quot;extensions/v1beta1&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl api-versions | grep networking</span><span class="ln out">networking.k8s.io/v1</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The manifests still used an API version that had been removed several releases earlier, and the upgrade finally crossed the removal. Scanning manifests and live objects for deprecated APIs before the upgrade would have shown it. Fix the manifests, then add the scan to the release checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping a minor version</li>
+<li>Upgrading workers before the control plane</li>
+<li>Draining without checking PodDisruptionBudgets</li>
+<li>Upgrading without a snapshot</li>
+<li>Ignoring add-on compatibility</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-lifecycle/version-skew-and-upgrade-strategy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-lifecycle">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../certificates-pki-expiry-and-rotation/">Previous: Certificates: PKI, expiry and rotation</a> <a href="../node-lifecycle-joining-draining-and-replacing/">Next: Node lifecycle: joining, draining and replacing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

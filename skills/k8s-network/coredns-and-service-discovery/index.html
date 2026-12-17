@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoreDNS and service discovery | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how pods resolve names, how resolv.conf, ndots and search domains behave, how CoreDNS is configured, and how to tune and debug it. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/coredns-and-service-discovery/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="CoreDNS and service discovery | Kubernetes networking deep dive">
+<meta property="og:description" content="Understand how pods resolve names, how resolv.conf, ndots and search domains behave, how CoreDNS is configured, and how to tune and debug it. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/coredns-and-service-discovery/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"CoreDNS and service discovery | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/coredns-and-service-discovery/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CoreDNS and service discovery","description":"Understand how pods resolve names, how resolv.conf, ndots and search domains behave, how CoreDNS is configured, and how to tune and debug it.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>CoreDNS and service discovery</h1><p class="lede">Understand how pods resolve names, how resolv.conf, ndots and search domains behave, how CoreDNS is configured, and how to tune and debug it.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Almost every request in a cluster starts with a DNS lookup. DNS faults look like network faults, and slow DNS looks like slow applications. A clear picture of how names resolve removes a lot of guesswork.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Service and pod DNS names</li>
+<li>What is in a pod resolv.conf and why ndots matters</li>
+<li>The CoreDNS Corefile and plugins</li>
+<li>Scaling and caching</li>
+<li>Debugging resolution</li>
+</ul>
+<h2 id="names">Names</h2>
+<p>A Service named web in namespace shop has the name <code>web.shop.svc.cluster.local</code>. Pods in the same namespace can use just <code>web</code>, and from other namespaces <code>web.shop</code>. Headless Services also publish per pod names. SRV records carry ports. Pods have IP based names that are rarely used.</p>
+<h2 id="resolv-conf-and-ndots">resolv.conf and ndots</h2>
+<p>The kubelet writes each pod resolv.conf with the cluster DNS Service IP as nameserver, a search list such as <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>, and <code>options ndots:5</code>. A name with fewer than five dots is tried with each search suffix first, so a lookup for <code>api.example.com</code> makes several failing queries before the real one. Using a fully qualified name with a trailing dot, or lowering ndots in the pod spec, cuts that traffic.</p>
+<h2 id="the-corefile">The Corefile</h2>
+<p>CoreDNS runs as a Deployment in kube-system, behind the kube-dns Service. The Service keeps that name for compatibility. The old kube-dns server program is deprecated, and clusters that still run it should move to CoreDNS before Kubernetes 1.40. Its configuration is the Corefile in a ConfigMap, built from plugins. The kubernetes plugin answers cluster names from the API. The forward plugin sends other names to upstream resolvers. The cache plugin caches answers, and loop detects forwarding loops. You can add stub domains and custom zones.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl -n kube-system get cm coredns -o jsonpath=<span class="hljs-string">&#x27;{.data.Corefile}&#x27;</span>
+kubectl -n kube-system get deploy coredns
+kubectl -n kube-system logs -l k8s-app=kube-dns --<span class="hljs-built_in">tail</span>=20</code></pre></div>
+<h2 id="scale-and-cache">Scale and cache</h2>
+<p>Large clusters send heavy DNS traffic. Scale CoreDNS with replicas or autoscaling relative to cluster size, and consider NodeLocal DNSCache, a per node cache that reduces latency and conntrack pressure. Watch the request rate, cache hit ratio and error counts.</p>
+<h2 id="debugging">Debugging</h2>
+<p>Test from a throwaway pod rather than from the node, because the node resolver differs. Check the nameserver in resolv.conf, query a cluster name and an external name, and read CoreDNS logs.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl run dnstest --image=busybox:1.36 --restart=Never --<span class="hljs-built_in">rm</span> -it -- nslookup web.shop.svc.cluster.local
+kubectl <span class="hljs-built_in">exec</span> web-1 -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">CoreDNS and service discovery</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-external" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pod resolver</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">CoreDNS</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-external" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Upstream DNS</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Pod resolver to CoreDNS; 2, CoreDNS to API server; 3, CoreDNS to Upstream DNS.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pod resolver <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Uses search and ndots.</dd><dd><span class="dg-k">If it fails or is weak:</span> Many wasted queries.</dd></div><div class="dg-item"><dt>CoreDNS <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Answers cluster names.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overloaded.</dd></div><div class="dg-item"><dt>API server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Source of Services.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow.</dd></div><div class="dg-item"><dt>Upstream DNS <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> External names.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unreachable.</dd></div></dl></figure>
+<h2 id="incident-dns-slowness-from-search-domains">Incident: DNS slowness from search domains</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An application that called an external API had five second delays on its first call each minute.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> web-1 -- <span class="hljs-built_in">cat</span> /etc/resolv.conf</span><span class="ln out">search shop.svc.cluster.local svc.cluster.local cluster.local corp.example</span><span class="ln out">nameserver 10.96.0.10</span><span class="ln out">options ndots:5</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n kube-system logs -l k8s-app=kube-dns --<span class="hljs-built_in">tail</span>=2</span><span class="ln out">[ERROR] plugin/errors: 2 api.partner.com.corp.example. A: read udp 10.244.1.4:41872-&gt;10.0.0.2:53: i/o timeout</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A lookup for api.partner.com with ndots 5 tried each search suffix first, and one of them, the corporate suffix, went to an upstream resolver that dropped queries. Each timeout added seconds. Using the fully qualified name with a trailing dot, and lowering ndots for that workload, removed the delay. Search domains are a hidden multiplier on DNS load.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring ndots and search domains</li>
+<li>Testing DNS from the node instead of a pod</li>
+<li>Leaving CoreDNS at two replicas in a large cluster</li>
+<li>Editing the Corefile without checking the loop plugin</li>
+<li>Blaming the network for resolution errors</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/coredns-and-service-discovery">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../endpointslices-and-how-traffic-finds-pods/">Previous: EndpointSlices and how traffic finds pods</a> <a href="../network-policies-in-depth/">Next: Network policies in depth</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EndpointSlices and how traffic finds pods | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="Follow how readiness, selectors and the EndpointSlice controller decide which pods receive traffic, and why a ready pod may still get none. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/endpointslices-and-how-traffic-finds-pods/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="EndpointSlices and how traffic finds pods | Kubernetes networking deep dive">
+<meta property="og:description" content="Follow how readiness, selectors and the EndpointSlice controller decide which pods receive traffic, and why a ready pod may still get none. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/endpointslices-and-how-traffic-finds-pods/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"EndpointSlices and how traffic finds pods | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/endpointslices-and-how-traffic-finds-pods/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"EndpointSlices and how traffic finds pods","description":"Follow how readiness, selectors and the EndpointSlice controller decide which pods receive traffic, and why a ready pod may still get none.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>EndpointSlices and how traffic finds pods</h1><p class="lede">Follow how readiness, selectors and the EndpointSlice controller decide which pods receive traffic, and why a ready pod may still get none.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Between a Service and a pod there is a list. That list, the EndpointSlice, is what really decides where traffic goes, and many apparent network problems are in fact wrong lists.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why EndpointSlices replaced Endpoints</li>
+<li>How the controller builds slices from selectors and readiness</li>
+<li>Terminating endpoints and graceful shutdown</li>
+<li>Topology aware routing</li>
+<li>Services without selectors</li>
+</ul>
+<h2 id="from-endpoints-to-slices">From Endpoints to slices</h2>
+<p>The old Endpoints object held every address of a Service in one resource, so a large Service made every update huge and sent it to every node. EndpointSlices split addresses into slices, by default up to 100 each, so an update changes one small object. kube-proxy and other consumers watch slices.</p>
+<h2 id="how-slices-are-built">How slices are built</h2>
+<p>The EndpointSlice controller watches Services and pods. For each Service with a selector it lists matching pods and records their IP, port, node, zone and conditions. A pod is ready only if its containers pass readiness. Only ready endpoints receive new connections in normal operation.</p>
+<h2 id="conditions">Conditions</h2>
+<p>Each endpoint has ready, serving and terminating conditions. During a rolling update a pod that is shutting down becomes terminating, and stays serving until it exits if its readiness still passes, which helps drain connections. Pair this with a preStop delay and a termination grace period so that load balancers and kube-proxy have time to stop sending new traffic.</p>
+<h2 id="zone-aware-routing">Zone aware routing</h2>
+<p>With topology aware routing, enabled by annotation or the traffic distribution field, a Service prefers endpoints in the same zone, which reduces latency and cross zone cost. It falls back when a zone has too few endpoints, so make sure replicas are spread across zones.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get endpointslice -l kubernetes.io/service-name=web -o yaml | <span class="hljs-built_in">head</span> -40
+kubectl get pods -l app=web -o wide</code></pre></div>
+<h2 id="selectorless-services">Selectorless Services</h2>
+<p>A Service without a selector gets no automatic slices. You create an EndpointSlice by hand to point at something outside the cluster, such as a database VM. It is also how some controllers publish backends, and a missing slice is the explanation for such Services failing.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">EndpointSlices and how traffic finds pods</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Service selector</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Slice controller</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">EndpointSlice</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">kube-proxy</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Ready pods</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Service selector to Slice controller; 2, Slice controller to EndpointSlice; 3, EndpointSlice to kube-proxy; 4, kube-proxy to Ready pods.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Service selector <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Matches labels.</dd><dd><span class="dg-k">If it fails or is weak:</span> Mismatch.</dd></div><div class="dg-item"><dt>Slice controller <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Builds the list.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lagging.</dd></div><div class="dg-item"><dt>EndpointSlice <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Ready addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> Empty.</dd></div><div class="dg-item"><dt>kube-proxy <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Programs nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale.</dd></div><div class="dg-item"><dt>Ready pods <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Receive traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not ready.</dd></div></dl></figure>
+<h2 id="incident-errors-during-every-rolling-update">Incident: Errors during every rolling update</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Clients saw connection resets for a few seconds on each deploy.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy web -o jsonpath=<span class="hljs-string">&#x27;{.spec.template.spec.terminationGracePeriodSeconds}&#x27;</span></span><span class="ln out">30</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy web -o jsonpath=<span class="hljs-string">&#x27;{.spec.template.spec.containers[0].lifecycle}&#x27;</span></span><span class="ln out">(no output)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The container stopped accepting connections the moment it received SIGTERM, while kube-proxy and the load balancer still sent a few more. Adding a short preStop sleep gave the endpoint removal time to spread before shutdown began, and the resets stopped. Graceful shutdown is a network feature as well as an application one.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring readiness probes</li>
+<li>Stopping the listener immediately on SIGTERM</li>
+<li>Spreading replicas in one zone with zone routing on</li>
+<li>Creating Endpoints by hand instead of slices</li>
+<li>Assuming propagation of endpoint changes is instant</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/endpointslices-and-how-traffic-finds-pods">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../services-clusterip-nodeport-and-kube-proxy/">Previous: Services: ClusterIP, NodePort and kube-proxy modes</a> <a href="../coredns-and-service-discovery/">Next: CoreDNS and service discovery</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

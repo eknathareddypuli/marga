@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bootstrapping with kubeadm: configuration and phases | Cluster lifecycle and HA | MARGA by EknathaLabs</title>
+<meta name="description" content="Use kubeadm configuration files and phases to create reproducible clusters, join nodes and troubleshoot a bootstrap that fails part way. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-lifecycle/bootstrapping-with-kubeadm-configuration-and-phases/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Bootstrapping with kubeadm: configuration and phases | Cluster lifecycle and HA">
+<meta property="og:description" content="Use kubeadm configuration files and phases to create reproducible clusters, join nodes and troubleshoot a bootstrap that fails part way. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-lifecycle/bootstrapping-with-kubeadm-configuration-and-phases/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Bootstrapping with kubeadm: configuration and phases | Cluster lifecycle and HA","item":"https://marga.eknathalabs.com/skills/k8s-lifecycle/bootstrapping-with-kubeadm-configuration-and-phases/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Bootstrapping with kubeadm: configuration and phases","description":"Use kubeadm configuration files and phases to create reproducible clusters, join nodes and troubleshoot a bootstrap that fails part way.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cluster lifecycle and HA","url":"https://marga.eknathalabs.com/skills/k8s-lifecycle/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cluster lifecycle and HA</a></p><h1>Bootstrapping with kubeadm: configuration and phases</h1><p class="lede">Use kubeadm configuration files and phases to create reproducible clusters, join nodes and troubleshoot a bootstrap that fails part way.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>kubeadm sets up the pieces of a cluster in a defined order and leaves the nodes in a known state. Using a configuration file and understanding the phases means a cluster can be rebuilt the same way each time and a failed bootstrap can be repaired instead of restarted blindly.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Prerequisites on every node</li>
+<li>The main phases of kubeadm init</li>
+<li>A configuration file instead of flags</li>
+<li>Joining control plane and worker nodes</li>
+<li>Resetting and retrying safely</li>
+</ul>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Every node needs a container runtime with the CRI enabled, the kubelet, kubeadm and kubectl packages at matching versions, swap disabled unless configured for it, required kernel modules and sysctls for bridging and IP forwarding, unique host names, and open ports between nodes. Most bootstrap failures are a missed prerequisite, and <code>kubeadm init</code> runs preflight checks that name them.</p>
+<h2 id="phases-of-init">Phases of init</h2>
+<p><code>kubeadm init</code> runs phases in order: preflight, certificate generation, kubeconfig files, kubelet start, control plane static pod manifests, etcd static pod, wait for the control plane, upload configuration, mark the control plane node, bootstrap tokens and add-ons such as CoreDNS and kube-proxy. You can list and run a single phase with <code>kubeadm init phase</code>, which is useful for repairs, for example regenerating a certificate.</p>
+<h2 id="a-configuration-file">A configuration file</h2>
+<p>Flags are fine for a lab. For anything repeatable, use a configuration file with the InitConfiguration and ClusterConfiguration kinds. It records the Kubernetes version, the control plane endpoint, the pod and service subnets, certificate SANs and component flags.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">kubeadm.k8s.io/v1beta4</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ClusterConfiguration</span>
+<span class="hljs-attr">kubernetesVersion:</span> <span class="hljs-string">v1.35.2</span>
+<span class="hljs-attr">controlPlaneEndpoint:</span> <span class="hljs-string">k8s-api.example.internal:6443</span>
+<span class="hljs-attr">networking:</span>
+  <span class="hljs-attr">podSubnet:</span> <span class="hljs-number">10.244</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/16</span>
+  <span class="hljs-attr">serviceSubnet:</span> <span class="hljs-number">10.96</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/12</span>
+<span class="hljs-attr">apiServer:</span>
+  <span class="hljs-attr">certSANs:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">k8s-api.example.internal</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubeadm init --config kubeadm.yaml --upload-certs</code></pre></div>
+<h2 id="joining-nodes">Joining nodes</h2>
+<p>Workers join with a token and the CA hash printed by init. Tokens expire after 24 hours by default, so create a new one with <code>kubeadm token create --print-join-command</code>. Additional control plane nodes join with the control plane flag and a certificate key, which is valid for two hours. After joining, install a network plugin if you have not, then check that all nodes are Ready.</p>
+<h2 id="reset-and-retry">Reset and retry</h2>
+<p>A failed init or join leaves files behind. <code>kubeadm reset</code> removes what kubeadm created on that node, but not CNI configuration, iptables rules or your kubeconfig. Clean those by hand before retrying. Read the preflight and phase output first, because the line that failed is usually clear.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Bootstrapping with kubeadm: configuration and phases</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Preflight</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Certificates</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Control plane</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Add-ons</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Join nodes</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Preflight to Certificates; 2, Certificates to Control plane; 3, Control plane to Add-ons; 4, Add-ons to Join nodes.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Preflight <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Checks the node.</dd><dd><span class="dg-k">If it fails or is weak:</span> Swap or ports.</dd></div><div class="dg-item"><dt>Certificates <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Creates the CA and certs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong SANs.</dd></div><div class="dg-item"><dt>Control plane <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Static pod manifests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad flags.</dd></div><div class="dg-item"><dt>Add-ons <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> CoreDNS and kube-proxy.</dd><dd><span class="dg-k">If it fails or is weak:</span> No CNI yet.</dd></div><div class="dg-item"><dt>Join nodes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Token and CA hash.</dd><dd><span class="dg-k">If it fails or is weak:</span> Expired token.</dd></div></dl></figure>
+<h2 id="incident-the-join-token-that-expired">Incident: The join token that expired</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new worker could not join a cluster built the week before.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> kubeadm <span class="hljs-built_in">join</span> k8s-api.example.internal:6443 --token abcdef.0123456789abcdef --discovery-token-ca-cert-hash sha256:1f2e3d</span><span class="ln out">error execution phase preflight: couldn't validate the identity of the API Server: could not find a JWS signature in the cluster-info ConfigMap for token ID &quot;abcdef&quot;</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubeadm token list</span><span class="ln out">(no tokens)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Bootstrap tokens expire after 24 hours unless a TTL was set. The token in the old notes was gone, so discovery failed. The fix was to print a new join command on a control plane node. Do not paste old join commands into runbooks: generate a fresh one each time.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Mismatched kubeadm, kubelet and kubectl versions</li>
+<li>Reusing an expired token or certificate key</li>
+<li>Forgetting the network plugin and wondering why nodes are NotReady</li>
+<li>Using kubeadm reset and expecting a clean network configuration</li>
+<li>Building clusters with long flag lists instead of a file</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-lifecycle/bootstrapping-with-kubeadm-configuration-and-phases">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-lifecycle">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../designing-a-highly-available-control-plane/">Previous: Designing a highly available control plane</a> <a href="../certificates-pki-expiry-and-rotation/">Next: Certificates: PKI, expiry and rotation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

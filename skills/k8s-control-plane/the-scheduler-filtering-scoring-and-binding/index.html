@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The scheduler: filtering, scoring and binding | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="See how the scheduler picks a node: the queue, filter and score plugins, preemption and binding, and how to read why a pod stays Pending. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/the-scheduler-filtering-scoring-and-binding/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The scheduler: filtering, scoring and binding | Control plane and etcd internals">
+<meta property="og:description" content="See how the scheduler picks a node: the queue, filter and score plugins, preemption and binding, and how to read why a pod stays Pending. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/the-scheduler-filtering-scoring-and-binding/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The scheduler: filtering, scoring and binding | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/the-scheduler-filtering-scoring-and-binding/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The scheduler: filtering, scoring and binding","description":"See how the scheduler picks a node: the queue, filter and score plugins, preemption and binding, and how to read why a pod stays Pending.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>The scheduler: filtering, scoring and binding</h1><p class="lede">See how the scheduler picks a node: the queue, filter and score plugins, preemption and binding, and how to read why a pod stays Pending.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The scheduler has one job: assign each unscheduled pod to a node. It does this in a predictable cycle, and every decision leaves evidence in pod events. Once you know the stages, a Pending pod stops being mysterious.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The scheduling queue and the cycle of filter, score and bind</li>
+<li>What the main filter and score plugins check</li>
+<li>Preemption and priority</li>
+<li>Scheduler profiles and extension points</li>
+<li>Reading FailedScheduling events</li>
+</ul>
+<h2 id="the-cycle">The cycle</h2>
+<p>Pods without a node name enter a queue ordered by priority. For each pod the scheduler runs a scheduling cycle. First, filtering removes nodes that cannot run the pod. Second, scoring ranks the remaining nodes. The best node is chosen, with ties broken at random. Finally, a binding cycle writes the node name into the pod through the API server, and the kubelet on that node takes over.</p>
+<h2 id="filtering">Filtering</h2>
+<p>Filter plugins check hard constraints. NodeResourcesFit checks that requests fit the free capacity, NodeAffinity and NodeSelector check labels, TaintToleration checks taints, VolumeBinding checks that claims can be satisfied and PodTopologySpread checks skew limits. A node that fails any filter is out. If every node is filtered out the pod stays Pending and the scheduler records an event that counts the reasons.</p>
+<h2 id="scoring">Scoring</h2>
+<p>Score plugins rank nodes by preference, for example spreading pods across nodes, favouring nodes that already have the image, or balancing resource use. Scores are weighted and summed. Scoring cannot rescue a pod that failed filtering, it only chooses between valid nodes.</p>
+<h2 id="preemption">Preemption</h2>
+<p>If no node fits and the pod has a higher priority than some running pods, the scheduler can choose a node where evicting lower priority pods would make room. It marks the victims for deletion and records a nominated node for the new pod. Priority classes control this, and critical system pods use very high priorities.</p>
+<h2 id="profiles-and-extension">Profiles and extension</h2>
+<p>The scheduling framework exposes extension points such as filter, score and bind. A scheduler configuration file can enable or disable plugins and set weights, and several profiles can run in one scheduler, selected by <code>schedulerName</code> in the pod. Running a second scheduler is possible but rarely needed.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl describe pod web-1 | sed -n <span class="hljs-string">&#x27;/Events/,$p&#x27;</span>
+kubectl get pods -n kube-system -l component=kube-scheduler
+kubectl logs -n kube-system -l component=kube-scheduler --<span class="hljs-built_in">tail</span>=20</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">The scheduler: filtering, scoring and binding</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Queue</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Filter</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Score</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Bind</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">kubelet</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Queue to Filter; 2, Filter to Score; 3, Score to Bind; 4, Bind to kubelet.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Queue <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Ordered by priority.</dd><dd><span class="dg-k">If it fails or is weak:</span> Starved low priority.</dd></div><div class="dg-item"><dt>Filter <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Removes unfit nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Taints and selectors.</dd></div><div class="dg-item"><dt>Score <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Ranks the rest.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skewed weights.</dd></div><div class="dg-item"><dt>Bind <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Writes the node name.</dd><dd><span class="dg-k">If it fails or is weak:</span> API conflict.</dd></div><div class="dg-item"><dt>kubelet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Starts the pod.</dd><dd><span class="dg-k">If it fails or is weak:</span> Image pull errors.</dd></div></dl></figure>
+<h2 id="incident-a-scheduler-that-stopped-scheduling">Incident: A scheduler that stopped scheduling</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A typo in a scheduler configuration file left every new pod Pending while existing pods ran normally.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n kube-system -l component=kube-scheduler</span><span class="ln out">NAME                              READY   STATUS             RESTARTS   AGE</span><span class="ln out">kube-scheduler-cp1                0/1     CrashLoopBackOff   14         32m</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods</span><span class="ln out">NAME    READY   STATUS    RESTARTS   AGE</span><span class="ln out">web-1   0/1     Pending   0          9m</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The scheduler is a static pod, and an edit to its configuration file had an unknown field, so the process exited at start. Pods without a node stayed Pending because nothing was binding them, with no scheduling events at all, which is the clue. Restoring the backed-up manifest brought it back. An empty events list on a Pending pod means the scheduler did not see it, not that it rejected it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Changing resource limits when the event names a taint</li>
+<li>Assuming scoring can override a failed filter</li>
+<li>Editing a scheduler manifest without keeping a backup</li>
+<li>Reading Pending as a node problem when the scheduler is down</li>
+<li>Forgetting that priority only matters when capacity is short</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/the-scheduler-filtering-scoring-and-binding">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../etcd-operations-health-compaction-and-defragmentation/">Previous: etcd operations: health, compaction and defragmentation</a> <a href="../controllers-the-reconcile-loop-and-leader-election/">Next: Controllers: the reconcile loop and leader election</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

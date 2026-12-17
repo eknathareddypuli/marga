@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clocks, time and ordering | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Why you cannot trust wall clocks to order events, and what to use instead. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/clocks-time-and-ordering/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Clocks, time and ordering | System design for platform and SRE">
+<meta property="og:description" content="Why you cannot trust wall clocks to order events, and what to use instead. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/clocks-time-and-ordering/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Clocks, time and ordering | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/clocks-time-and-ordering/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Clocks, time and ordering","description":"Why you cannot trust wall clocks to order events, and what to use instead.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Clocks, time and ordering</h1><p class="lede">Why you cannot trust wall clocks to order events, and what to use instead.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Programs treat time as a simple number. In a distributed system it is not. Clocks drift, jump and disagree, and the same instant is seen differently by two machines. Designs that assume otherwise lose writes, expire locks early and crash on a leap second.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Distinguish wall-clock time from monotonic time</li>
+<li>Explain clock skew, jumps and leap seconds</li>
+<li>Order events with logical clocks and versions instead of timestamps</li>
+<li>Design timeouts and expiry that survive clock changes</li>
+</ul>
+<h2 id="two-kinds-of-clock">Two kinds of clock</h2>
+<p><strong>Wall-clock time</strong> is the calendar date and time, synchronised by NTP. It can jump forwards or backwards when corrected. <strong>Monotonic time</strong> only moves forward and is meant for measuring durations. Use the monotonic clock for timeouts and elapsed time, and wall-clock only for showing dates and for coarse expiry.</p>
+<h2 id="skew-and-drift">Skew and drift</h2>
+<p>Two servers can differ by milliseconds or, if sync breaks, by seconds or more. Last-write-wins by timestamp then silently discards the newer write when it comes from the slower clock. Do not use machine timestamps to decide which of two concurrent writes is correct.</p>
+<h2 id="leap-seconds-and-other-jumps">Leap seconds and other jumps</h2>
+<p>At midnight UTC on 1 January 2017, a leap second was inserted. Cloudflare&#39;s custom DNS software computed a time difference that became negative, a value the code assumed could not happen, and a call that panics on negative input failed. Customers with CNAME records saw errors until about 06:45 UTC. Other time bugs: expired certificates, date rollovers, daylight saving transitions, and a Microsoft Exchange date check that failed at the start of 2022. The pattern: code that assumes time only moves forward, evenly.</p>
+<h2 id="ordering-without-wall-clocks">Ordering without wall clocks</h2>
+<ul>
+<li><strong>Logical clocks (Lamport):</strong> a counter that increases with each event and each received message, giving an order consistent with cause and effect.</li>
+<li><strong>Version vectors:</strong> per-replica counters that detect true concurrency, so a system can keep both versions and ask for a merge.</li>
+<li><strong>Database sequence or log offset:</strong> let one authority assign order, as a stream partition does.</li>
+<li><strong>Hybrid logical clocks:</strong> physical time plus a counter, close to real time and still ordered.</li>
+</ul>
+<p>Some databases bound clock uncertainty with special hardware and then wait out the uncertainty before committing. You do not need this, but know the idea: if you must use time for ordering, state the error bound and handle it.</p>
+<h2 id="practical-rules">Practical rules</h2>
+<ul>
+<li>Run time sync everywhere and alert when offset grows.</li>
+<li>Use monotonic clocks for durations and timeouts.</li>
+<li>Never compute with a time difference you assume is positive; clamp or handle it.</li>
+<li>Store UTC; convert for display only.</li>
+<li>Test with the clock moved: forwards, backwards, a leap second, a daylight saving change, certificate expiry.</li>
+<li>Track every certificate expiry date; they are clocks too.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two replicas accept writes to the same key, and the system keeps the one with the later timestamp. One server's clock is 3 seconds slow. What goes wrong?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A newer write from the slow server can carry an older timestamp and be discarded, losing data silently. Use version vectors or a single ordering authority instead.</p><p>Timestamps are not a safe tie-breaker across machines.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Silently, until the date arrives. A negative duration, an early expiry, a lock that two holders believe they own, a certificate that lapsed because nobody tracked it.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Clocks, time and ordering fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Two kinds of clock</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Skew and drift</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Leap seconds and other jumps</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Ordering without wall clocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Practical rules</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Two kinds of clock to Skew and drift; 2, Skew and drift to Leap seconds and other jumps; 3, Leap seconds and other jumps to Ordering without wall clocks; 4, Ordering without wall clocks to Practical rules.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Two kinds of clock <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Wall-clock time is the calendar date and time, synchronised by NTP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Measuring durations with the wall clock.</dd></div><div class="dg-item"><dt>Skew and drift <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Two servers can differ by milliseconds or, if sync breaks, by seconds or more.</dd><dd><span class="dg-k">If it fails or is weak:</span> Last-write-wins by wall-clock timestamp.</dd></div><div class="dg-item"><dt>Leap seconds and other jumps <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> At midnight UTC on 1 January 2017, a leap second was inserted.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming time differences are never negative.</dd></div><div class="dg-item"><dt>Ordering without wall clocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Logical clocks (Lamport): a counter that increases with each event and each received message, giving an order consistent with cause and effect.</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert on clock offset or certificate expiry.</dd></div><div class="dg-item"><dt>Practical rules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Run time sync everywhere and alert when offset grows.</dd><dd><span class="dg-k">If it fails or is weak:</span> - Never compute with a time difference you assume is positive; clamp or handle it.</dd></div></dl></figure>
+<h2 id="incident-a-leap-second-and-a-negative-number">Incident: A leap second and a negative number</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At midnight UTC a time difference computed by the DNS software was negative and a function that rejects negative values panicked.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>dig +short app.example.com CNAME</span><span class="ln out">;; connection timed out; no servers could be reached</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>journalctl -u rrdns --since <span class="hljs-string">&quot;00:00&quot;</span> | grep -i panic | <span class="hljs-built_in">head</span> -2</span><span class="ln out">panic: negative duration passed to random selection</span></code></pre></div>
+<p>The console output is a simulated illustration; the real timeline and Cloudflare&#39;s own explanation are in the case file. The fix was to handle the negative value, and the lasting lesson is to treat time inputs as untrusted and to test timestamps that move backwards.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;How do you make sure only one worker processes a job when clocks differ?&quot; Do not depend on timestamps. Use a lock with a fencing token, or let a queue partition assign each job to a single consumer.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Last-write-wins by wall-clock timestamp</li>
+<li>Measuring durations with the wall clock</li>
+<li>Assuming time differences are never negative</li>
+<li>No alert on clock offset or certificate expiry</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/clocks-time-and-ordering">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../quorum-leaders-and-split-brain/">Previous: Quorums, leaders and split brain</a> <a href="../partitioning-sharding-and-consistent-hashing/">Next: Partitioning, sharding and consistent hashing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

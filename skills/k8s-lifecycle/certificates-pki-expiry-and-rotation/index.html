@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificates: PKI, expiry and rotation | Cluster lifecycle and HA | MARGA by EknathaLabs</title>
+<meta name="description" content="Map the certificates in a kubeadm cluster, check their expiry, renew them and recover when they have already expired. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-lifecycle/certificates-pki-expiry-and-rotation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Certificates: PKI, expiry and rotation | Cluster lifecycle and HA">
+<meta property="og:description" content="Map the certificates in a kubeadm cluster, check their expiry, renew them and recover when they have already expired. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-lifecycle/certificates-pki-expiry-and-rotation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Certificates: PKI, expiry and rotation | Cluster lifecycle and HA","item":"https://marga.eknathalabs.com/skills/k8s-lifecycle/certificates-pki-expiry-and-rotation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Certificates: PKI, expiry and rotation","description":"Map the certificates in a kubeadm cluster, check their expiry, renew them and recover when they have already expired.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cluster lifecycle and HA","url":"https://marga.eknathalabs.com/skills/k8s-lifecycle/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cluster lifecycle and HA</a></p><h1>Certificates: PKI, expiry and rotation</h1><p class="lede">Map the certificates in a kubeadm cluster, check their expiry, renew them and recover when they have already expired.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A kubeadm cluster is held together by dozens of certificates. Most are valid for a year, and when they expire silently the API server and kubelets stop trusting each other. Knowing where they live and how to renew them prevents one of the most avoidable outages.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The certificate authorities and the leaf certificates they sign</li>
+<li>Where files live and what each is for</li>
+<li>Checking and renewing expiry with kubeadm</li>
+<li>Kubelet client and serving certificate rotation</li>
+<li>Recovering from expired certificates</li>
+</ul>
+<h2 id="the-certificate-map">The certificate map</h2>
+<p>kubeadm creates three authorities under <code>/etc/kubernetes/pki</code>: the cluster CA, the etcd CA and the front proxy CA. From them it signs the API server serving certificate, the API server client certificates for the kubelet and etcd, the etcd server, peer and health check certificates, and the service account signing key pair. The admin, controller manager and scheduler kubeconfig files embed client certificates too.</p>
+<h2 id="lifetimes">Lifetimes</h2>
+<p>Authority certificates are valid for ten years. Leaf certificates are valid for one year. A cluster created and never upgraded will hit expiry about a year after creation. Each <code>kubeadm upgrade</code> renews leaf certificates, which is one reason regular upgrades are healthy.</p>
+<h2 id="check-and-renew">Check and renew</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubeadm certs check-expiration
+kubeadm certs renew all
+<span class="hljs-built_in">sudo</span> systemctl restart kubelet</code></pre></div>
+<p>Renewing writes new files, but the control plane static pods must restart to load them. Moving the manifests out of the directory and back, or restarting the kubelet, achieves that. Repeat on every control plane node, and update your copy of <code>admin.conf</code> because it embeds a renewed client certificate.</p>
+<h2 id="kubelet-certificates">Kubelet certificates</h2>
+<p>Each kubelet has a client certificate to talk to the API server. With <code>rotateCertificates</code> enabled it asks for a renewal through a CertificateSigningRequest before expiry, and the controller manager approves and signs it. Serving certificates can also be rotated with <code>serverTLSBootstrap</code>, but those requests need approval. Look for Pending CSRs.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get csr
+kubectl certificate approve csr-abc12</code></pre></div>
+<h2 id="when-they-have-already-expired">When they have already expired</h2>
+<p>kubectl will fail with certificate has expired errors. On a control plane node, use the local admin kubeconfig and run <code>kubeadm certs renew all</code>. If the API server itself will not start, use the files and <code>crictl</code> as in the failure diagnosis lesson. Rotate the CA only with great care, because every client of the old CA must be updated.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Certificates: PKI, expiry and rotation</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-security" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cluster CA</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">API server cert</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Kubelet client cert</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">etcd certs</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Kubeconfig certs</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Cluster CA to API server cert; 2, Cluster CA to Kubelet client cert; 3, Cluster CA to etcd certs; 4, Kubelet client cert to Kubeconfig certs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Cluster CA <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Signs leaf certs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Key exposure.</dd></div><div class="dg-item"><dt>API server cert <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Serving identity.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing SAN.</dd></div><div class="dg-item"><dt>Kubelet client cert <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Node identity.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rotation off.</dd></div><div class="dg-item"><dt>etcd certs <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Peer and client.</dd><dd><span class="dg-k">If it fails or is weak:</span> Expired.</dd></div><div class="dg-item"><dt>Kubeconfig certs <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Admin and components.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale copy.</dd></div></dl></figure>
+<h2 id="incident-expired-on-the-anniversary">Incident: Expired on the anniversary</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>On the first anniversary of the cluster, kubectl and the controller manager stopped working at the same hour.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">Unable to connect to the server: x509: certificate has expired or is not yet valid: current time 2026-11-14T09:00:00Z is after 2026-11-14T08:41:12Z</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> kubeadm certs check-expiration | <span class="hljs-built_in">head</span> -4</span><span class="ln out">CERTIFICATE                EXPIRES                  RESIDUAL TIME   CERTIFICATE AUTHORITY</span><span class="ln out">admin.conf                 Nov 14, 2026 08:41 UTC   &lt;invalid&gt;</span><span class="ln out">apiserver                  Nov 14, 2026 08:41 UTC   &lt;invalid&gt;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The cluster had never been upgraded, so no leaf certificate had been renewed in a year. Running kubeadm certs renew all on each control plane node, then restarting the control plane pods, restored access. A monitor on certificate expiry, with an alert at thirty days, would have turned an outage into a ticket.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Never checking certificate expiry</li>
+<li>Renewing certificates but not restarting the static pods</li>
+<li>Forgetting to update the admin kubeconfig copy</li>
+<li>Leaving kubelet CSRs Pending</li>
+<li>Renewing on one control plane node and not the others</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-lifecycle/certificates-pki-expiry-and-rotation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-lifecycle">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../bootstrapping-with-kubeadm-configuration-and-phases/">Previous: Bootstrapping with kubeadm: configuration and phases</a> <a href="../version-skew-and-upgrade-strategy/">Next: Version skew and upgrade strategy</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

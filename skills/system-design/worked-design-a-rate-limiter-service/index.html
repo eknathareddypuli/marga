@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a rate limiter service | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Design a shared limiter for an API gateway: algorithm, state, consistency, failure behaviour and how not to cause an outage with it. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-a-rate-limiter-service/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a rate limiter service | System design for platform and SRE">
+<meta property="og:description" content="Design a shared limiter for an API gateway: algorithm, state, consistency, failure behaviour and how not to cause an outage with it. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-a-rate-limiter-service/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a rate limiter service | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-a-rate-limiter-service/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a rate limiter service","description":"Design a shared limiter for an API gateway: algorithm, state, consistency, failure behaviour and how not to cause an outage with it.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a rate limiter service</h1><p class="lede">Design a shared limiter for an API gateway: algorithm, state, consistency, failure behaviour and how not to cause an outage with it.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A rate limiter protects services and enforces fairness. It sits on every request, so it must be fast and must never become the reason requests fail. The design question is less &quot;which algorithm&quot; than &quot;what do we do when the limiter itself is wrong, slow or down&quot;.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose limits, keys and algorithm for a gateway limiter</li>
+<li>Design shared counters and accept approximate accuracy</li>
+<li>Decide fail-open or fail-closed and protect the limiter from itself</li>
+<li>Communicate limits to clients and watch the system</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Limit requests per API key per second and per minute, with different tiers, plus a global protection limit per service. It runs in the gateway on every call. Limit decisions must add under 2 ms. Slightly inaccurate limits are acceptable (a customer allowed 105 instead of 100 for a moment). A limiter outage must not block traffic. Limits are changed by operators and must roll out safely.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>Gateway traffic 50,000 requests per second at peak across 20 gateway nodes, 200,000 active keys. A counter per key and window is small: 200,000 keys by a few counters by about 64 bytes is a few tens of MB, easily in memory. The cost is the network call: asking a shared store for every request is 50,000 operations per second of added latency and a new dependency on the hot path.</p>
+<h2 id="3-sketch">3. Sketch</h2>
+<p>Local limiter in each gateway node (token bucket in memory), plus a shared store (replicated in-memory store) holding counts per key for accurate global limits, synchronised in batches. A configuration service distributes rules. A metrics path records allow, deny and error decisions.</p>
+<h2 id="4-deep-dive">4. Deep-dive</h2>
+<p><strong>Algorithm.</strong> A token bucket per key: tokens refill at the sustained rate up to the burst size; each request spends one. It allows controlled bursts and is cheap. For protecting a service, add a concurrency limit that caps in-flight requests, because slow requests hold capacity.</p>
+<p><strong>Where state lives.</strong> Three choices: purely local (each node enforces limit divided by nodes; cheap, inaccurate when traffic is uneven); a central store consulted per request (accurate, adds latency and a dependency); or hybrid. The hybrid is common: each node holds a local allowance, and refills it in chunks from the shared store (for example 10 percent of the key&#39;s limit at a time). Accuracy is within a chunk, store calls drop by an order of magnitude, and if the store is unreachable the node keeps enforcing its local allowance.</p>
+<p><strong>Atomicity.</strong> The shared update must be atomic (increment and compare in one operation) to avoid races between gateway nodes. Use the store&#39;s atomic operations or a short script, not read then write.</p>
+<p><strong>Failure behaviour.</strong> If the store is down, fail open to local limits with a conservative floor. Blocking all traffic because the limiter cannot count turns a minor fault into an outage. For sensitive operations such as login attempts, you may choose fail-closed or stricter local limits; decide per rule and write it down.</p>
+<p><strong>Protecting the limiter.</strong> Cache denies for a short time, apply a cheap pre-filter for obviously abusive sources before the keyed lookup, and bound the work per request. Treat rules as configuration with validation, staged rollout and a floor: an automated or mistaken rule that sets a limit to zero is an outage. In December 2020 an automated quota system cut the quota of a core Google authentication service to zero because an old system reported its usage as zero, and authentication failed for almost every Google service for about 50 minutes. See the case file.</p>
+<p><strong>Client contract.</strong> Return 429 with a Retry-After header and rate limit headers showing the limit and remaining count. Document backoff with jitter. Clients that ignore it are limited harder. In December 2021 an automated scaling activity made clients on AWS&#39;s internal network flood the devices linking it to the main network, and clients did not back off; congestion lasted hours. A clear contract and client-side backoff matter even inside one company.</p>
+<h2 id="5-failure-modes">5. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Shared store down</td>
+<td>accuracy lost</td>
+<td>local allowance continues, alert</td>
+</tr>
+<tr>
+<td>Store slow</td>
+<td>added latency</td>
+<td>tight timeout, circuit breaker, skip to local</td>
+</tr>
+<tr>
+<td>Bad rule pushed</td>
+<td>mass rejections</td>
+<td>validation, floor, staged rollout, kill switch</td>
+</tr>
+<tr>
+<td>Clock skew</td>
+<td>windows misaligned</td>
+<td>token bucket with monotonic time</td>
+</tr>
+<tr>
+<td>Hot key</td>
+<td>one node overloaded</td>
+<td>local caching of denies, per-node limits</td>
+</tr>
+<tr>
+<td>Gateway restart</td>
+<td>local state lost</td>
+<td>brief extra allowance acceptable</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>load amplified</td>
+<td>429 with Retry-After, retry budgets</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-trade-offs">6. Trade-offs</h2>
+<p>Accuracy against latency: chunked allowances are fast and approximate. Fail-open protects availability and risks abuse during the outage. Per-key limits need many counters; a few tiers with shared limits are cheaper. State these choices.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The shared counter store fails. The gateway is set to fail closed. What happens, and what would you change for most traffic?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Every request is rejected because the limiter cannot count, so a limiter fault becomes a full outage. Fail open with a conservative local limit for most rules, and keep fail-closed only for the few sensitive ones.</p><p>A protective component must not become the single point of failure.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A limit of zero. A store that becomes the slowest call on the path. A distributed counter updated with read-then-write. Clients with no backoff. Operators unable to see which rule denied a request.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a rate limiter service fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sketch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Deep-dive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure modes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Sketch; 3, Sketch to Deep-dive; 4, Deep-dive to Failure modes; 5, Failure modes to Trade-offs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Limit requests per API key per second and per minute, with different tiers, plus a global protection limit per service.</dd><dd><span class="dg-k">If it fails or is weak:</span> A shared store call on every request with no fallback.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Gateway traffic 50,000 requests per second at peak across 20 gateway nodes, 200,000 active keys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Read then write counters.</dd></div><div class="dg-item"><dt>Sketch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Local limiter in each gateway node (token bucket in memory), plus a shared store (replicated in-memory store) holding counts per key for accurate global limits...</dd><dd><span class="dg-k">If it fails or is weak:</span> Limits that can drop to zero.</dd></div><div class="dg-item"><dt>Deep-dive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Algorithm. A token bucket per key: tokens refill at the sustained rate up to the burst size; each request spends one.</dd><dd><span class="dg-k">If it fails or is weak:</span> No client guidance on backoff.</dd></div><div class="dg-item"><dt>Failure modes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Accuracy against latency: chunked allowances are fast and approximate.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fail-open protects availability and risks abuse during the outage.</dd></div></dl></figure>
+<h2 id="incident-a-quota-that-read-zero">Incident: A quota that read zero</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An automated process set a limit to zero from a bad reading, and the limiter obeyed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ratectl show rule identity-core</span><span class="ln out">limit_per_minute: 0</span><span class="ln out">source: automated-quota-sync</span><span class="ln out">last_usage_reading: 0</span></code></pre></div>
+<p>This is a simulated illustration of the pattern. The real event is the Google authentication quota outage of 14 December 2020, in the case file. The guards are a floor under every limit, a sanity check against the previous value, staged application and a kill switch.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a rate limiter for an API gateway.&quot; Ask for keys and limits, choose token bucket plus a concurrency limit, use local allowances refilled in chunks from a shared atomic store, fail open with a floor, return 429 with Retry-After, validate and stage rule changes, and monitor decisions.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>A shared store call on every request with no fallback</li>
+<li>Read then write counters</li>
+<li>Limits that can drop to zero</li>
+<li>No client guidance on backoff</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-a-rate-limiter-service">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-url-shortener/">Previous: Worked design: a URL shortener</a> <a href="../worked-design-a-notification-fan-out-system/">Next: Worked design: a notification fan-out system</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

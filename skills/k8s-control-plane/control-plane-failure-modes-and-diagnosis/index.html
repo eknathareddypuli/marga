@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control plane failure modes and diagnosis | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="Work out what still works and what stops when each control plane component fails, and follow a fixed order to diagnose a sick control plane. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/control-plane-failure-modes-and-diagnosis/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Control plane failure modes and diagnosis | Control plane and etcd internals">
+<meta property="og:description" content="Work out what still works and what stops when each control plane component fails, and follow a fixed order to diagnose a sick control plane. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/control-plane-failure-modes-and-diagnosis/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Control plane failure modes and diagnosis | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/control-plane-failure-modes-and-diagnosis/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Control plane failure modes and diagnosis","description":"Work out what still works and what stops when each control plane component fails, and follow a fixed order to diagnose a sick control plane.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>Control plane failure modes and diagnosis</h1><p class="lede">Work out what still works and what stops when each control plane component fails, and follow a fixed order to diagnose a sick control plane.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A control plane failure feels dramatic, but each component has a narrow job, so each failure has a narrow signature. Knowing what keeps working is the fastest route to the cause, and it also tells you how urgent the problem is.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What breaks and what survives for each component</li>
+<li>Symptoms that point to the API server, etcd, scheduler, controller manager or kubelet</li>
+<li>A fixed diagnosis order</li>
+<li>The tools you can use when kubectl is unavailable</li>
+</ul>
+<h2 id="the-failure-matrix">The failure matrix</h2>
+<p>Running pods keep running in nearly every control plane failure, because the kubelet and the container runtime work from what they already have. What stops is change. If etcd loses quorum, nothing can be written. If the API server is down, nobody can read or write and controllers cannot act, but pods and Services keep working. If the scheduler is down, existing pods run and new pods stay Pending with no events. If the controller manager is down, deployments do not scale, replacements are not created and nodes are never marked NotReady. If a kubelet is down, only that node is affected.</p>
+<h2 id="reading-the-symptoms">Reading the symptoms</h2>
+<p>kubectl timeouts or connection refused point to the API server or the network path to it. A &quot;server is currently unable to handle the request&quot; or etcd errors point to etcd. Pending pods without events point to the scheduler. A Deployment that does not create ReplicaSets points to the controller manager. A single NotReady node points to its kubelet, runtime or network.</p>
+<h2 id="diagnosis-order">Diagnosis order</h2>
+<p>Work from the bottom up. First the node: is the kubelet running, and is the container runtime running. Next the static pods: do the manifests exist, and does <code>crictl ps</code> show the containers. Then each component log, starting with etcd, then the API server, then the scheduler and controller manager. Make one change at a time, and re-check the symptom after each.</p>
+<h2 id="when-kubectl-does-not-work">When kubectl does not work</h2>
+<p>Use the tools on the control plane node itself. <code>crictl ps -a</code> lists containers, <code>crictl logs</code> reads their logs, <code>journalctl -u kubelet</code> shows why the kubelet could not start a static pod, and <code>ls /etc/kubernetes/manifests</code> shows the manifests. Health endpoints can be queried directly.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">crictl ps -a | grep -E <span class="hljs-string">&quot;etcd|apiserver|scheduler|controller&quot;</span>
+curl -k https://127.0.0.1:6443/livez?verbose | <span class="hljs-built_in">tail</span> -5
+<span class="hljs-built_in">ls</span> -l /etc/kubernetes/manifests</code></pre></div>
+<h2 id="a-quick-reference-in-code">A quick reference in code</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">failure = {
+    <span class="hljs-string">&quot;etcd quorum lost&quot;</span>: <span class="hljs-string">&quot;no writes, pods keep running&quot;</span>,
+    <span class="hljs-string">&quot;api server down&quot;</span>: <span class="hljs-string">&quot;no kubectl, pods and services keep running&quot;</span>,
+    <span class="hljs-string">&quot;scheduler down&quot;</span>: <span class="hljs-string">&quot;new pods Pending with no events&quot;</span>,
+    <span class="hljs-string">&quot;controller manager down&quot;</span>: <span class="hljs-string">&quot;no scaling, no replacement, no node eviction&quot;</span>,
+    <span class="hljs-string">&quot;one kubelet down&quot;</span>: <span class="hljs-string">&quot;that node NotReady, others fine&quot;</span>,
+}
+<span class="hljs-keyword">for</span> k, v <span class="hljs-keyword">in</span> failure.items():
+    <span class="hljs-built_in">print</span>(k, <span class="hljs-string">&quot;-&gt;&quot;</span>, v)</code></pre></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Control plane failure modes and diagnosis</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Symptom</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Node layer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Static pods</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Component logs</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-service" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">One change</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Symptom to Node layer; 2, Node layer to Static pods; 3, Static pods to Component logs; 4, Component logs to One change.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Symptom <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> What the user sees.</dd><dd><span class="dg-k">If it fails or is weak:</span> Vague report.</dd></div><div class="dg-item"><dt>Node layer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> kubelet and runtime.</dd><dd><span class="dg-k">If it fails or is weak:</span> Service disabled.</dd></div><div class="dg-item"><dt>Static pods <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Manifests and containers.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad edit.</dd></div><div class="dg-item"><dt>Component logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> etcd then API then rest.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong order.</dd></div><div class="dg-item"><dt>One change <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Then re-check.</dd><dd><span class="dg-k">If it fails or is weak:</span> Many changes at once.</dd></div></dl></figure>
+<h2 id="incident-deployments-that-would-not-scale">Incident: Deployments that would not scale</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team saw deployments ignore scale requests while all existing pods stayed healthy.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl scale deploy web --replicas=5</span><span class="ln out">deployment.apps/web scaled</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy web</span><span class="ln out">NAME   READY   UP-TO-DATE   AVAILABLE</span><span class="ln out">web    2/2     2            2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n kube-system -l component=kube-controller-manager</span><span class="ln out">NAME                          READY   STATUS             RESTARTS</span><span class="ln out">kube-controller-manager-cp1   0/1     CrashLoopBackOff   9</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The API accepted the new replica count, but the controller manager that would create the ReplicaSet change was crash looping because of an expired client certificate path in its manifest. Existing pods ran normally. The log showed the exact file it could not read, and correcting the manifest restored scaling. A request that the API accepts but nothing acts on points to a controller, not the API.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming an outage means pods have stopped</li>
+<li>Changing several things before re-checking</li>
+<li>Looking only at kubectl when it may be the failing component</li>
+<li>Skipping the node layer</li>
+<li>Not keeping copies of manifests before edits</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/control-plane-failure-modes-and-diagnosis">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-kubelet-pod-lifecycle-and-the-cri/">Previous: The kubelet: pod lifecycle and the container runtime interface</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

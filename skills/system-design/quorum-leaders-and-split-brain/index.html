@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quorums, leaders and split brain | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="How groups of machines agree, why odd numbers matter, and how fencing stops two leaders from corrupting data. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/quorum-leaders-and-split-brain/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Quorums, leaders and split brain | System design for platform and SRE">
+<meta property="og:description" content="How groups of machines agree, why odd numbers matter, and how fencing stops two leaders from corrupting data. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/quorum-leaders-and-split-brain/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Quorums, leaders and split brain | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/quorum-leaders-and-split-brain/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Quorums, leaders and split brain","description":"How groups of machines agree, why odd numbers matter, and how fencing stops two leaders from corrupting data.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Quorums, leaders and split brain</h1><p class="lede">How groups of machines agree, why odd numbers matter, and how fencing stops two leaders from corrupting data.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Some jobs must have exactly one owner at a time: the database primary, the holder of a lock, the node that assigns work. Getting machines to agree on who that is, when messages are delayed and nodes pause, is the core problem of distributed systems. You will rarely implement consensus, but you must know how to use and operate it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Explain quorum, majority and why clusters use odd sizes</li>
+<li>Describe leader election at the level of Raft style systems</li>
+<li>Define split brain and use fencing to prevent damage</li>
+<li>Know what happens when a consensus store is unhealthy</li>
+</ul>
+<h2 id="quorum">Quorum</h2>
+<p>A <strong>quorum</strong> is a majority: more than half. If writes need acknowledgement from a majority, any two majorities share at least one node, so a later read of a majority sees the latest write. With 3 nodes the quorum is 2 and one failure is tolerated. With 5 the quorum is 3 and two are tolerated. 4 nodes tolerate one failure, the same as 3, so use odd sizes. More nodes add fault tolerance but also latency, since more must acknowledge.</p>
+<h2 id="leader-election">Leader election</h2>
+<p>Consensus systems such as etcd, ZooKeeper and Consul (using Raft or similar protocols) elect one leader. All writes go through it and are replicated to followers; a write is committed once a majority has it. If the leader stops sending heartbeats, followers wait a randomised timeout, one becomes a candidate, and wins with a majority of votes. Each leader period has a number called a term or epoch; messages from an old term are rejected.</p>
+<p>Consequence: without a majority, the cluster cannot commit writes. A 3-node cluster that loses 2 nodes stops writing, by design. It chooses consistency over availability.</p>
+<h2 id="split-brain">Split brain</h2>
+<p>Split brain is two nodes both acting as leader. It happens when a network partition, or a long pause, makes the old leader unaware it was replaced. A frozen process (garbage collection, a VM pause) wakes up and still believes it holds the lock. Two leaders write to the same data and corrupt it.</p>
+<h2 id="fencing">Fencing</h2>
+<p>The remedy is <strong>fencing</strong>: the resource itself refuses stale leaders. Give every leadership a monotonically increasing <strong>fencing token</strong>; the storage layer rejects any write whose token is lower than one it has already seen. Other forms: power off the old node (STONITH), revoke its network access, or use leases that expire and a store that checks them. A lease alone is not safe, because a paused process can outlive its lease; the token check is.</p>
+<h2 id="operating-consensus-stores">Operating consensus stores</h2>
+<p>Treat etcd, ZooKeeper or Consul as critical infrastructure: run 3 or 5 members across failure domains, keep disks fast (they sync to disk on every commit), monitor leader changes and commit latency, take and test snapshots, and keep their load small. A flood of requests to the consensus store can make the whole platform stall. The 2021 Roblox outage involved a Consul cluster under heavy load and a streaming feature; see the case file for the sourced account.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A 5-node cluster loses 3 nodes in one zone. Can it commit writes?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> No. It has 2 of 5, which is not a majority. It stops accepting writes until a majority is restored, preferring consistency.</p><p>Quorum is more than half of the configured members.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Two leaders after a pause. A quorum lost because all members shared one zone. Slow disks causing constant re-elections. A cluster whose members were replaced faster than they could catch up.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Quorums, leaders and split brain fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Quorum</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Leader election</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Split brain</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Fencing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Operating consensus stores</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Quorum to Leader election; 2, Leader election to Split brain; 3, Split brain to Fencing; 4, Fencing to Operating consensus stores.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Quorum <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A quorum is a majority: more than half. If writes need acknowledgement from a majority, any two majorities share at least one node, so a later read of a majority sees...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Leader election <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Consensus systems such as etcd, ZooKeeper and Consul (using Raft or similar protocols) elect one leader.</dd><dd><span class="dg-k">If it fails or is weak:</span> Even-sized or single-zone consensus clusters.</dd></div><div class="dg-item"><dt>Split brain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Split brain is two nodes both acting as leader.</dd><dd><span class="dg-k">If it fails or is weak:</span> Trusting a lock lease without a fencing token.</dd></div><div class="dg-item"><dt>Fencing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The remedy is fencing: the resource itself refuses stale leaders.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting heavy application traffic on the consensus store.</dd></div><div class="dg-item"><dt>Operating consensus stores <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Treat etcd, ZooKeeper or Consul as critical infrastructure: run 3 or 5 members across failure domains, keep disks fast (they sync to disk on every commit), monitor...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-leader-that-did-not-know">Incident: The leader that did not know</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A paused primary resumed after failover and kept writing, while the new primary also accepted writes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h old-primary -c <span class="hljs-string">&quot;select pg_is_in_recovery()&quot;</span></span><span class="ln out"> pg_is_in_recovery</span><span class="ln out">-------------------</span><span class="ln out"> f</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -h new-primary -c <span class="hljs-string">&quot;select pg_is_in_recovery()&quot;</span></span><span class="ln out"> pg_is_in_recovery</span><span class="ln out">-------------------</span><span class="ln out"> f</span></code></pre></div>
+<p>This is a simulated illustration of split brain, not one named outage. Both nodes report they are writable. The team had no fencing: the load balancer still sent some traffic to the old primary. They added a fencing step that cuts the old node off before promotion, and a check that only one writable primary exists.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;How do you stop two instances of a job both running?&quot; Use a lease from a consensus store plus a fencing token checked by the thing the job writes to; a lease alone cannot stop a paused process.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Even-sized or single-zone consensus clusters</li>
+<li>Trusting a lock lease without a fencing token</li>
+<li>Putting heavy application traffic on the consensus store</li>
+<li>Never practising a member replacement</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/quorum-leaders-and-split-brain">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../consistency-and-availability-in-practice/">Previous: Consistency and availability in practice</a> <a href="../clocks-time-and-ordering/">Next: Clocks, time and ordering</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

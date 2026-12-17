@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partitioning, sharding and consistent hashing | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Split data across nodes before one node runs out, choose a partition key, and avoid hot keys and painful reshuffles. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/partitioning-sharding-and-consistent-hashing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Partitioning, sharding and consistent hashing | System design for platform and SRE">
+<meta property="og:description" content="Split data across nodes before one node runs out, choose a partition key, and avoid hot keys and painful reshuffles. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/partitioning-sharding-and-consistent-hashing/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Partitioning, sharding and consistent hashing | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/partitioning-sharding-and-consistent-hashing/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Partitioning, sharding and consistent hashing","description":"Split data across nodes before one node runs out, choose a partition key, and avoid hot keys and painful reshuffles.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Partitioning, sharding and consistent hashing</h1><p class="lede">Split data across nodes before one node runs out, choose a partition key, and avoid hot keys and painful reshuffles.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>One node always has a ceiling: disk size, write throughput, memory, a file system limit. Partitioning splits data across nodes so each holds a share. It is the main way storage scales, and it is hard to change later, so the choices you make early (the key, the scheme, the number of partitions) matter more than the technology.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose between range, hash and directory partitioning</li>
+<li>Pick a partition key and spot hot keys and skew</li>
+<li>Explain consistent hashing and why it limits data movement</li>
+<li>Plan resharding and cross-partition queries</li>
+</ul>
+<h2 id="why-partition">Why partition</h2>
+<p>Reasons are size (data no longer fits), write rate (one primary cannot take the writes) and blast radius (a fault should reach only one partition). Replication copies the same data to more nodes for availability and read scale; it does not help writes or size. Partitioning divides data; replication copies it. Real systems do both: each partition has its own replicas.</p>
+<h2 id="schemes">Schemes</h2>
+<ul>
+<li><strong>Range:</strong> keys A to F on node 1, G to M on node 2. Range scans are cheap, but sequential keys (timestamps, auto-increment ids) pile all new writes on the last range, a hot spot.</li>
+<li><strong>Hash:</strong> hash the key and take it modulo N, or map it to a range of hash values. Spreads load evenly; range scans must visit every partition.</li>
+<li><strong>Directory (lookup):</strong> a table says which partition owns each key or tenant. Flexible, and the directory becomes a critical dependency to cache and protect.</li>
+</ul>
+<h2 id="choosing-the-key">Choosing the key</h2>
+<p>A good key has many distinct values, spreads reads and writes evenly, and keeps data that is used together on the same partition. A tenant id keeps one customer&#39;s data together, which suits a cell design, but one very large tenant becomes a hot partition. A user id spreads well. A country code does not (a few huge values). Ask: what is the biggest value of this key, and what fraction of traffic does it carry?</p>
+<h2 id="hot-keys-and-skew">Hot keys and skew</h2>
+<p>Even with a hash, one key can dominate: a celebrity account, a viral item, a default value used by millions. Remedies: add a random suffix to spread one key over several (and read all of them), cache the hot key in front, split the hot entity into smaller pieces, or give large tenants their own partitions. Monitor per-partition load, not only the average.</p>
+<h2 id="modulo-is-a-trap-consistent-hashing-is-the-fix">Modulo is a trap, consistent hashing is the fix</h2>
+<p>With <code>hash(key) mod N</code>, changing N from 10 to 11 moves about 90 percent of keys to different nodes, a storm of data movement and cache misses. <strong>Consistent hashing</strong> places nodes and keys on a ring; a key belongs to the next node clockwise. Adding or removing one node moves only about 1/N of the keys. To even out load, each physical node takes many positions on the ring (virtual nodes). Many caches and distributed stores use it.</p>
+<p>Another approach is a fixed, large number of logical partitions (for example 1,024) mapped to nodes. Moving a partition moves a whole unit, and the partition count never changes.</p>
+<h2 id="cross-partition-work">Cross-partition work</h2>
+<p>Queries that span partitions (joins, global secondary indexes, uniqueness checks, transactions) are slow or hard. Design so the common case touches one partition. Use a local index per partition and scatter-gather for rare global queries, accept eventual consistency for global indexes, and use sagas or outbox patterns rather than distributed transactions where you can.</p>
+<h2 id="resharding">Resharding</h2>
+<p>Plan it before you need it: choose a scheme that splits without downtime (split a partition in two while it serves traffic), copy data in the background, switch with a version of the directory, verify, then delete. Waiting until the node is full leaves no room to copy.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A table is partitioned by creation timestamp ranges, one range per day. Writes are all for today. What happens, and what would you change?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Today's partition takes every write while older ones sit idle, a hot spot. Hash a high-cardinality key (such as user id) for writes, or add a hashed prefix, and keep time ranges for archival or scans only.</p><p>Sequential keys concentrate load at one end.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A partition key chosen for convenience that skews. A modulo scheme that makes growth an outage. A directory that is a single point. A rebalance that saturates the network and slows production. A limit nobody watched until the single node hit it.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Partitioning, sharding and consistent hashing fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Why partition</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Schemes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Choosing the key</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Modulo is a trap, consistent</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Cross-partition work</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Resharding</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Why partition to Schemes; 2, Schemes to Choosing the key; 3, Choosing the key to Modulo is a trap, consistent; 4, Modulo is a trap, consistent to Cross-partition work; 5, Cross-partition work to Resharding.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Why partition <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Reasons are size (data no longer fits), write rate (one primary cannot take the writes) and blast radius (a fault should reach only one partition).</dd><dd><span class="dg-k">If it fails or is weak:</span> Sequential partition keys.</dd></div><div class="dg-item"><dt>Schemes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Range: keys A to F on node 1, G to M on node 2.</dd><dd><span class="dg-k">If it fails or is weak:</span> hash mod N with no plan for growth.</dd></div><div class="dg-item"><dt>Choosing the key <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A good key has many distinct values, spreads reads and writes evenly, and keeps data that is used together on the same partition.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring one huge tenant or key.</dd></div><div class="dg-item"><dt>Modulo is a trap, consistent <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> With hash(key) mod N, changing N from 10 to 11 moves about 90 percent of keys to different nodes, a storm of data movement and cache misses.</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert on distance to a node limit.</dd></div><div class="dg-item"><dt>Cross-partition work <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Queries that span partitions (joins, global secondary indexes, uniqueness checks, transactions) are slow or hard.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Resharding <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Plan it before you need it: choose a scheme that splits without downtime (split a partition in two while it serves traffic), copy data in the background, switch with a...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-a-table-that-hit-a-size-limit">Incident: A table that hit a size limit</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A single database table on one node grew until it reached a file size limit, and the service stopped.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -lh /var/lib/mysql/shop/bookmarks.ibd</span><span class="ln out">-rw-rw---- 1 mysql mysql 2.0T bookmarks.ibd</span><span class="ln out">mysql&gt; insert into bookmarks values (...);</span><span class="ln out">ERROR 1114 (HY000): The table 'bookmarks' is full</span></code></pre></div>
+<p>The console lines are a simulated illustration. In the real Instapaper incident on 9 February 2017, a MySQL table on Amazon RDS reached a 2 TB file size limit; the service was down for about 31 hours and archive access was limited for about five days. The design lesson is to track the distance to every single-node limit, and to partition or archive while there is room to copy. See the case file.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design the storage for a service that will hold 50 TB of user events.&quot; Estimate rate and growth, choose a hashed user id as the key with a large fixed partition count, replicate each partition, handle hot users, and describe how you would add nodes without moving most of the data.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Sequential partition keys</li>
+<li><code>hash mod N</code> with no plan for growth</li>
+<li>Ignoring one huge tenant or key</li>
+<li>No alert on distance to a node limit</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/partitioning-sharding-and-consistent-hashing">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../clocks-time-and-ordering/">Previous: Clocks, time and ordering</a> <a href="../storage-engines-and-replication-topologies/">Next: Storage engines and replication topologies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

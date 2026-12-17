@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API machinery: versions, watches and server-side apply | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand API groups and versions, resourceVersion, watches, optimistic concurrency and server-side apply so controllers and tools behave predictably. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/api-machinery-versions-watches-and-server-side-apply/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="API machinery: versions, watches and server-side apply | Control plane and etcd internals">
+<meta property="og:description" content="Understand API groups and versions, resourceVersion, watches, optimistic concurrency and server-side apply so controllers and tools behave predictably. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/api-machinery-versions-watches-and-server-side-apply/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"API machinery: versions, watches and server-side apply | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/api-machinery-versions-watches-and-server-side-apply/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"API machinery: versions, watches and server-side apply","description":"Understand API groups and versions, resourceVersion, watches, optimistic concurrency and server-side apply so controllers and tools behave predictably.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>API machinery: versions, watches and server-side apply</h1><p class="lede">Understand API groups and versions, resourceVersion, watches, optimistic concurrency and server-side apply so controllers and tools behave predictably.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The API server is a typed, versioned store with a change feed. Controllers, kubectl and operators all rely on the same few ideas: resources have versions, every object has a resourceVersion, and clients can watch for changes instead of polling. This lesson explains those ideas and why they matter for cluster stability.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>API groups, versions and how conversion keeps old clients working</li>
+<li>resourceVersion, list and watch, and why watches scale</li>
+<li>Optimistic concurrency and 409 conflicts</li>
+<li>Server-side apply and field ownership</li>
+<li>API Priority and Fairness protecting the server</li>
+</ul>
+<h2 id="groups-versions-and-deprecation">Groups, versions and deprecation</h2>
+<p>Resources live in API groups such as <code>apps/v1</code> or <code>networking.k8s.io/v1</code>. A resource can be served in several versions at once, and the server converts between them. Stored objects use one storage version. Kubernetes deprecates versions on a published schedule, and <code>kubectl api-resources</code> and <code>kubectl api-versions</code> show what your cluster serves. Before an upgrade, check manifests and controllers for removed versions, because a removed version fails at apply time.</p>
+<h2 id="resourceversion-list-and-watch">resourceVersion, list and watch</h2>
+<p>Each object carries a resourceVersion that comes from etcd revisions. A client lists a resource type once, remembers the resourceVersion of the list, then opens a watch from that point. The server streams add, modify and delete events, so thousands of controllers can follow changes without polling. If a client falls too far behind, the watch returns an error saying the version is too old, and the client must list again. Informers in client libraries do this for you and keep a local cache.</p>
+<h2 id="optimistic-concurrency">Optimistic concurrency</h2>
+<p>Updates include the resourceVersion the client last saw. If someone changed the object since, the server answers 409 Conflict and the client must read and retry. This is why two tools editing the same object sometimes collide. It is also why controllers re-read before writing.</p>
+<h2 id="server-side-apply">Server-side apply</h2>
+<p>With server-side apply the server tracks which manager owns each field. <code>kubectl apply --server-side</code> sends your intended fields, and the server merges them and reports a conflict if another manager owns a field you are changing. This makes it safe for several controllers to manage different parts of one object, and it is the preferred way for new tooling.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl api-resources --api-group=apps
+kubectl get deploy web -o yaml --show-managed-fields | <span class="hljs-built_in">head</span> -40
+kubectl apply --server-side -f deploy.yaml</code></pre></div>
+<h2 id="api-priority-and-fairness">API Priority and Fairness</h2>
+<p>The server limits concurrent requests by sorting them into flows with priority levels, so one noisy client cannot starve system controllers. Clients that receive 429 Too Many Requests should back off. Metrics such as apiserver_flowcontrol_rejected_requests_total show when limits are hit.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">API machinery: versions, watches and server-side apply</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Controller</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Priority and fairness</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Watch cache</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">etcd</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Controller to API server; 2, API server to Priority and fairness; 3, Priority and fairness to Watch cache; 4, Watch cache to etcd.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Controller <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Lists then watches.</dd><dd><span class="dg-k">If it fails or is weak:</span> Polling in a loop.</dd></div><div class="dg-item"><dt>API server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Serves and converts versions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Overloaded.</dd></div><div class="dg-item"><dt>Priority and fairness <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Queues by flow.</dd><dd><span class="dg-k">If it fails or is weak:</span> Misconfigured levels.</dd></div><div class="dg-item"><dt>Watch cache <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Streams changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Client too far behind.</dd></div><div class="dg-item"><dt>etcd <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Source of revisions.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow disk.</dd></div></dl></figure>
+<h2 id="incident-a-controller-that-polled-instead-of-watched">Incident: A controller that polled instead of watched</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A custom tool listed every pod once a second and slowed the whole API.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get --raw /metrics | grep apiserver_flowcontrol_rejected_requests_total | <span class="hljs-built_in">head</span> -2</span><span class="ln out">apiserver_flowcontrol_rejected_requests_total{flow_schema=&quot;catch-all&quot;,priority_level=&quot;catch-all&quot;,reason=&quot;queue-full&quot;} 412</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods --all-namespaces --no-headers | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">2840</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The tool used a full list every second from a service account that fell into the catch-all flow, so its requests were queued and then rejected, and the extra load made other clients slower. Rewriting it with an informer, which lists once and then watches, cut the request rate by more than ninety percent. Always watch rather than poll, and give important controllers their own flow schema.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Polling the API with repeated list calls</li>
+<li>Ignoring 409 conflicts instead of re-reading</li>
+<li>Applying manifests that use removed API versions</li>
+<li>Mixing client-side and server-side apply on the same fields</li>
+<li>Not backing off after a 429</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/api-machinery-versions-watches-and-server-side-apply">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../the-request-path-authentication-authorization-and-admission/">Previous: The request path: authentication, authorization and admission</a> <a href="../etcd-data-model-raft-and-quorum/">Next: etcd: data model, Raft and quorum</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

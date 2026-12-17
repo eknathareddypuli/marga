@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queues, retries, timeouts and idempotency | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Decouple with queues, retry without causing storms, and make operations safe to repeat. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/queues-retries-and-idempotency/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Queues, retries, timeouts and idempotency | System design for platform and SRE">
+<meta property="og:description" content="Decouple with queues, retry without causing storms, and make operations safe to repeat. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/queues-retries-and-idempotency/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Queues, retries, timeouts and idempotency | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/queues-retries-and-idempotency/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Queues, retries, timeouts and idempotency","description":"Decouple with queues, retry without causing storms, and make operations safe to repeat.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Queues, retries, timeouts and idempotency</h1><p class="lede">Decouple with queues, retry without causing storms, and make operations safe to repeat.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Networks lose messages and services time out. The question is never whether a call will be repeated, but what happens when it is. Queues absorb bursts, retries recover from blips, and idempotency makes repeats harmless. Done carelessly, the same tools turn a small fault into a storm.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose between a queue and a stream, and what ordering and delivery guarantees mean</li>
+<li>Set timeouts, retries, backoff and jitter so retries help instead of hurt</li>
+<li>Make operations idempotent with keys</li>
+<li>Apply backpressure and dead-letter queues</li>
+</ul>
+<h2 id="queues-and-streams">Queues and streams</h2>
+<p>A <strong>queue</strong> hands each message to one consumer and removes it after acknowledgement; good for work to be done once. A <strong>stream</strong> is an ordered log that many consumers read at their own pace and can replay; good for events and pipelines. Ordering is usually guaranteed only within a partition, so choose the partition key so related events stay together (for example the account id).</p>
+<p><strong>Delivery guarantees:</strong> at-most-once (may lose), at-least-once (may repeat), exactly-once (in practice, at-least-once delivery plus idempotent handling). Assume at-least-once and design consumers to be safe on repeats.</p>
+<h2 id="timeouts">Timeouts</h2>
+<p>Every call needs a timeout shorter than the caller&#39;s own timeout. Without one, a slow dependency ties up threads and connections until the caller fails too. Set timeouts from the dependency&#39;s real latency (for example just above its 99th percentile), and use a deadline that passes down the whole call chain so work is abandoned once the user has gone.</p>
+<h2 id="retries">Retries</h2>
+<p>Retry only errors that may succeed later (timeouts, 503, connection reset), not ones that never will (400, 404). Use exponential backoff with <strong>jitter</strong>: wait 100 ms, then up to 200, then up to 400, each randomised. Cap the attempts. Without jitter, thousands of clients retry at the same moments and hit the recovering service in waves.</p>
+<p><strong>Retry amplification:</strong> if each of three layers retries three times, one user request can become 27 calls to the bottom service during an incident, exactly when it is least able to cope. Retry at one layer, and use a <strong>retry budget</strong> (for example, retries may be at most 10 percent of requests).</p>
+<h2 id="idempotency">Idempotency</h2>
+<p>An operation is idempotent if doing it twice has the same effect as once. Setting a value is; adding to a balance is not. Make non-idempotent operations safe with an <strong>idempotency key</strong>: the client sends a unique key, the server records the key with the result, and a repeat returns the stored result instead of acting again. Payment APIs use this so a retried charge does not bill twice. Store the key and the effect in the same transaction.</p>
+<h2 id="backpressure-and-dead-letters">Backpressure and dead letters</h2>
+<p>If producers outrun consumers, queues grow without limit and latency climbs. Apply backpressure: bound the queue, reject or slow producers when it is full, and alert on queue age, not only length. Messages that fail repeatedly go to a <strong>dead-letter queue</strong> so one poison message does not block the rest; someone must watch it.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A client times out calling a payment service and retries. The first call had actually succeeded. How do you avoid a double charge?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Send an idempotency key with the request; the server stores the key with the result and returns that result on the repeat instead of charging again.</p><p>The timeout tells you nothing about whether it worked.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Unbounded queues hide overload until memory is gone. Missing jitter creates retry waves. Layered retries multiply load. Consumers without idempotency double-apply work after a redelivery.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Queues, retries, timeouts and idempotency fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-queue" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Queues and streams</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Timeouts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Retries</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Idempotency</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Backpressure and dead letters</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Queues and streams to Timeouts; 2, Timeouts to Retries; 3, Retries to Idempotency; 4, Idempotency to Backpressure and dead letters.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Queues and streams <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> A queue hands each message to one consumer and removes it after acknowledgement; good for work to be done once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming exactly-once delivery.</dd></div><div class="dg-item"><dt>Timeouts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Every call needs a timeout shorter than the caller's own timeout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retrying at every layer.</dd></div><div class="dg-item"><dt>Retries <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Retry only errors that may succeed later (timeouts, 503, connection reset), not ones that never will (400, 404).</dd><dd><span class="dg-k">If it fails or is weak:</span> Retries with no jitter or cap.</dd></div><div class="dg-item"><dt>Idempotency <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An operation is idempotent if doing it twice has the same effect as once.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Backpressure and dead letters <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If producers outrun consumers, queues grow without limit and latency climbs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Alerting on queue length but not age.</dd></div></dl></figure>
+<h2 id="incident-when-retries-became-the-outage">Incident: When retries became the outage</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A dependency slowed down and the clients that called it retried aggressively, keeping it overloaded long after the original fault.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;retry attempt&quot;</span> /var/log/api/app.log</span><span class="ln out">48211</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;request received&quot;</span> /var/log/api/app.log</span><span class="ln out">15870</span></code></pre></div>
+<p>This is a simulated illustration of the retry-storm pattern. About three attempts per request, summed across layers, kept the dependency saturated. No single public case is claimed here; the case files on overload and recovery show related effects. The fix was a retry budget, jittered backoff and retries at only one layer.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;A queue consumer is slow and the backlog is growing. What do you check, and what do you change?&quot; Check consumer errors and retries, per-message time, partition skew and downstream latency; change by scaling consumers only if the downstream can take it, adding backpressure, and moving poison messages to a dead-letter queue.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Retrying at every layer</li>
+<li>Retries with no jitter or cap</li>
+<li>Assuming exactly-once delivery</li>
+<li>Alerting on queue length but not age</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/queues-retries-and-idempotency">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../caching-without-stampedes/">Previous: Caching without stampedes</a> <a href="../consistency-and-availability-in-practice/">Next: Consistency and availability in practice</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

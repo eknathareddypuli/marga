@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a status page that survives the outage, and an outage design review | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Design the small system that must work when everything else is down, then learn to review a design after an outage. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-the-status-page-that-survives/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a status page that survives the outage, and an outage design review | System design for platform and SRE">
+<meta property="og:description" content="Design the small system that must work when everything else is down, then learn to review a design after an outage. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-the-status-page-that-survives/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a status page that survives the outage, and an outage design review | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-the-status-page-that-survives/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a status page that survives the outage, and an outage design review","description":"Design the small system that must work when everything else is down, then learn to review a design after an outage.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a status page that survives the outage, and an outage design review</h1><p class="lede">Design the small system that must work when everything else is down, then learn to review a design after an outage.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The status page is the simplest system with the hardest requirement: it must be up exactly when the rest is down. Designing it shows every principle in the module in a small space. After that, we use the same lens to review a real outage design, before and after.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Derive independence requirements from a failure scenario</li>
+<li>Design a communication path that does not share fate with the product</li>
+<li>Run a before and after design review of an outage using a case file</li>
+<li>Write follow-ups that change the design, not only the runbook</li>
+</ul>
+<h2 id="part-1-the-status-page">Part 1. The status page</h2>
+<p><strong>Clarify.</strong> Customers and staff must see current state and updates during any outage of our platform, DNS, identity or cloud account. Readers: tens of thousands during an incident. Writers: a few on-call staff. Updates can take a minute to appear. It must work if our SSO is down.</p>
+<p><strong>Estimate.</strong> Reads at 50,000 requests per second would be a surge; a static page of 50 KB behind a CDN serves that at trivial cost. Writes: a handful an hour.</p>
+<p><strong>Sketch.</strong></p>
+<ul>
+<li>A static site generated from a small data file, published to object storage on a different provider and account, behind a CDN on a different DNS zone from the product.</li>
+<li>Updates through a simple authenticated tool with its own accounts (not company SSO) with multi-factor, plus a break-glass path.</li>
+<li>A second publishing path (an API and a documented manual upload) so one tool outage does not stop updates.</li>
+<li>Email and chat notifications from a separate provider.</li>
+<li>Automated probes from outside the platform update the page when checks fail, but a human can override.</li>
+</ul>
+<p><strong>Failure modes.</strong></p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Scenario</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Our cloud account unavailable</td>
+<td>page is on another provider</td>
+</tr>
+<tr>
+<td>Our DNS down</td>
+<td>status domain on a different registrar and DNS provider</td>
+</tr>
+<tr>
+<td>SSO down</td>
+<td>separate accounts for publishers, tested quarterly</td>
+</tr>
+<tr>
+<td>Publisher tool down</td>
+<td>manual upload path documented and drilled</td>
+</tr>
+<tr>
+<td>Page itself attacked</td>
+<td>static content on a CDN, rate limits</td>
+</tr>
+<tr>
+<td>Automated probes wrong</td>
+<td>human override, probes labelled as automatic</td>
+</tr>
+</tbody></table></div>
+<p><strong>Trade-offs.</strong> A second provider costs a little and adds a process to maintain. Static pages cannot show personalised state. Accept both.</p>
+<p><strong>The test.</strong> Every quarter, shut off the product&#39;s DNS and SSO in a staging copy and publish an update. Time it.</p>
+<h2 id="part-2-reviewing-an-outage-design">Part 2. Reviewing an outage design</h2>
+<p>A design review after an outage asks the same questions as a design review before one. Use this frame on a case file:</p>
+<ol>
+<li><strong>Before design:</strong> draw what existed and the dependencies, including build, operate and recover graphs.</li>
+<li><strong>Trigger and latent cause:</strong> what changed, and what weakness did it meet?</li>
+<li><strong>Why it spread:</strong> which failure domain, shared dependency or missing limit?</li>
+<li><strong>Why it lasted:</strong> detection time, diagnosis tools, recovery dependencies, tested rollback?</li>
+<li><strong>After design:</strong> the changes, each mapped to a principle (cell, stage, limit, fail static, independence).</li>
+<li><strong>What is still open:</strong> residual risk, honestly.</li>
+</ol>
+<h3 id="example-facebook-4-october-2021">Example: Facebook, 4 October 2021</h3>
+<p>The case file uses Cloudflare&#39;s outside view. Before: DNS servers announced through the company&#39;s own backbone; a configuration change on that backbone. Trigger: the change. Latent cause: the DNS servers withdrew themselves from routing when they could not reach the data centres, so the name stopped resolving globally. Why it lasted: tools that depended on the same network. After-design lessons: stage backbone changes with a pre-check that proves access remains, keep out-of-band access, and make DNS survive the loss of its backend. Open: any such choice remains a trade between withdrawing a broken server and keeping a stale one.</p>
+<h3 id="example-s3-in-us-east-1-28-february-2017">Example: S3 in us-east-1, 28 February 2017</h3>
+<p>Trigger: a debugging command removed more capacity than intended. Latent: two subsystems needed a full restart that nobody had practised at that scale. Why it lasted: restart took longer than expected. After: the tool limits how fast capacity can be removed and a minimum capacity floor; restart paths were practised. A further twist: the status dashboard itself depended on S3, which is exactly the design flaw in Part 1.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> In an outage review you list &quot;engineer ran the wrong command&quot; as the root cause. What is missing?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The design that allowed a single command to remove too much, the missing guardrail or limit, and why recovery was slow. People make errors; the review should change the system so the error is bounded.</p><p>A cause that ends at a person is not a design change.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Reviews that stop at the trigger. Follow-ups that are only &quot;be more careful&quot;. A list of 40 actions with no owner and no ordering. Rank by blast radius reduced per effort and track completion.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a status page that survives the... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Part 1. The status page</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Part 2. Reviewing an outage design</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Incident: The dashboard that needed</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Part 1. The status page to Part 2. Reviewing an outage design; 2, Part 2. Reviewing an outage design to Incident: The dashboard that needed.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Part 1. The status page <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Clarify. Customers and staff must see current state and updates during any outage of our platform, DNS, identity or cloud account.</dd><dd><span class="dg-k">If it fails or is weak:</span> Status page on the same stack.</dd></div><div class="dg-item"><dt>Part 2. Reviewing an outage design <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A design review after an outage asks the same questions as a design review before one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Review ends at human error.</dd></div><div class="dg-item"><dt>Incident: The dashboard that needed <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> This is a simulated illustration. In the real S3 incident of 28 February 2017, AWS reported that the status dashboard's own images were stored in S3, so it could not...</dd><dd><span class="dg-k">If it fails or is weak:</span> Actions that add procedure but no system change.</dd></div></dl></figure>
+<h2 id="incident-the-dashboard-that-needed-the-broken-service">Incident: The dashboard that needed the broken service</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During a major storage outage, the page that should have reported it was itself slow to update because it depended on the failing service.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&#x27;%{http_code}\n&#x27;</span> https://status.example.com</span><span class="ln out">503</span></code></pre></div>
+<p>This is a simulated illustration. In the real S3 incident of 28 February 2017, AWS reported that the status dashboard&#39;s own images were stored in S3, so it could not show colour changes and the team used text updates instead. See the case file. The design answer is the independent page in Part 1.</p>
+<p>Practise this with a clock in the <a href="../../../#/design-interview">mock design interview</a>.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;You are asked to review a postmortem. What do you look for?&quot; Whether actions reduce blast radius, whether detection and recovery dependencies are addressed, whether owners and dates exist, and whether the fixes get tested.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Status page on the same stack</li>
+<li>Review ends at human error</li>
+<li>Actions that add procedure but no system change</li>
+<li>Never testing the communication path</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-the-status-page-that-survives">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-global-api-at-four-nines/">Previous: Worked design: a global API with a 99.99 percent SLO</a> <a href="../worked-design-a-url-shortener/">Next: Worked design: a URL shortener</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

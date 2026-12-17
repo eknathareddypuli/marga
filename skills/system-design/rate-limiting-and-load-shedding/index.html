@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate limiting, load shedding and admission control | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Protect a service from overload with limits at the edge, fair sharing between callers and shedding that keeps useful work flowing. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/rate-limiting-and-load-shedding/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Rate limiting, load shedding and admission control | System design for platform and SRE">
+<meta property="og:description" content="Protect a service from overload with limits at the edge, fair sharing between callers and shedding that keeps useful work flowing. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/rate-limiting-and-load-shedding/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Rate limiting, load shedding and admission control | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/rate-limiting-and-load-shedding/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Rate limiting, load shedding and admission control","description":"Protect a service from overload with limits at the edge, fair sharing between callers and shedding that keeps useful work flowing.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Rate limiting, load shedding and admission control</h1><p class="lede">Protect a service from overload with limits at the edge, fair sharing between callers and shedding that keeps useful work flowing.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Overload is not rare. It comes from launches, retry storms, a single heavy customer, a slow dependency and recovery itself. A service that accepts everything delivers nothing: queues grow, latency exceeds timeouts and every request fails. The aim is to serve fewer requests well.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choose a rate limit algorithm and where to enforce it</li>
+<li>Share capacity fairly between tenants</li>
+<li>Shed load by priority and use admission control</li>
+<li>Return signals that tell clients to back off</li>
+</ul>
+<h2 id="why-overload-collapses">Why overload collapses</h2>
+<p>When arrival exceeds capacity, queues grow. Wait time passes the client&#39;s timeout, so the work is done for a client who has already given up, and the client retries, adding load. Goodput falls toward zero even though servers are busy. This is congestion collapse. Limiting early, before expensive work, keeps goodput high.</p>
+<h2 id="algorithms">Algorithms</h2>
+<ul>
+<li><strong>Fixed window:</strong> count per minute; simple, but allows a burst of double at the window edge.</li>
+<li><strong>Sliding window:</strong> smoother, more memory.</li>
+<li><strong>Token bucket:</strong> tokens refill at a steady rate up to a burst size; each request spends one. Allows controlled bursts and is the common default.</li>
+<li><strong>Leaky bucket:</strong> requests drain at a constant rate, smoothing output.</li>
+<li><strong>Concurrency limit:</strong> cap in-flight requests rather than rate. Often better for protecting a service, because slow requests hold capacity longer.</li>
+</ul>
+<h2 id="where-to-enforce">Where to enforce</h2>
+<p>At the edge or gateway (cheap, early), per service (protects itself), and per dependency (protects the callee). A distributed limiter needs shared state, which costs latency and can fail, so decide what happens if the limiter store is down: usually fail open with a local limit as a floor. Docker Hub&#39;s pull limits are a public example of limits applied by source address, which surprise teams whose CI jobs share one IP; read the current documentation for the exact numbers.</p>
+<h2 id="fairness">Fairness</h2>
+<p>Per-tenant limits stop one customer taking everything. Weighted fair queueing gives each tenant a share and lets idle share be used by others. Pick the key carefully: per IP punishes shared networks, per API key is cleaner.</p>
+<h2 id="load-shedding">Load shedding</h2>
+<p>When over capacity, reject deliberately: drop the lowest priority first (batch, prefetch, analytics), and reject new work rather than abandon work half done. Reject quickly and cheaply; a rejection that costs as much as the work defeats the point. Prefer shedding by queue age: drop requests that have waited longer than the client will wait.</p>
+<h2 id="admission-control-and-clients">Admission control and clients</h2>
+<p>Limit concurrency at the entrance based on measured latency, so the service accepts only what it can finish in time. Tell clients: return HTTP 429 (too many requests) or 503 with a Retry-After header, and have clients back off with jitter. A client that ignores the signal needs a hard limit.</p>
+<h2 id="capacity-and-autoscaling">Capacity and autoscaling</h2>
+<p>Autoscaling is slow compared with a spike, and new instances start cold (empty caches, no connections). Do not use it as the only protection. Keep headroom, scale on leading signals, and let limits hold the line while scale-out catches up.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A service handles 1,000 requests a second. Traffic jumps to 3,000 and requests start taking longer than the 2 second client timeout. Why does adding retries make it worse, and what do you do?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Retries add more load while the service is already doing work for clients that gave up. Shed excess load early with a concurrency limit, return 429 or 503 with Retry-After, and make clients back off with jitter.</p><p>Serving fewer requests well beats serving all of them badly.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A limiter that rejects good traffic because the key is wrong. A limiter store outage that blocks everything. Shedding that rejects critical requests first. A limit set once and never revisited as capacity changed.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Rate limiting, load shedding and admission control fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-edge" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Why overload collapses</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Algorithms</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Where to enforce</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Load shedding</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-client" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Admission control and clients</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Capacity and autoscaling</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Why overload collapses to Algorithms; 2, Algorithms to Where to enforce; 3, Where to enforce to Load shedding; 4, Load shedding to Admission control and clients; 5, Admission control and clients to Capacity and autoscaling.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Why overload collapses <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> When arrival exceeds capacity, queues grow.</dd><dd><span class="dg-k">If it fails or is weak:</span> Counting requests when concurrency is the real constraint.</dd></div><div class="dg-item"><dt>Algorithms <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Fixed window: count per minute; simple, but allows a burst of double at the window edge.</dd><dd><span class="dg-k">If it fails or is weak:</span> Limits only at the edge, none per dependency.</dd></div><div class="dg-item"><dt>Where to enforce <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> At the edge or gateway (cheap, early), per service (protects itself), and per dependency (protects the callee).</dd><dd><span class="dg-k">If it fails or is weak:</span> A distributed limiter needs shared state, which costs latency and can fail, so decide what happens if the limiter store is down: usually...</dd></div><div class="dg-item"><dt>Load shedding <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> When over capacity, reject deliberately: drop the lowest priority first (batch, prefetch, analytics), and reject new work rather than abandon work half done.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Admission control and clients <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Limit concurrency at the entrance based on measured latency, so the service accepts only what it can finish in time.</dd><dd><span class="dg-k">If it fails or is weak:</span> No Retry-After, so clients retry immediately.</dd></div><div class="dg-item"><dt>Capacity and autoscaling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Autoscaling is slow compared with a spike, and new instances start cold (empty caches, no connections).</dd><dd><span class="dg-k">If it fails or is weak:</span> Autoscaling as the only defence.</dd></div></dl></figure>
+<h2 id="incident-a-quota-that-went-to-zero">Incident: A quota that went to zero</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An automated quota system reduced a core service&#39;s quota to zero because the old system reported its usage as zero.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>gcloud service-usage quota describe --service=identity --<span class="hljs-built_in">limit</span>=requests</span><span class="ln out">limit: 0</span><span class="ln out">used: 0</span><span class="ln out">status: LIMIT_REACHED</span></code></pre></div>
+<p>The console output is a simulated illustration. In the real 14 December 2020 outage at Google, authentication failed for almost every Google service for about 50 minutes. The lesson is that limits are themselves a dependency that can fail: automated limits need sanity checks, staged change and a floor below which they cannot drop. See the case file.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a rate limiter for an API gateway.&quot; Ask for the key and the limits, choose a token bucket, keep counters in a fast shared store with local fallback, return 429 with Retry-After, and say what happens when the store is down.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Limits only at the edge, none per dependency</li>
+<li>Counting requests when concurrency is the real constraint</li>
+<li>No Retry-After, so clients retry immediately</li>
+<li>Autoscaling as the only defence</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/rate-limiting-and-load-shedding">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../graceful-degradation-and-circuit-breakers/">Previous: Graceful degradation and circuit breakers</a> <a href="../multi-region-and-global-traffic/">Next: Multi-region design and global traffic</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

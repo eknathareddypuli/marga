@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden dependencies and single points of failure | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Map what your service really needs, including the tools you use to fix it, and find the single points before an outage does. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/hidden-dependencies-and-single-points/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Hidden dependencies and single points of failure | System design for platform and SRE">
+<meta property="og:description" content="Map what your service really needs, including the tools you use to fix it, and find the single points before an outage does. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/hidden-dependencies-and-single-points/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Hidden dependencies and single points of failure | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/hidden-dependencies-and-single-points/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hidden dependencies and single points of failure","description":"Map what your service really needs, including the tools you use to fix it, and find the single points before an outage does.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Hidden dependencies and single points of failure</h1><p class="lede">Map what your service really needs, including the tools you use to fix it, and find the single points before an outage does.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A diagram shows the dependencies you remember. Outages come from the ones you forgot: the certificate authority, the DNS provider, the identity service, the status page hosted on the same cloud account, the chat tool you coordinate in. This lesson is a method to find them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Build a dependency map including runtime, build, deploy and recovery paths</li>
+<li>Find single points of failure and hard cycles</li>
+<li>Handle third-party and shared platform dependencies</li>
+<li>Keep your recovery tools independent of the system they recover</li>
+</ul>
+<h2 id="four-dependency-graphs">Four dependency graphs</h2>
+<ol>
+<li><strong>Serving:</strong> what a user request touches: DNS, CDN, gateway, services, databases, identity, payments.</li>
+<li><strong>Build and deploy:</strong> source host, registry, CI, secrets, artifact store, deploy tool. Docker Hub pull limits blocked builds and clusters that pulled from shared addresses.</li>
+<li><strong>Operate:</strong> metrics, logs, alerting, paging, on-call chat, runbooks, access (VPN, SSO).</li>
+<li><strong>Recover:</strong> backups and their keys, access to restore, DNS to fail over, the status page.</li>
+</ol>
+<p>Teams usually map the first and forget the other three.</p>
+<h2 id="how-to-find-hidden-ones">How to find hidden ones</h2>
+<ul>
+<li>Trace one request with distributed tracing and list every hostname called.</li>
+<li>Read egress logs and DNS logs; each external name is a dependency.</li>
+<li>Ask for each: if this is down, what do we lose, and for how long? Rank by impact.</li>
+<li>Block each dependency in staging, one by one, and watch.</li>
+<li>List who holds the credentials needed to recover, and where they are stored.</li>
+</ul>
+<h2 id="cycles">Cycles</h2>
+<p>A cycle is when A needs B to start and B needs A. Examples: a cluster that pulls its images from a registry running on that cluster; a secrets store that needs a secret to unlock; a DNS service whose own name must resolve through itself; monitoring that depends on the cluster it monitors. Cycles turn a small fault into a full outage because recovery requires the broken thing. Roblox&#39;s 2021 outage was lengthened when monitoring depended on the same Consul cluster that was struggling.</p>
+<h2 id="single-points-of-failure">Single points of failure</h2>
+<p>One of anything: one DNS provider, one certificate expiry date, one engineer with the key, one account, one region, one person who knows the process. Each needs either removal (a second independent path), or acceptance written down with a reason. Expired certificates are a common single point: Microsoft Teams in 2020 and O2 and Ericsson in 2018 are public cases; track expiry dates and automate renewal.</p>
+<h2 id="third-parties">Third parties</h2>
+<p>You inherit the failures of vendors. Cloudflare Workers KV on 12 June 2025 failed when a third-party storage provider had its own outage, and many Cloudflare products went with it. For each vendor ask: what is the contract SLA, what is our fallback, and can we operate without it for an hour, a day?</p>
+<h2 id="keep-recovery-independent">Keep recovery independent</h2>
+<p>Host the status page, the runbooks and the on-call tools outside the platform they describe. Keep break-glass access that works when SSO is down. Keep copies of the critical recovery data in a separate account or provider. Test that you can still reach them with the main system off.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your status page is hosted on the same cloud account and DNS as your product. What happens during a full outage?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Customers cannot reach the status page either, so you cannot communicate. Host it on independent infrastructure and DNS.</p><p>The thing you use to explain an outage must survive the outage.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A map that is a one-off drawing and is stale in a month. A dependency noted but never tested. A break-glass account nobody has tried this year.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Hidden dependencies and single points of failure fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Four dependency graphs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">How to find hidden ones</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Cycles</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Single points of failure</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Third parties</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Keep recovery independent</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Four dependency graphs to How to find hidden ones; 2, How to find hidden ones to Cycles; 3, Cycles to Single points of failure; 4, Single points of failure to Third parties; 5, Third parties to Keep recovery independent.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Four dependency graphs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Serving: what a user request touches: DNS, CDN, gateway, services, databases, identity, payments.</dd><dd><span class="dg-k">If it fails or is weak:</span> Status page and runbooks on the failing system.</dd></div><div class="dg-item"><dt>How to find hidden ones <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Trace one request with distributed tracing and list every hostname called.</dd><dd><span class="dg-k">If it fails or is weak:</span> Vendors with no fallback plan.</dd></div><div class="dg-item"><dt>Cycles <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A cycle is when A needs B to start and B needs A.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Single points of failure <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> One of anything: one DNS provider, one certificate expiry date, one engineer with the key, one account, one region, one person who knows the process.</dd><dd><span class="dg-k">If it fails or is weak:</span> Untracked certificate expiry.</dd></div><div class="dg-item"><dt>Third parties <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You inherit the failures of vendors. Cloudflare Workers KV on 12 June 2025 failed when a third-party storage provider had its own outage, and many Cloudflare products...</dd><dd><span class="dg-k">If it fails or is weak:</span> For each vendor ask: what is the contract SLA, what is our fallback, and can we operate without it for an hour, a day?</dd></div><div class="dg-item"><dt>Keep recovery independent <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Host the status page, the runbooks and the on-call tools outside the platform they describe.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keep break-glass access that works when SSO is down.</dd></div></dl></figure>
+<h2 id="incident-monitoring-that-went-down-with-the-cluster">Incident: Monitoring that went down with the cluster</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The monitoring system ran on the platform it watched. When the platform degraded, engineers lost their view of it.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -m 5 https://metrics.internal/api/health</span><span class="ln out">curl: (28) Operation timed out after 5001 milliseconds</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">Unable to connect to the server: net/http: TLS handshake timeout</span></code></pre></div>
+<p>This is a simulated illustration. The Roblox 73-hour case file describes how monitoring that depended on the same cluster made diagnosis harder. The design response is an independent, simple monitoring path for the core platform and an out-of-band way to reach it.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Walk me through hidden dependencies in a service you ran.&quot; List one in each of the four graphs, the test you ran to find it and what you changed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Mapping only the serving path</li>
+<li>Status page and runbooks on the failing system</li>
+<li>Untracked certificate expiry</li>
+<li>Vendors with no fallback plan</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/hidden-dependencies-and-single-points">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../config-and-control-plane-change-safety/">Previous: Configuration and control plane change safety</a> <a href="../observability-by-design/">Next: Observability by design</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

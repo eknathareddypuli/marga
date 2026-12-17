@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>etcd: data model, Raft and quorum | Control plane and etcd internals | MARGA by EknathaLabs</title>
+<meta name="description" content="See how Kubernetes stores objects in etcd, how Raft elects a leader and commits writes, and how to size and reason about quorum. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-data-model-raft-and-quorum/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="etcd: data model, Raft and quorum | Control plane and etcd internals">
+<meta property="og:description" content="See how Kubernetes stores objects in etcd, how Raft elects a leader and commits writes, and how to size and reason about quorum. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-data-model-raft-and-quorum/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"etcd: data model, Raft and quorum | Control plane and etcd internals","item":"https://marga.eknathalabs.com/skills/k8s-control-plane/etcd-data-model-raft-and-quorum/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"etcd: data model, Raft and quorum","description":"See how Kubernetes stores objects in etcd, how Raft elects a leader and commits writes, and how to size and reason about quorum.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Control plane and etcd internals","url":"https://marga.eknathalabs.com/skills/k8s-control-plane/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Control plane and etcd internals</a></p><h1>etcd: data model, Raft and quorum</h1><p class="lede">See how Kubernetes stores objects in etcd, how Raft elects a leader and commits writes, and how to size and reason about quorum.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>etcd is the only stateful part of the control plane. If it is healthy the API server can be replaced freely. If it is lost without a backup, the cluster state is gone. Understanding how it stores data and agrees on writes makes sizing and recovery decisions straightforward.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How objects are stored as keys under /registry</li>
+<li>Revisions and MVCC</li>
+<li>Leader election and commit in Raft</li>
+<li>Quorum maths and why odd member counts are used</li>
+<li>What disk and network latency do to the cluster</li>
+</ul>
+<h2 id="keys-and-revisions">Keys and revisions</h2>
+<p>etcd is a key-value store. The API server writes each object under a key such as <code>/registry/pods/default/web-1</code>, as a protobuf encoded value. Every write creates a new revision, a cluster-wide counter, and etcd keeps old revisions until they are compacted. This multi-version design is what makes watches possible, because a client can ask for all changes since a given revision. The resourceVersion you see in objects comes from these revisions.</p>
+<h2 id="raft-in-plain-words">Raft in plain words</h2>
+<p>Members of an etcd cluster elect one leader using the Raft algorithm. All writes go to the leader, which appends them to its write-ahead log and replicates them to followers. A write is committed when a majority of members have stored it. If the leader fails, the followers hold a new election after a timeout. Reads can be served linearizably through the leader, which is what the API server asks for by default.</p>
+<h2 id="quorum">Quorum</h2>
+<p>A majority is floor(n/2) + 1. Three members tolerate one failure, five tolerate two, and seven tolerate three. An even number adds cost without adding tolerance: four members still tolerate one failure. When quorum is lost the cluster cannot commit writes, so the API server cannot change anything, although running pods keep running.</p>
+<h2 id="latency-matters">Latency matters</h2>
+<p>Every commit waits for a disk sync on a majority of members, so slow disks directly slow the whole cluster. Use fast local SSD storage for etcd, keep members close in network terms, and avoid sharing the disk with noisy workloads. Slow fsync shows up as wal_fsync_duration warnings in the logs and as leader changes.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">tolerated</span>(<span class="hljs-params">members</span>):
+    quorum = members // <span class="hljs-number">2</span> + <span class="hljs-number">1</span>
+    <span class="hljs-keyword">return</span> members - quorum
+
+<span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> (<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>, <span class="hljs-number">4</span>, <span class="hljs-number">5</span>, <span class="hljs-number">7</span>):
+    <span class="hljs-built_in">print</span>(n, <span class="hljs-string">&quot;members tolerate&quot;</span>, tolerated(n), <span class="hljs-string">&quot;failure(s)&quot;</span>)</code></pre></div>
+<h2 id="look-at-it">Look at it</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ETCDCTL_API=3 etcdctl endpoint status -w table --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key</code></pre></div>
+<p>The table shows the leader, the database size and the raft term for each member.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">etcd: data model, Raft and quorum</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="37.5" y1="50.0" x2="62.5" y2="83.3"/><line x1="37.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">API server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Leader</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Follower</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Follower</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">WAL on disk</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, API server to Leader; 2, Leader to Follower; 3, Leader to Follower; 4, Leader to WAL on disk.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>API server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Writes objects.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cannot reach etcd.</dd></div><div class="dg-item"><dt>Leader <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Orders and replicates writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow disk causes elections.</dd></div><div class="dg-item"><dt>Follower <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Stores the log.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lagging member.</dd></div><div class="dg-item"><dt>Follower <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Stores the log.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lost member.</dd></div><div class="dg-item"><dt>WAL on disk <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Synced before commit.</dd><dd><span class="dg-k">If it fails or is weak:</span> High fsync latency.</dd></div></dl></figure>
+<h2 id="incident-two-of-three-members-down">Incident: Two of three members down</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Two etcd members failed in a single maintenance window and the API became read only in practice.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>etcdctl endpoint health --endpoints=https://10.0.0.1:2379,https://10.0.0.2:2379,https://10.0.0.3:2379</span><span class="ln out">https://10.0.0.1:2379 is healthy: successfully committed proposal: took = 8.2ms</span><span class="ln out">https://10.0.0.2:2379 is unhealthy: failed to commit proposal: context deadline exceeded</span><span class="ln out">https://10.0.0.3:2379 is unhealthy: failed to commit proposal: context deadline exceeded</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>With one of three members left there was no quorum, so no writes could be committed and kubectl changes hung. Running pods were unaffected. The recovery was to bring at least one member back with its data, restoring quorum, then replace the other. If both members had lost their data, a snapshot restore would have been needed. Do maintenance one member at a time and check health between steps.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running an even number of members</li>
+<li>Putting etcd on slow or shared disks</li>
+<li>Taking down two members at once for maintenance</li>
+<li>Stretching members across high-latency links</li>
+<li>Treating etcd as a database for application data</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-control-plane/etcd-data-model-raft-and-quorum">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-control-plane">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../api-machinery-versions-watches-and-server-side-apply/">Previous: API machinery: versions, watches and server-side apply</a> <a href="../etcd-operations-health-compaction-and-defragmentation/">Next: etcd operations: health, compaction and defragmentation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

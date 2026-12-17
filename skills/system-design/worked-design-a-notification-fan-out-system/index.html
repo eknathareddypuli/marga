@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a notification fan-out system | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Deliver one event to millions of devices, with fan-out strategies, priority queues, provider limits, deduplication and retry control. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-a-notification-fan-out-system/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a notification fan-out system | System design for platform and SRE">
+<meta property="og:description" content="Deliver one event to millions of devices, with fan-out strategies, priority queues, provider limits, deduplication and retry control. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-a-notification-fan-out-system/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a notification fan-out system | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-a-notification-fan-out-system/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a notification fan-out system","description":"Deliver one event to millions of devices, with fan-out strategies, priority queues, provider limits, deduplication and retry control.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a notification fan-out system</h1><p class="lede">Deliver one event to millions of devices, with fan-out strategies, priority queues, provider limits, deduplication and retry control.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A notification system turns one event (&quot;new message&quot;, &quot;payment received&quot;, &quot;outage&quot;) into many deliveries over email, push and chat. The hard parts are fan-out, uneven load, third-party limits and not sending the same message twice or a million at once to a recovering dependency.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Design fan-out on write and fan-out on read, and when to mix them</li>
+<li>Use priorities, queues and per-provider limits</li>
+<li>Make delivery idempotent and avoid duplicate sends</li>
+<li>Protect providers and the system from retry storms</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Producers publish events with a type, an audience and a payload. The system delivers to each recipient&#39;s chosen channels. Critical notices (security alerts, payment failures) are time sensitive; marketing can wait. Users set preferences and quiet hours. Duplicates are annoying, and for some notices harmful. SLO: 99 percent of critical notifications are handed to a provider within 10 seconds, bulk within 30 minutes.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>50 million users, 5 notifications per user per day: 250 million a day, about 2,900 per second average, bursts to 10x on events (a flash sale or an outage notice). A single broadcast to 20 million users must complete in minutes: 20 million over 600 seconds is about 33,000 per second sustained, far above the average. Provider limits apply: email and push providers cap per-second sends and per-recipient rates, so the egress rate is set by the providers, not by our fleet.</p>
+<h2 id="3-sketch">3. Sketch</h2>
+<p>Event intake API, an event stream, a fan-out service that expands audiences into per-recipient messages, priority queues per channel, channel workers that call providers, a preference and deduplication store, a delivery status store, and a dead-letter queue.</p>
+<h2 id="4-deep-dive">4. Deep-dive</h2>
+<p><strong>Fan-out strategy.</strong> For targeted notices (one user), expand immediately. For huge audiences (all users), expanding to 20 million messages at intake would flood the queue and delay critical traffic. Expand in batches by partition of the user table, as background jobs that are rate limited, and keep them off the critical lane. That is fan-out on write for most cases, with controlled batching for broadcasts. Where a recipient pulls their feed (an in-app inbox), fan-out on read avoids storing millions of copies; hybrids store for normal users and read for celebrity-sized audiences.</p>
+<p><strong>Priority lanes.</strong> Separate queues and workers for critical, normal and bulk traffic, with their own capacity so a marketing blast cannot delay a security alert. That is a bulkhead. Workers pull from critical first.</p>
+<p><strong>Provider limits and backpressure.</strong> Each channel worker has a rate limiter matched to the provider&#39;s limits and a circuit breaker. If the provider slows or returns errors, the breaker opens, messages wait in the queue, and bulk is delayed before critical. Use a second provider for critical channels when the cost justifies it.</p>
+<p><strong>Idempotency and dedup.</strong> Give each notification a unique id (event id plus recipient plus channel). Before sending, record the id in the dedup store in the same step as claiming the send; a redelivery from the queue finds the id and skips. Providers that accept an idempotency key should receive it. Accept that some paths are at-least-once and make duplicates harmless where possible.</p>
+<p><strong>Retries.</strong> Retry transient failures with exponential backoff and jitter, a cap, and a retry budget per provider. Invalid addresses and unsubscribed users are not retried; failures go to a dead-letter queue with an owner. In January 2019 a retry storm from one application overloaded CoreDNS in Zalando&#39;s Kubernetes clusters, pods ran out of memory and DNS went down for over an hour: the same pattern applies to workers retrying a slow provider while also overloading name resolution. See the case file.</p>
+<p><strong>Preferences and quiet hours.</strong> Check preferences at send time, not only at intake, because they change. Defer non-critical messages during quiet hours using a delayed queue, and spread the morning wake-up burst with jitter.</p>
+<h2 id="5-failure-modes">5. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Provider outage</td>
+<td>deliveries stall</td>
+<td>breaker, queue, secondary provider for critical</td>
+</tr>
+<tr>
+<td>Broadcast floods queue</td>
+<td>critical delayed</td>
+<td>separate lanes, rate-limited expansion</td>
+</tr>
+<tr>
+<td>Worker crash mid-send</td>
+<td>possible duplicate</td>
+<td>dedup record, idempotency key</td>
+</tr>
+<tr>
+<td>Poison message</td>
+<td>worker loops</td>
+<td>attempt cap and dead-letter queue</td>
+</tr>
+<tr>
+<td>Queue backlog</td>
+<td>stale notices</td>
+<td>age alerts, expire old bulk messages</td>
+</tr>
+<tr>
+<td>Preference store down</td>
+<td>wrong sends</td>
+<td>cached preferences, fail safe to critical only</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>provider and DNS overload</td>
+<td>jitter, budget, limited concurrency</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-trade-offs">6. Trade-offs</h2>
+<p>At-least-once delivery with dedup is simpler than exactly-once and occasionally duplicates. Separate lanes cost idle capacity. A second provider costs money and integration work. Expiring stale bulk messages protects users from a flood of old notices at the cost of undelivered ones. State which you chose.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A marketing broadcast to 20 million users is queued at the same moment as password reset emails. All use one queue. What happens, and what is the fix?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Password resets wait behind millions of marketing messages and arrive late. Use separate priority lanes with their own workers and rate-limited expansion for the broadcast.</p><p>One queue means one fate for all traffic.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>A broadcast that starves critical alerts. Duplicate sends after a worker restart. A provider limit exceeded so the account is throttled or suspended. An expired credential for a provider. A dead-letter queue nobody reads.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a notification fan-out system fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sketch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Deep-dive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure modes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Sketch; 3, Sketch to Deep-dive; 4, Deep-dive to Failure modes; 5, Failure modes to Trade-offs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Producers publish events with a type, an audience and a payload.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring provider rate limits and quotas.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> 50 million users, 5 notifications per user per day: 250 million a day, about 2,900 per second average, bursts to 10x on events (a flash sale or an outage notice).</dd><dd><span class="dg-k">If it fails or is weak:</span> Expanding a broadcast at intake.</dd></div><div class="dg-item"><dt>Sketch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Event intake API, an event stream, a fan-out service that expands audiences into per-recipient messages, priority queues per channel, channel workers that call...</dd><dd><span class="dg-k">If it fails or is weak:</span> One queue for all priorities.</dd></div><div class="dg-item"><dt>Deep-dive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Fan-out strategy. For targeted notices (one user), expand immediately.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retrying without a budget.</dd></div><div class="dg-item"><dt>Failure modes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> At-least-once delivery with dedup is simpler than exactly-once and occasionally duplicates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-a-retry-storm-against-shared-infrastructure">Incident: A retry storm against shared infrastructure</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>One application retried aggressively and overloaded a shared service that many others needed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pod -n kube-system -l k8s-app=kube-dns</span><span class="ln out">NAME                       CPU(cores)   MEMORY(bytes)</span><span class="ln out">coredns-6d4b75cb6d-x7k2p   1998m        1.9Gi</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -n kube-system | grep OOMKilled | <span class="hljs-built_in">head</span> -2</span><span class="ln out">Warning  OOMKilled  pod/coredns-6d4b75cb6d-x7k2p  Container exceeded memory limit</span></code></pre></div>
+<p>The console output is a simulated illustration. The real case is Zalando on 7 January 2019, in the case file. For a notification system, the response is a per-provider retry budget, jittered backoff, concurrency limits per worker pool, and keeping bulk traffic behind critical traffic so a storm cannot take shared dependencies down.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a notification system for 50 million users.&quot; Cover event intake, fan-out strategy, priority lanes, per-provider limits, dedup ids, retries with budgets, preferences, and the failure table.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>One queue for all priorities</li>
+<li>Expanding a broadcast at intake</li>
+<li>Retrying without a budget</li>
+<li>Ignoring provider rate limits and quotas</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-a-notification-fan-out-system">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-rate-limiter-service/">Previous: Worked design: a rate limiter service</a> <a href="../worked-design-a-metrics-and-log-pipeline/">Next: Worked design: a metrics and log pipeline</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

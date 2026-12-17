@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup and disaster recovery for the cluster | Cluster lifecycle and HA | MARGA by EknathaLabs</title>
+<meta name="description" content="Back up etcd and the other state you need, set recovery objectives, test restores and plan for loss of one control plane node or the whole cluster. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-lifecycle/backup-and-disaster-recovery-for-the-cluster/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup and disaster recovery for the cluster | Cluster lifecycle and HA">
+<meta property="og:description" content="Back up etcd and the other state you need, set recovery objectives, test restores and plan for loss of one control plane node or the whole cluster. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-lifecycle/backup-and-disaster-recovery-for-the-cluster/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup and disaster recovery for the cluster | Cluster lifecycle and HA","item":"https://marga.eknathalabs.com/skills/k8s-lifecycle/backup-and-disaster-recovery-for-the-cluster/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup and disaster recovery for the cluster","description":"Back up etcd and the other state you need, set recovery objectives, test restores and plan for loss of one control plane node or the whole cluster.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Cluster lifecycle and HA","url":"https://marga.eknathalabs.com/skills/k8s-lifecycle/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Cluster lifecycle and HA</a></p><h1>Backup and disaster recovery for the cluster</h1><p class="lede">Back up etcd and the other state you need, set recovery objectives, test restores and plan for loss of one control plane node or the whole cluster.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>High availability keeps a cluster running through a node failure. It does not help when data is deleted, corrupted or when the whole site is lost. Those cases need backups, written recovery steps and rehearsals.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What state needs backing up</li>
+<li>Choosing RPO and RTO</li>
+<li>Automating etcd snapshots and storing them safely</li>
+<li>Restoring one member and restoring a whole cluster</li>
+<li>Rehearsing and measuring recovery</li>
+</ul>
+<h2 id="what-to-back-up">What to back up</h2>
+<p>The essential item is etcd, which holds every object. Also keep <code>/etc/kubernetes/pki</code> and the kubeadm configuration, since certificates and the control plane endpoint matter for a rebuild. Application data in persistent volumes needs its own backups, with volume snapshots or an application-aware tool. Manifests should live in version control so that a fresh cluster can be rebuilt from them.</p>
+<h2 id="rpo-and-rto">RPO and RTO</h2>
+<p>The recovery point objective is how much data you can afford to lose, which sets the snapshot frequency. The recovery time objective is how long the cluster can be down, which sets how automated and rehearsed the recovery must be. An hourly snapshot gives a one hour RPO. Write both numbers down, and measure them in a rehearsal.</p>
+<h2 id="automate-snapshots">Automate snapshots</h2>
+<p>Run snapshots from a scheduled job on a control plane node, copy them off the node to separate storage, encrypt them because they contain Secrets, and keep several generations. Alert if a snapshot is missing or its size drops sharply.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ETCDCTL_API=3 etcdctl snapshot save /var/backups/etcd-$(<span class="hljs-built_in">date</span> +%F-%H%M).db --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key
+etcdutl snapshot status /var/backups/etcd-latest.db -w table</code></pre></div>
+<h2 id="restore-scenarios">Restore scenarios</h2>
+<p>Losing one member of a healthy cluster is routine: remove the dead member with <code>etcdctl member remove</code>, add a new one and let it sync. Losing quorum, or the whole cluster, means a restore from a snapshot. Restore the same snapshot on every member, with a new cluster token and the initial cluster list, or restore on one node and rebuild the others by joining them. After the restore, pods that were created after the snapshot will be missing and objects deleted since will have returned, so reconcile.</p>
+<h2 id="rehearse">Rehearse</h2>
+<p>A backup that was never restored is a hope. Schedule a drill in a scratch environment that restores a recent snapshot into a new cluster, checks that namespaces and workloads appear, and records how long it took. Update the runbook with what you learned.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Backup and disaster recovery for the cluster</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">etcd</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Snapshot job</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Off-node storage</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Restore drill</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, etcd to Snapshot job; 2, Snapshot job to Off-node storage; 3, Off-node storage to Restore drill.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>etcd <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Live state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Corruption.</dd></div><div class="dg-item"><dt>Snapshot job <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Scheduled saves.</dd><dd><span class="dg-k">If it fails or is weak:</span> Silent failure.</dd></div><div class="dg-item"><dt>Off-node storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Encrypted copies.</dd><dd><span class="dg-k">If it fails or is weak:</span> Same failure domain.</dd></div><div class="dg-item"><dt>Restore drill <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Rebuild and time it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never rehearsed.</dd></div></dl></figure>
+<h2 id="incident-the-backups-that-stopped-in-march">Incident: The backups that stopped in March</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>During a recovery the newest snapshot was eight months old.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -lt /var/backups/etcd-*.db | <span class="hljs-built_in">head</span> -3</span><span class="ln out">-rw------- 1 root root 41943040 Mar  3 02:00 /var/backups/etcd-2026-03-03-0200.db</span><span class="ln out">-rw------- 1 root root 41930752 Mar  2 02:00 /var/backups/etcd-2026-03-02-0200.db</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>crontab -l | grep etcd</span><span class="ln out">(no output)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A node rebuild had removed the cron entry, and nothing alerted on missing snapshots. The recovery used the March snapshot and lost months of changes, which declarative, repository-driven manifests and runbooks partly recovered. The team added an alert on snapshot age, moved the job into a controller, and scheduled a quarterly restore drill.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Never testing a restore</li>
+<li>Keeping backups only on the control plane node</li>
+<li>Storing snapshots unencrypted</li>
+<li>No alert on missing backups</li>
+<li>Forgetting that persistent volume data is separate</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-lifecycle/backup-and-disaster-recovery-for-the-cluster">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-lifecycle">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../node-lifecycle-joining-draining-and-replacing/">Previous: Node lifecycle: joining, draining and replacing</a> <a href="../cluster-api-and-declarative-cluster-management/">Next: Cluster API and declarative cluster management</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

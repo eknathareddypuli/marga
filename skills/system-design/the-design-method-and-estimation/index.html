@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The design method and back-of-envelope estimation | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="A repeatable order for any design question: clarify, estimate, sketch, deep-dive, break it, then state the trade-offs. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/the-design-method-and-estimation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="The design method and back-of-envelope estimation | System design for platform and SRE">
+<meta property="og:description" content="A repeatable order for any design question: clarify, estimate, sketch, deep-dive, break it, then state the trade-offs. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/the-design-method-and-estimation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"The design method and back-of-envelope estimation | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/the-design-method-and-estimation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"The design method and back-of-envelope estimation","description":"A repeatable order for any design question: clarify, estimate, sketch, deep-dive, break it, then state the trade-offs.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>The design method and back-of-envelope estimation</h1><p class="lede">A repeatable order for any design question: clarify, estimate, sketch, deep-dive, break it, then state the trade-offs.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>System design is not drawing boxes. It is choosing which failure you can afford, and showing your reasoning. Strong designers follow the same order every time, so they never skip the step that would have exposed the flaw. This lesson gives that order and the arithmetic you need to size a system before you draw it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Follow six steps: clarify, estimate, sketch, deep-dive, failure modes, trade-offs</li>
+<li>Turn users and behaviour into requests per second, storage and bandwidth</li>
+<li>Pick the numbers that decide the design, and ignore the rest</li>
+<li>Write down assumptions so a reviewer can challenge them</li>
+</ul>
+<h2 id="the-six-steps">The six steps</h2>
+<ol>
+<li><strong>Clarify.</strong> Who uses it, what must never be wrong, what may be slow, and what is the SLO? A design for a payment ledger and a design for a like counter are different even if the diagrams match.</li>
+<li><strong>Estimate.</strong> Requests per second, data size, growth, read to write ratio.</li>
+<li><strong>Sketch.</strong> The smallest design that meets the numbers: clients, entry point, service, store.</li>
+<li><strong>Deep-dive.</strong> Pick the one or two parts that carry the risk (the data store, the queue) and design them properly.</li>
+<li><strong>Failure modes.</strong> For every box ask what happens when it is slow, down, wrong or overloaded.</li>
+<li><strong>Trade-offs.</strong> Say what you gave up. Every design gives something up; naming it is the skill.</li>
+</ol>
+<h2 id="estimation-you-can-do-in-your-head">Estimation you can do in your head</h2>
+<p>Round hard. A day is about 100,000 seconds (86,400). So 1 million requests per day is about 10 per second. 100 million per day is about 1,000 per second.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Quantity</th>
+<th>Rule of thumb</th>
+</tr>
+</thead><tbody><tr>
+<td>Seconds per day</td>
+<td>86,400, call it 10^5</td>
+</tr>
+<tr>
+<td>Peak to average</td>
+<td>2x to 10x; use 3x unless you know better</td>
+</tr>
+<tr>
+<td>One modern server</td>
+<td>thousands of simple requests per second, hundreds for heavy ones</td>
+</tr>
+<tr>
+<td>Memory read</td>
+<td>around 100 nanoseconds</td>
+</tr>
+<tr>
+<td>SSD random read</td>
+<td>around 100 microseconds</td>
+</tr>
+<tr>
+<td>Same-region network round trip</td>
+<td>around 0.5 to 1 millisecond</td>
+</tr>
+<tr>
+<td>Cross-continent round trip</td>
+<td>100 to 200 milliseconds</td>
+</tr>
+</tbody></table></div>
+<p>Worked example: a service for 20 million daily users, each making 15 requests a day. That is 300 million requests a day, about 3,500 per second on average and about 10,000 per second at a 3x peak. Each response is 5 KB, so peak egress is about 50 MB per second, around 400 Mbit per second. Storage: if each user writes 1 KB a day, that is 20 GB a day, about 7 TB a year before replication. Three copies makes about 22 TB.</p>
+<p>Those few lines already decide things: 10,000 per second needs several instances behind a balancer, not one; 22 TB a year does not fit one database node; the read to write ratio decides whether a cache pays.</p>
+<h2 id="which-numbers-decide-the-design">Which numbers decide the design</h2>
+<p>Not every figure matters. Look for the number that crosses a threshold: one node&#39;s capacity, one network link, one partition&#39;s write limit. The design changes where a limit is crossed. If peak is 10,000 per second and one database handles 20,000 writes per second, you do not need sharding yet. Say so, and note at what growth you will.</p>
+<h2 id="write-assumptions-down">Write assumptions down</h2>
+<p>&quot;Assumed 3x peak, 5 KB responses, 99.9 percent of reads can be 60 seconds stale.&quot; Each assumption is a place where the design can be wrong. Reviewers can then attack the assumption instead of guessing at it. Several real outages began as an assumption nobody wrote down. Pokemon GO launched in 2016 to 50 times the planned traffic and ten times the worst case estimate; the lesson is not that estimates fail, but that the design needs headroom and a way to scale when they do.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A service gets 50 million requests per day. Roughly how many per second on average, and what would you plan for at peak?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> About 500 per second on average (50 million divided by roughly 100,000 seconds); plan for around 1,500 per second at a 3x peak, then check that against the capacity of each tier.</p><p>Round to one significant figure. You are sizing, not billing.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Designs fail at the step skipped. Skip clarify and you build the wrong thing. Skip estimate and you build for the wrong size, either one node that melts or a sharded cluster nobody needs. Skip failure modes and the first outage writes them for you.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How The design method and back-of-envelope estimation fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The six steps</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Estimation you can do in your head</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Which numbers decide the design</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write assumptions down</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The six steps to Estimation you can do in your head; 2, Estimation you can do in your head to Which numbers decide the design; 3, Which numbers decide the design to Write assumptions down.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The six steps <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Clarify. Who uses it, what must never be wrong, what may be slow, and what is the SLO?</dd><dd><span class="dg-k">If it fails or is weak:</span> Never saying what the design gives up.</dd></div><div class="dg-item"><dt>Estimation you can do in your head <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Round hard. A day is about 100,000 seconds (86,400).</dd><dd><span class="dg-k">If it fails or is weak:</span> Designing for the average instead of the peak.</dd></div><div class="dg-item"><dt>Which numbers decide the design <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Not every figure matters. Look for the number that crosses a threshold: one node's capacity, one network link, one partition's write limit.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drawing before asking what the SLO is.</dd></div><div class="dg-item"><dt>Write assumptions down <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> &quot;Assumed 3x peak, 5 KB responses, 99.9 percent of reads can be 60 seconds stale.&quot; Each assumption is a place where the design can be wrong.</dd><dd><span class="dg-k">If it fails or is weak:</span> Precise arithmetic on guessed inputs (use round numbers).</dd></div></dl></figure>
+<h2 id="incident-the-launch-that-was-fifty-times-the-plan">Incident: The launch that was fifty times the plan</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A game launched worldwide and traffic reached 50 times the initial target within days.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top nodes | <span class="hljs-built_in">sort</span> -k3 -nr | <span class="hljs-built_in">head</span> -3</span><span class="ln out">gke-game-pool-7   7890m   98%   26Gi   91%</span><span class="ln out">gke-game-pool-2   7810m   97%   25Gi   90%</span><span class="ln out">gke-game-pool-9   7760m   97%   25Gi   88%</span></code></pre></div>
+<p>The output above is a simulated illustration. In the real launch, Niantic and Google Cloud added tens of thousands of cores to the Kubernetes backend during the first days. What saved them was a design that could scale horizontally and a vendor who could provide capacity; the estimate itself was wrong by a wide margin. Read the case file for the sourced timeline.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a URL shortener for 100 million new links a month.&quot; Start by asking about read traffic, link lifetime and custom aliases. Estimate: 100 million a month is about 40 writes per second; reads are perhaps 100 times that, 4,000 per second, so caching matters far more than the write path.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Drawing before asking what the SLO is</li>
+<li>Precise arithmetic on guessed inputs (use round numbers)</li>
+<li>Designing for the average instead of the peak</li>
+<li>Never saying what the design gives up</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/the-design-method-and-estimation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../caching-without-stampedes/">Next: Caching without stampedes</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

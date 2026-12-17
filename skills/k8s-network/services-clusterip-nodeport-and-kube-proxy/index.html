@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Services: ClusterIP, NodePort and kube-proxy modes | Kubernetes networking deep dive | MARGA by EknathaLabs</title>
+<meta name="description" content="See how a Service gives pods a stable address and how kube-proxy in iptables or IPVS mode implements load balancing, and what each Service type exposes. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-network/services-clusterip-nodeport-and-kube-proxy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Services: ClusterIP, NodePort and kube-proxy modes | Kubernetes networking deep dive">
+<meta property="og:description" content="See how a Service gives pods a stable address and how kube-proxy in iptables or IPVS mode implements load balancing, and what each Service type exposes. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-network/services-clusterip-nodeport-and-kube-proxy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Services: ClusterIP, NodePort and kube-proxy modes | Kubernetes networking deep dive","item":"https://marga.eknathalabs.com/skills/k8s-network/services-clusterip-nodeport-and-kube-proxy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Services: ClusterIP, NodePort and kube-proxy modes","description":"See how a Service gives pods a stable address and how kube-proxy in iptables or IPVS mode implements load balancing, and what each Service type exposes.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes networking deep dive","url":"https://marga.eknathalabs.com/skills/k8s-network/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes networking deep dive</a></p><h1>Services: ClusterIP, NodePort and kube-proxy modes</h1><p class="lede">See how a Service gives pods a stable address and how kube-proxy in iptables or IPVS mode implements load balancing, and what each Service type exposes.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Pods come and go and change IPs. A Service is the stable name and address in front of them. Understanding how a Service is turned into packet rules explains its behaviour, its limits and a good share of network faults.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Service types and what each exposes</li>
+<li>How kube-proxy programs rules from Services and endpoints</li>
+<li>iptables, IPVS and nftables modes</li>
+<li>Session affinity, externalTrafficPolicy and source IPs</li>
+<li>Headless Services</li>
+</ul>
+<h2 id="types">Types</h2>
+<p>A ClusterIP Service is reachable only inside the cluster through a virtual IP. A NodePort adds a port, by default 30000 to 32767, on every node that forwards to the Service. A LoadBalancer asks the cloud provider for an external load balancer that targets the NodePorts. An ExternalName returns a DNS CNAME and does no proxying. A headless Service, with clusterIP None, has no virtual IP and returns the pod addresses in DNS.</p>
+<h2 id="kube-proxy">kube-proxy</h2>
+<p>kube-proxy runs on every node, watches Services and EndpointSlices through the API server, and programs the node so that traffic to a ClusterIP and port is rewritten to a pod IP. It does not carry traffic itself in the common modes. In iptables mode it writes rules that select an endpoint at random, so large Services produce long rule lists. In IPVS mode it uses the kernel load balancer with hash tables, which scales better and offers more algorithms. Newer clusters can also use nftables mode. IPVS mode is deprecated, and kube-proxy is expected to stop supporting it in a later release, with nftables as the replacement, so prefer iptables or nftables for new clusters and check the release notes before you upgrade an IPVS cluster.</p>
+<h2 id="look-at-the-rules">Look at the rules</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">kubectl get svc web
+kubectl get endpointslices -l kubernetes.io/service-name=web
+<span class="hljs-built_in">sudo</span> iptables -t nat -L KUBE-SERVICES -n | <span class="hljs-built_in">head</span>
+kubectl -n kube-system get cm kube-proxy -o jsonpath=<span class="hljs-string">&#x27;{.data.config\.conf}&#x27;</span> | grep -E <span class="hljs-string">&quot;mode|ipvs&quot;</span></code></pre></div>
+<h2 id="affinity-and-source-ips">Affinity and source IPs</h2>
+<p>By default each connection picks an endpoint independently. <code>sessionAffinity: ClientIP</code> keeps a client on the same pod for a period. For NodePort and LoadBalancer Services, <code>externalTrafficPolicy: Local</code> sends traffic only to pods on the receiving node and preserves the client source IP, but nodes without a local pod fail health checks. The default Cluster policy may hop to another node and replace the source IP.</p>
+<h2 id="headless-services-and-stateful-sets">Headless Services and stateful sets</h2>
+<p>A headless Service returns individual pod records, which is how StatefulSets give each pod a stable DNS name such as <code>db-0.db.prod.svc</code>. Clients that need to choose a member, such as a database driver, use these records.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Services: ClusterIP, NodePort and kube-proxy modes</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="37.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Client pod</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">kube-proxy rules</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">EndpointSlices</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backend pod</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Client pod to kube-proxy rules; 2, kube-proxy rules to EndpointSlices; 3, kube-proxy rules to Backend pod.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client pod <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Calls the ClusterIP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong port.</dd></div><div class="dg-item"><dt>kube-proxy rules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rewrite to a pod IP.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale rules.</dd></div><div class="dg-item"><dt>EndpointSlices <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Ready pod addresses.</dd><dd><span class="dg-k">If it fails or is weak:</span> Empty list.</dd></div><div class="dg-item"><dt>Backend pod <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Handles the request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not ready.</dd></div></dl></figure>
+<h2 id="incident-a-service-with-no-endpoints">Incident: A Service with no endpoints</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Calls to a Service hung, even though pods with the right name were running.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get svc cart</span><span class="ln out">NAME   TYPE        CLUSTER-IP     PORT(S)</span><span class="ln out">cart   ClusterIP   10.96.44.18    80/TCP</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get endpointslices -l kubernetes.io/service-name=cart</span><span class="ln out">NAME         ADDRESSTYPE   PORTS   ENDPOINTS</span><span class="ln out">cart-x7k2p   IPv4          80      &lt;unset&gt;</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The Service selector said app=cart but the pods carried app=cart-api, so no endpoints matched and connections to the ClusterIP had nowhere to go. Correcting the selector filled the EndpointSlice. When a Service misbehaves, check endpoints before anything else.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Not checking endpoints first</li>
+<li>Selector and label mismatch</li>
+<li>Using NodePort where an ingress is safer</li>
+<li>Assuming the source IP is preserved</li>
+<li>Ignoring readiness probes that keep pods out of endpoints</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-network/services-clusterip-nodeport-and-kube-proxy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-network">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../cni-plugins-overlays-routing-and-ebpf/">Previous: CNI plugins: overlays, routing and eBPF</a> <a href="../endpointslices-and-how-traffic-finds-pods/">Next: EndpointSlices and how traffic finds pods</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

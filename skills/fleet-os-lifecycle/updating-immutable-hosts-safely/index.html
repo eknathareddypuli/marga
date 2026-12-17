@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updating immutable hosts safely | Immutable systems, edge fleets and datacentre lifecycle | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn how A/B partitions, update channels, reboot coordination and health checks make image based host updates safe, and how to control timing. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/fleet-os-lifecycle/updating-immutable-hosts-safely/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Updating immutable hosts safely | Immutable systems, edge fleets and datacentre lifecycle">
+<meta property="og:description" content="Learn how A/B partitions, update channels, reboot coordination and health checks make image based host updates safe, and how to control timing. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/fleet-os-lifecycle/updating-immutable-hosts-safely/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Updating immutable hosts safely | Immutable systems, edge fleets and datacentre lifecycle","item":"https://marga.eknathalabs.com/skills/fleet-os-lifecycle/updating-immutable-hosts-safely/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Updating immutable hosts safely","description":"Learn how A/B partitions, update channels, reboot coordination and health checks make image based host updates safe, and how to control timing.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Immutable systems, edge fleets and datacentre lifecycle","url":"https://marga.eknathalabs.com/skills/fleet-os-lifecycle/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Immutable systems, edge fleets and datacentre lifecycle</a></p><h1>Updating immutable hosts safely</h1><p class="lede">Learn how A/B partitions, update channels, reboot coordination and health checks make image based host updates safe, and how to control timing.</p><p class="small">8 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>The great advantage of an image based system is that an update is one atomic change. The risk is that every node updates the same way at the same time. This lesson shows how the update process works and how to control it so that updates are safe and boring.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A/B partitions and automatic rollback</li>
+<li>Channels and canary groups</li>
+<li>Coordinating reboots</li>
+<li>Choosing when updates apply</li>
+<li>Proving the new image is healthy</li>
+</ul>
+<h2 id="a-b-updates">A/B updates</h2>
+<p>The disk has two system slots, A and B. The running system uses A. The update writes the new image to B, marks B to boot next and reboots. If B boots and passes its health check, it becomes the default. If it fails to boot or fails the check several times, the bootloader returns to A. The user sees at most a failed attempt, and the machine keeps working.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">A/B update flow</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/><line x1="87.5" y1="50.0" x2="12.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Running on A</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Write to B</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reboot into B</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Commit or roll back</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Running on A to Write to B; 2, Write to B to Reboot into B; 3, Reboot into B to Commit or roll back; 4, Commit or roll back to Running on A.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Running on A <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> The current image serves work.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping health checks.</dd></div><div class="dg-item"><dt>Write to B <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> New image downloaded and staged.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reboot immediately.</dd></div><div class="dg-item"><dt>Reboot into B <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Boots the new image.</dd><dd><span class="dg-k">If it fails or is weak:</span> All nodes together.</dd></div><div class="dg-item"><dt>Commit or roll back <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Health checks decide.</dd><dd><span class="dg-k">If it fails or is weak:</span> No automatic rollback.</dd></div></dl></figure>
+<h2 id="channels-and-canaries">Channels and canaries</h2>
+<p>Distributions publish updates through channels: stable, beta and alpha. Put a few nodes on the beta channel, or use a staged rollout, so you see problems before the stable fleet gets the same change. Treat canary nodes like production, with real workloads, so failures are visible.</p>
+<h2 id="coordinating-reboots">Coordinating reboots</h2>
+<p>Downloading an update does not disturb the node. The reboot does. If every node reboots as soon as it is ready, a cluster can lose too many members at once. A reboot coordinator holds a lock: a node must obtain it before rebooting and releases it afterwards. In Kubernetes, Kured does this, cordoning and draining a node before it reboots. For Flatcar, the update service and a locksmith style tool can limit concurrency.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">args:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--period=1h</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--reboot-sentinel=/var/run/reboot-required</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--start-time=02:00</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--end-time=05:00</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--time-zone=UTC</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">--concurrency=1</span></code></pre></div>
+<h2 id="timing">Timing</h2>
+<p>Set update windows for periods of low load and when people are available. Avoid Fridays and holiday starts. For clusters with strict state, such as databases, control the order so a primary is not rebooted before its replicas are ready.</p>
+<h2 id="prove-the-image-is-healthy">Prove the image is healthy</h2>
+<p>Health checks decide whether to commit. Useful checks are that the node rejoins the cluster, key pods become ready and the network passes a simple test. Put the check in the update tool where possible so a failing node rolls back without human action. Record the version of each node and report the share running each version.</p>
+<h2 id="incident-half-the-cluster-rebooted-at-once">Incident: Half the cluster rebooted at once</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>All nodes applied an update within the same minute.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes</span><span class="ln out">NAME     STATUS     ROLES    AGE   VERSION</span><span class="ln out">node-01  NotReady   worker   90d   v1.36.1</span><span class="ln out">node-02  NotReady   worker   90d   v1.36.1</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get nodes | grep -c NotReady</span><span class="ln out">12</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Each node had been set to reboot as soon as the update was ready, and the releases arrived to all of them at once. The control plane lost quorum for three minutes. The fix was a reboot lock allowing one node at a time with a nightly window, and a small group of canary nodes on an earlier channel.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Letting every node reboot as soon as an update arrives.</li>
+<li>Having no canary nodes on an earlier channel.</li>
+<li>Using no health check to decide whether to keep the new image.</li>
+<li>Updating primary and replicas in the wrong order.</li>
+<li>Never reporting which version each node runs.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/fleet-os-lifecycle/updating-immutable-hosts-safely">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/fleet-os-lifecycle">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../immutable-operating-systems-flatcar-talos-bottlerocket/">Previous: Immutable operating systems: Flatcar, Talos, Bottlerocket and CoreOS</a> <a href="../edge-fleets-without-onsite-staff/">Next: Edge fleets with no onsite staff</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

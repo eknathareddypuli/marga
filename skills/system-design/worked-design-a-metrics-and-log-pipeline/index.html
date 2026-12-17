@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worked design: a metrics and log pipeline | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Ingest, store and query telemetry at scale without letting the pipeline become the outage, with cardinality, backpressure and retention. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/worked-design-a-metrics-and-log-pipeline/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Worked design: a metrics and log pipeline | System design for platform and SRE">
+<meta property="og:description" content="Ingest, store and query telemetry at scale without letting the pipeline become the outage, with cardinality, backpressure and retention. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/worked-design-a-metrics-and-log-pipeline/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Worked design: a metrics and log pipeline | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/worked-design-a-metrics-and-log-pipeline/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Worked design: a metrics and log pipeline","description":"Ingest, store and query telemetry at scale without letting the pipeline become the outage, with cardinality, backpressure and retention.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Worked design: a metrics and log pipeline</h1><p class="lede">Ingest, store and query telemetry at scale without letting the pipeline become the outage, with cardinality, backpressure and retention.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Observability data is a high-volume, write-heavy workload with a special property: you need it most when everything else is failing, which is when it is hardest to keep running. The design must handle load spikes, bound cost and keep a path for the core signals alive.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Estimate ingest rates and storage for metrics and logs</li>
+<li>Design a pipeline with buffering, backpressure and sampling</li>
+<li>Control cardinality and retention</li>
+<li>Keep alerting working when the platform is not</li>
+</ul>
+<h2 id="1-clarify">1. Clarify</h2>
+<p>Collect metrics (numbers over time), logs (events) and traces from 2,000 services across several clusters. Dashboards for engineers, alerts to on-call, long-term retention for audits. Alerts on core service health must fire within 1 minute of a problem. Dashboards may lag by seconds. Losing some debug logs is acceptable; losing the alerts is not. Cost is a major constraint.</p>
+<h2 id="2-estimate">2. Estimate</h2>
+<p>Metrics: 2,000 services times 50 instances times 500 series each is 50 million active series. At a 15 second scrape interval that is about 3.3 million samples per second. At roughly 2 bytes per sample after compression, that is about 6.6 MB per second, 570 GB per day, before replication and indexes. Logs: 100,000 lines per second at 300 bytes is 30 MB per second, 2.6 TB a day. Logs cost far more than metrics, so retention and sampling decide the bill.</p>
+<h2 id="3-sketch">3. Sketch</h2>
+<p>Agents or collectors on each node, a regional buffer (a log or queue), ingest workers that write to a time-series store for metrics, an indexed store for recent logs and cheap object storage for old logs, a query layer, an alert evaluator, and a notification path. Separate, small, independent path for core alerts.</p>
+<h2 id="4-deep-dive">4. Deep-dive</h2>
+<p><strong>Buffering and backpressure.</strong> Put a durable buffer between collectors and storage so a slow store does not drop data or push back into applications. Bound the buffer; when it fills, drop the least valuable data first (debug logs, high-volume low-priority metrics), never application traffic. Collectors must never block the service they observe.</p>
+<p><strong>Cardinality control.</strong> The number of distinct series is the main cost and failure driver. One label with millions of values (user id, request id, full URL) can multiply series and take the store down. Enforce limits per team and per metric, reject or aggregate offending labels at ingest, alert on series growth, and keep high-cardinality detail in logs and traces. Allocate quotas per tenant so one team cannot starve others (a noisy-neighbour bulkhead).</p>
+<p><strong>Sampling and tiering.</strong> Keep all error traces and slow traces, sample the rest. Downsample metrics (raw for 15 days, 5 minute for 13 months). Keep logs hot for a few days, warm for weeks, and cold in object storage with lifecycle rules. Sampling decisions should be consistent so a trace is complete.</p>
+<p><strong>Partitioning.</strong> Shard series by a hash of the series key across ingest nodes with replicas for durability; shard logs by time and tenant. Plan compaction and index maintenance (see the storage engine lesson): an ingest surge can build compaction debt that slows queries.</p>
+<p><strong>Alerting path.</strong> The alert evaluator should read from a fast, replicated store and be redundant across zones. Provide a minimal independent path: external probes against the user-facing endpoints, a separate small metrics store for a handful of core SLIs, a separate paging provider. Dead-man&#39;s-switch alerts (an alert that fires if the pipeline stops sending its heartbeat) catch silent failure of the monitoring itself. In November 2023 a power failure at the primary site for Cloudflare&#39;s control plane and analytics meant logs were lost for about two days and customers could not change settings; see the case file for the sourced account.</p>
+<p><strong>Multi-region.</strong> Collect locally and ship upward, so a region keeps its own view if the central site is unreachable. Replicate the core alerting data to a second region.</p>
+<h2 id="5-failure-modes">5. Failure modes</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Design answer</th>
+</tr>
+</thead><tbody><tr>
+<td>Ingest surge</td>
+<td>buffers fill</td>
+<td>bounded buffer, drop low priority, auto scale</td>
+</tr>
+<tr>
+<td>Cardinality explosion</td>
+<td>store overload</td>
+<td>per-tenant limits, reject at ingest, alert on growth</td>
+</tr>
+<tr>
+<td>Storage node loss</td>
+<td>gaps or slow queries</td>
+<td>replicas, quorum writes, repair</td>
+</tr>
+<tr>
+<td>Query of death</td>
+<td>store overloaded</td>
+<td>query limits, timeouts, per-user quotas</td>
+</tr>
+<tr>
+<td>Pipeline silently stops</td>
+<td>blind on-call</td>
+<td>dead-man&#39;s switch, external probes</td>
+</tr>
+<tr>
+<td>Region loss</td>
+<td>no central view</td>
+<td>regional stores, replicated core alerts</td>
+</tr>
+<tr>
+<td>Cost overrun</td>
+<td>budget cut leads to data loss</td>
+<td>quotas, retention tiers, ingestion alerts</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-trade-offs">6. Trade-offs</h2>
+<p>Dropping debug logs under pressure saves the pipeline and loses detail. Long raw retention is costly; downsampling loses spikes. Central storage is easy to query and a single point; regional storage is resilient and harder to query globally. Independent core alerting is another system to run. State the choices.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A developer adds a metric label containing the user id. What happens to a store that holds 50 million series, and what should prevent it?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Series count can multiply by millions, memory and index size explode, and ingest or queries fail for everyone. Enforce cardinality limits at ingest, reject or aggregate the label, and move user-level detail to logs or traces.</p><p>Cardinality is the multiplier on everything else.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>The monitoring platform on the same cluster as the workload. Alerts that depend on the store that is overloaded. No alert for missing data. Logs ingested without limits. Dashboards that run expensive queries on every refresh.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Worked design: a metrics and log pipeline fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Clarify</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Estimate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sketch</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Deep-dive</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Failure modes</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Trade-offs</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Clarify to Estimate; 2, Estimate to Sketch; 3, Sketch to Deep-dive; 4, Deep-dive to Failure modes; 5, Failure modes to Trade-offs.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Clarify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Collect metrics (numbers over time), logs (events) and traces from 2,000 services across several clusters.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Estimate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Metrics: 2,000 services times 50 instances times 500 series each is 50 million active series.</dd><dd><span class="dg-k">If it fails or is weak:</span> Monitoring that shares the failing platform.</dd></div><div class="dg-item"><dt>Sketch <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Agents or collectors on each node, a regional buffer (a log or queue), ingest workers that write to a time-series store for metrics, an indexed store for recent logs and...</dd><dd><span class="dg-k">If it fails or is weak:</span> No alert for missing data.</dd></div><div class="dg-item"><dt>Deep-dive <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Buffering and backpressure. Put a durable buffer between collectors and storage so a slow store does not drop data or push back into applications.</dd><dd><span class="dg-k">If it fails or is weak:</span> No cardinality limits.</dd></div><div class="dg-item"><dt>Failure modes <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Unbounded buffers.</dd></div><div class="dg-item"><dt>Trade-offs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Dropping debug logs under pressure saves the pipeline and loses detail.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-logs-lost-with-the-site">Incident: Logs lost with the site</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The primary data centre for a control plane and analytics system lost power, and logs were lost for days.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>logctl status --region primary</span><span class="ln out">primary:   unreachable</span><span class="ln out">secondary: standby (not receiving)</span><span class="ln out">last_replicated_event: 2023-11-02T08:41:12Z</span></code></pre></div>
+<p>The console output is a simulated illustration. In the real incident on 2 November 2023, a power failure at a Flexential data centre in Portland took down the primary site of Cloudflare&#39;s control plane and analytics; customers could not change settings and logs were lost for about two days. See the case file. Design responses are standby capacity that actually receives data, regular failover tests, and keeping the customer data path independent of the control plane.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;Design a metrics system for 2,000 services.&quot; Estimate series and samples, buffer and shed, control cardinality, tier retention, keep an independent core alert path with a dead-man&#39;s switch, and discuss multi-region.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No cardinality limits</li>
+<li>Monitoring that shares the failing platform</li>
+<li>Unbounded buffers</li>
+<li>No alert for missing data</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/worked-design-a-metrics-and-log-pipeline">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../worked-design-a-notification-fan-out-system/">Previous: Worked design: a notification fan-out system</a> <a href="../worked-design-a-multi-tenant-kubernetes-platform/">Next: Worked design: a multi-tenant Kubernetes platform</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disks, RAID, firmware and burn-in | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand drive types, software and hardware RAID, SMART health, firmware and the burn-in tests that catch bad hardware before it carries data. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/disks-raid-firmware-and-burn-in/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Disks, RAID, firmware and burn-in | Bare metal and datacenter">
+<meta property="og:description" content="Understand drive types, software and hardware RAID, SMART health, firmware and the burn-in tests that catch bad hardware before it carries data. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/disks-raid-firmware-and-burn-in/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Disks, RAID, firmware and burn-in | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/disks-raid-firmware-and-burn-in/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Disks, RAID, firmware and burn-in","description":"Understand drive types, software and hardware RAID, SMART health, firmware and the burn-in tests that catch bad hardware before it carries data.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>Disks, RAID, firmware and burn-in</h1><p class="lede">Understand drive types, software and hardware RAID, SMART health, firmware and the burn-in tests that catch bad hardware before it carries data.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Disks are the part of a server that wears out. On bare metal you choose them, protect them and replace them, so you need to know how they fail.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>SATA, SAS and NVMe, and what each costs and delivers</li>
+<li>RAID levels and the difference between software and hardware RAID</li>
+<li>Reading SMART data and acting on it</li>
+<li>Firmware and BIOS settings that matter</li>
+<li>Burn-in: testing a new machine before it carries load</li>
+</ul>
+<h2 id="drive-types">Drive types</h2>
+<ul>
+<li><strong>SATA</strong> is cheap and fine for capacity. <strong>SAS</strong> is built for servers: dual path, better error handling.</li>
+<li><strong>NVMe</strong> connects directly over PCIe. It is far faster and handles many requests at once, which suits databases.</li>
+<li>Drives are rated for <strong>endurance</strong> (how many times you can rewrite the whole disk per day). A write-heavy database on a read-optimised drive wears it out early.</li>
+</ul>
+<h2 id="raid-in-short">RAID in short</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>What it does</th>
+<th>Survives</th>
+</tr>
+</thead><tbody><tr>
+<td>0</td>
+<td>Stripes data for speed</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Mirrors two disks</td>
+<td>One disk</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Stripes with one parity</td>
+<td>One disk</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Stripes with two parity</td>
+<td>Two disks</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Mirrored pairs, striped</td>
+<td>One per pair</td>
+</tr>
+</tbody></table></div>
+<p>RAID protects against a <strong>disk failing</strong>. It does not protect against deleting a file, a bad application update, or a fire. You still need backups.</p>
+<p>Linux can do RAID in software with <code>mdadm</code>. Hardware RAID cards do it in firmware. Software RAID is easier to inspect and move between machines; hardware RAID often has a battery-backed write cache that helps write speed.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> mdadm --detail /dev/md0 | grep -E <span class="hljs-string">&quot;State|Failed|Active&quot;</span></span><span class="ln out">             State : clean, degraded</span><span class="ln out">    Active Devices : 1</span><span class="ln out">    Failed Devices : 1</span></code></pre></div>
+<p><strong>Degraded</strong> means the array works but has lost its safety margin. Until the replacement finishes rebuilding, a second failure loses data.</p>
+<h2 id="smart-the-disk-s-own-report">SMART: the disk&#39;s own report</h2>
+<p>Disks monitor themselves. <code>smartctl</code> reads that report.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> smartctl -H /dev/sdb</span><span class="ln out">SMART overall-health self-assessment test result: FAILED!</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">sudo</span> smartctl -a /dev/sdb | grep -E <span class="hljs-string">&quot;Reallocated|Pending|Power_On&quot;</span></span><span class="ln out">  5 Reallocated_Sector_Ct   098   098   010    120</span><span class="ln out">  9 Power_On_Hours          090   090   000    43000</span><span class="ln out">197 Current_Pending_Sector  100   100   000    8</span></code></pre></div>
+<p>Rising <strong>reallocated</strong> or <strong>pending</strong> sectors mean the disk is running out of spare space. Replace it before it fails completely.</p>
+<h2 id="firmware-and-bios">Firmware and BIOS</h2>
+<p>Disks, NICs, the BMC and the BIOS all have firmware. Out-of-date firmware causes strange bugs and sometimes data loss. Update in a controlled order, one node at a time, and keep a record. Check BIOS settings such as boot mode (UEFI), power profile (performance, not power saving, for latency-sensitive work) and virtualisation support.</p>
+<h2 id="burn-in">Burn-in</h2>
+<p>New hardware fails early more often than old hardware. A <strong>burn-in</strong> run for a day or two catches it before real data lands there:</p>
+<ul>
+<li>Memory test (<code>memtester</code> or the vendor tool)</li>
+<li>CPU stress (<code>stress-ng</code>)</li>
+<li>Disk write and read of the whole surface (<code>fio</code> or <code>badblocks</code>)</li>
+<li>Check the event log and SMART afterwards for any new errors</li>
+</ul>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> /dev/md0 is degraded after a disk failed. Restore redundancy.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code># pull the failed disk out and put it back to see if it comes back
+# then wait without checking</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ mdadm --detail /dev/md0 | grep State
+             State : clean, degraded
+# a week later the second disk fails during a heavy job
+mdadm: /dev/md0 has failed, data is unavailable</code></pre><p class="wp-why"><strong>Why it fails.</strong> A disk that was kicked out of an array is not trustworthy, and a reseat only hides the fault. The array stayed degraded for a week, so the second failure had nothing to protect against.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>sudo smartctl -H /dev/sdb
+sudo mdadm /dev/md0 --fail /dev/sdb
+sudo mdadm /dev/md0 --remove /dev/sdb
+sudo mdadm /dev/md0 --add /dev/sdc
+sudo mdadm --detail /dev/md0</code></pre><p>Confirm the disk is really bad, replace it, and watch the rebuild finish. A degraded array is an incident until it shows clean.</p></div></details></section>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Disks, RAID, firmware and burn-in fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Drive types</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">RAID in short</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">SMART: the disk's own report</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Firmware and BIOS</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Burn-in</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Drive types to RAID in short; 2, RAID in short to SMART: the disk's own report; 3, SMART: the disk's own report to Firmware and BIOS; 4, Firmware and BIOS to Burn-in.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Drive types <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> SATA is cheap and fine for capacity. SAS is built for servers: dual path, better error handling.</dd><dd><span class="dg-k">If it fails or is weak:</span> Updating firmware on every node at once.</dd></div><div class="dg-item"><dt>RAID in short <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RAID protects against a disk failing. It does not protect against deleting a file, a bad application update, or a fire.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring a degraded array for days.</dd></div><div class="dg-item"><dt>SMART: the disk's own report <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Disks monitor themselves. smartctl reads that report.</dd><dd><span class="dg-k">If it fails or is weak:</span> Replace it before it fails completely.</dd></div><div class="dg-item"><dt>Firmware and BIOS <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Disks, NICs, the BMC and the BIOS all have firmware.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Burn-in <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> New hardware fails early more often than old hardware.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping burn-in and finding bad memory in production.</dd></div></dl></figure>
+<h2 id="incident-two-disks-one-batch">Incident: Two disks, one batch</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A RAID 5 array lost a second disk during the rebuild after the first one failed.</p>
+</aside>
+<p>All the disks came from the same batch, were installed on the same day and had the same hours on them. When the first failed, the rebuild put heavy load on the others, and the second failed within hours. After this the team used RAID 6 for large arrays, mixed batches, and made rebuild time part of their capacity plan.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating RAID as a backup</li>
+<li>Ignoring a degraded array for days</li>
+<li>Skipping burn-in and finding bad memory in production</li>
+<li>Updating firmware on every node at once</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/disks-raid-firmware-and-burn-in">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../provisioning-pxe-dhcp-and-images/">Previous: Provisioning: PXE, DHCP and images</a> <a href="../datacenter-networking-leaf-spine-and-bonding/">Next: Datacenter networking: leaf-spine and bonding</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

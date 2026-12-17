@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bare metal Kubernetes: Cluster API, Metal3 and Talos | Bare metal and datacenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Run Kubernetes on physical servers: provision machines from the cluster API with Metal3, use an immutable node OS such as Talos, and plan networking, storage and upgrades. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/baremetal/bare-metal-kubernetes-cluster-api-metal3-and-talos/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Bare metal Kubernetes: Cluster API, Metal3 and Talos | Bare metal and datacenter">
+<meta property="og:description" content="Run Kubernetes on physical servers: provision machines from the cluster API with Metal3, use an immutable node OS such as Talos, and plan networking, storage and upgrades. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/baremetal/bare-metal-kubernetes-cluster-api-metal3-and-talos/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Bare metal Kubernetes: Cluster API, Metal3 and Talos | Bare metal and datacenter","item":"https://marga.eknathalabs.com/skills/baremetal/bare-metal-kubernetes-cluster-api-metal3-and-talos/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Bare metal Kubernetes: Cluster API, Metal3 and Talos","description":"Run Kubernetes on physical servers: provision machines from the cluster API with Metal3, use an immutable node OS such as Talos, and plan networking, storage and upgrades.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Bare metal and datacenter","url":"https://marga.eknathalabs.com/skills/baremetal/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Bare metal and datacenter</a></p><h1>Bare metal Kubernetes: Cluster API, Metal3 and Talos</h1><p class="lede">Run Kubernetes on physical servers: provision machines from the cluster API with Metal3, use an immutable node OS such as Talos, and plan networking, storage and upgrades.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Many teams run Kubernetes on physical servers for cost, performance or control of hardware such as GPUs. A manual setup is slow and fragile. This lesson shows how the cluster itself can manage the machines, using Cluster API and bare metal providers, and how an immutable operating system fits.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What Cluster API is</li>
+<li>Metal3 and how it uses Ironic</li>
+<li>Immutable node operating systems such as Talos</li>
+<li>What bare metal changes: load balancers, storage, networking</li>
+<li>Rolling upgrades of nodes</li>
+</ul>
+<h2 id="cluster-api">Cluster API</h2>
+<p><strong>Cluster API</strong> is a set of Kubernetes controllers that create and manage clusters. You describe a cluster and its machines as Kubernetes objects, and providers turn those into real machines on a cloud, on vSphere or on bare metal. A management cluster holds these objects and manages workload clusters.</p>
+<h2 id="metal3">Metal3</h2>
+<p><strong>Metal3</strong> is the Cluster API provider for bare metal. It represents each physical server as a BareMetalHost object. Under it, Ironic talks to the BMC, powers the server, boots a provisioning image and writes the node image to disk. When you scale a machine set up, Metal3 picks a free host, provisions it and registers it as a node.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">metal3.io/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">BareMetalHost</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">node-07</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">metal3</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">online:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">bootMACAddress:</span> <span class="hljs-string">&quot;3c:ec:ef:11:22:33&quot;</span>
+  <span class="hljs-attr">bmc:</span>
+    <span class="hljs-attr">address:</span> <span class="hljs-string">redfish-virtualmedia://10.30.0.57/redfish/v1/Systems/1</span>
+    <span class="hljs-attr">credentialsName:</span> <span class="hljs-string">node-07-bmc</span>
+  <span class="hljs-attr">rootDeviceHints:</span>
+    <span class="hljs-attr">deviceName:</span> <span class="hljs-string">/dev/nvme0n1</span></code></pre></div>
+<h2 id="immutable-node-systems">Immutable node systems</h2>
+<p>Talos Linux, Flatcar and similar systems are small operating systems made to run Kubernetes. Talos has no shell and no SSH: it is configured and managed only through an API, and its root file system is read only. Nodes are replaced, not repaired. That removes drift on nodes and shrinks the attack surface. The next module covers immutable operating systems in more detail.</p>
+<h2 id="what-metal-changes">What metal changes</h2>
+<ul>
+<li><strong>Load balancing.</strong> Cloud load balancers do not exist. Use MetalLB or kube-vip with BGP or ARP, and plan the API server address.</li>
+<li><strong>Storage.</strong> Local disks hold data. Use a storage layer such as Ceph through Rook, or local volumes with replication in the application, and protect data when replacing a node.</li>
+<li><strong>Networking.</strong> Choose the CNI with the hardware in mind, and plan bonding, VLANs and BGP to the top of rack switches.</li>
+<li><strong>Node replacement speed and cost.</strong> A new node takes tens of minutes and spare hardware must exist.</li>
+<li><strong>Firmware and BMC.</strong> Keep these updated in a controlled way, as the lesson on firmware at scale describes.</li>
+</ul>
+<h2 id="rolling-upgrades">Rolling upgrades</h2>
+<p>Cluster API upgrades control plane and worker machines by creating new ones with the new image and removing old ones, a few at a time. On bare metal, the machines are the same hosts, so the host is cleaned and reprovisioned. Keep a spare or two to allow replacements without lowering capacity, drain nodes before removal and watch stateful workloads.</p>
+<h2 id="how-the-parts-fit">How the parts fit</h2>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Cluster API on bare metal</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Management cluster</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">BareMetalHost</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Ironic and BMC</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Node with Talos</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Management cluster to BareMetalHost; 2, BareMetalHost to Ironic and BMC; 3, Ironic and BMC to Node with Talos.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Management cluster <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Holds machine and cluster objects.</dd><dd><span class="dg-k">If it fails or is weak:</span> A single point of failure.</dd></div><div class="dg-item"><dt>BareMetalHost <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> One object per physical server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reprovisioning with data on disk.</dd></div><div class="dg-item"><dt>Ironic and BMC <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Powers, boots and writes the image.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unreachable BMC.</dd></div><div class="dg-item"><dt>Node with Talos <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Immutable node joins the cluster.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging in to fix it.</dd></div></dl></figure>
+<h2 id="incident-a-node-that-came-back-with-no-data">Incident: A node that came back with no data</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A reprovisioned worker lost its local database volume.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get bmh -n metal3 node-07</span><span class="ln out">NAME     STATE          ONLINE   ERROR</span><span class="ln out">node-07  provisioning   true</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pv | grep node-07</span><span class="ln out">local-pv-node07  200Gi  Retain  Released</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The upgrade cleaned the node&#39;s disks as part of provisioning, and the database replica on its local volume was lost. The cluster had two other replicas so no data was lost for good, but the rebuild took a day. The team added a rule to check replica health before reprovisioning and kept data disks outside the cleaning scope.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming a load balancer or storage exists as it does in a cloud.</li>
+<li>Reprovisioning nodes without checking data on local disks.</li>
+<li>Using SSH and hand edits on immutable nodes.</li>
+<li>Having no spare hardware for rolling replacements.</li>
+<li>Leaving BMC credentials in plain objects.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/baremetal/bare-metal-kubernetes-cluster-api-metal3-and-talos">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/baremetal">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../http-boot-and-ipxe-and-their-failure-modes/">Previous: HTTP boot, iPXE and their failure modes</a> <a href="../rolling-firmware-and-os-upgrades-without-downtime/">Next: Rolling firmware and OS upgrades without downtime</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

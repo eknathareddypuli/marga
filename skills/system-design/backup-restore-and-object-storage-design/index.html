@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup, restore and object storage design | System design for platform and SRE | MARGA by EknathaLabs</title>
+<meta name="description" content="Design backups you have actually restored, protect them from the failure that took the original, and use object storage for what it is good at. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/system-design/backup-restore-and-object-storage-design/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Backup, restore and object storage design | System design for platform and SRE">
+<meta property="og:description" content="Design backups you have actually restored, protect them from the failure that took the original, and use object storage for what it is good at. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/system-design/backup-restore-and-object-storage-design/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Backup, restore and object storage design | System design for platform and SRE","item":"https://marga.eknathalabs.com/skills/system-design/backup-restore-and-object-storage-design/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Backup, restore and object storage design","description":"Design backups you have actually restored, protect them from the failure that took the original, and use object storage for what it is good at.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"System design for platform and SRE","url":"https://marga.eknathalabs.com/skills/system-design/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">System design for platform and SRE</a></p><h1>Backup, restore and object storage design</h1><p class="lede">Design backups you have actually restored, protect them from the failure that took the original, and use object storage for what it is good at.</p><p class="small">10 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A backup is a hypothesis that you can recover. It becomes a fact only when you restore it, and the failure that takes your data often takes the backups with it. This lesson covers how to design for recovery: what to copy, where, how long it takes, and how to prove it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Set backup frequency and retention from RPO and RTO</li>
+<li>Apply the 3-2-1 idea and keep copies independent of the failure</li>
+<li>Test restores and measure real recovery time</li>
+<li>Use object storage well: durability, versioning, lifecycle and consistency</li>
+</ul>
+<h2 id="start-from-rpo-and-rto">Start from RPO and RTO</h2>
+<p>RPO says how much data you can lose, so how often you must capture changes. RTO says how long you can be down, so how fast a restore must be. A 5 minute RPO needs continuous log shipping or point-in-time recovery, not a nightly dump. A 1 hour RTO for 2 TB needs a restore path that moves 2 TB in well under an hour: at 200 MB per second, 2 TB takes about 2.8 hours, so a nightly full restore alone fails the target and you need replicas, snapshots or a hot standby.</p>
+<h2 id="kinds-of-copies">Kinds of copies</h2>
+<ul>
+<li><strong>Replicas:</strong> protect against node failure, but replicate deletes and corruption instantly.</li>
+<li><strong>Snapshots:</strong> fast and cheap, often in the same account and failure domain.</li>
+<li><strong>Backups with point-in-time recovery:</strong> a base copy plus a log of changes, so you can restore to a moment before a mistake.</li>
+<li><strong>Archives:</strong> long retention for compliance, slow to restore.</li>
+</ul>
+<p>Replication is not backup. A script that deletes the wrong thing deletes it everywhere within seconds. In April 2022 a script given the wrong kind of identifier deleted 883 customer sites at Atlassian, and full restoration took until 18 April; the case file explains why restoring many individual sites was a long, careful process. Plan restores for the unit you could lose, not only for a whole database.</p>
+<h2 id="independence">Independence</h2>
+<p>Keep at least one copy that a single event cannot reach: another account, another region and, for important data, another provider. Protect it with separate credentials and write-once or versioned storage so an attacker or a bad script cannot erase it. In May 2024 UniSuper&#39;s cloud subscription was deleted by a provisioning misconfiguration that spanned both of its geographies; backups held with another provider were part of how it recovered over days. Whatever name you give it, the principle is the same: a backup in the same account and control plane as the data shares its fate.</p>
+<h2 id="test-restores">Test restores</h2>
+<p>Schedule regular restore tests, automatically if possible, to a clean environment. Measure the real time, check data integrity (row counts, checksums, an application smoke test), and record it against the RTO. Practise the unpleasant cases: restoring to a point in time, restoring a single table, restoring when the primary credentials are unavailable. A backup job that reports success proves only that a file was written. In August 2023 Toyota&#39;s backup system failed along with the main system after a disk space error, so there was no automatic switchover; the case file has the details.</p>
+<h2 id="object-storage-by-design">Object storage by design</h2>
+<p>Object stores hold large amounts of data cheaply and durably, with high availability and simple APIs. Know their shape: objects are immutable blobs addressed by key, not files you edit in place; listing is slower than lookup; per-prefix request rates can matter; consistency models vary by provider, so read the documentation instead of assuming. Use features that match your need:</p>
+<ul>
+<li><strong>Versioning</strong> to recover from overwrites and deletes</li>
+<li><strong>Lifecycle rules</strong> to move data to cheaper classes and expire it</li>
+<li><strong>Object lock or write-once</strong> for protection against deletion</li>
+<li><strong>Cross-region replication</strong> for disaster recovery, remembering it copies mistakes too</li>
+<li><strong>Access policies and encryption</strong> with least privilege, and no public access by default</li>
+</ul>
+<p>Design keys to spread load and to be listable by prefix (for example tenant and date). Keep a catalogue of metadata elsewhere if you need rich queries.</p>
+<h2 id="cost-and-retention">Cost and retention</h2>
+<p>Retention is a cost and a risk: long retention of personal data is a liability. Choose per dataset how long to keep it and write it down. Count restore costs too, since retrieving from deep archive tiers can be slow and charged per request or per gigabyte.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The nightly backup job reports success every day. A table is dropped by mistake at 14:00. What do you check first, and what might you find?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Whether a restore from that backup has ever been tested and whether point-in-time recovery exists. You may find the backup is a nightly dump that loses 14 hours of data, or that it cannot be restored within the RTO or at all.</p><p>Success of the job is not success of recovery.</p></div></div>
+<h2 id="how-it-fails">How it fails</h2>
+<p>Backups in the same failure domain. Backups that were never restored. Credentials needed for restore kept only in the system being restored. Retention that deleted the good copy before the corruption was noticed. A restore that takes 3x the RTO.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Backup, restore and object storage design fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Start from RPO and RTO</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Kinds of copies</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Independence</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Test restores</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-store" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Object storage by design</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Cost and retention</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Start from RPO and RTO to Kinds of copies; 2, Kinds of copies to Independence; 3, Independence to Test restores; 4, Test restores to Object storage by design; 5, Object storage by design to Cost and retention.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Start from RPO and RTO <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> RPO says how much data you can lose, so how often you must capture changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating replicas as backups.</dd></div><div class="dg-item"><dt>Kinds of copies <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Replicas: protect against node failure, but replicate deletes and corruption instantly.</dd><dd><span class="dg-k">If it fails or is weak:</span> Backups in the same account and control plane.</dd></div><div class="dg-item"><dt>Independence <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Keep at least one copy that a single event cannot reach: another account, another region and, for important data, another provider.</dd><dd><span class="dg-k">If it fails or is weak:</span> No protection against deletion of the backups.</dd></div><div class="dg-item"><dt>Test restores <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Schedule regular restore tests, automatically if possible, to a clean environment.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never timing a restore.</dd></div><div class="dg-item"><dt>Object storage by design <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Object stores hold large amounts of data cheaply and durably, with high availability and simple APIs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Cost and retention <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Retention is a cost and a risk: long retention of personal data is a liability.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-restore-nobody-had-timed">Incident: The restore nobody had timed</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a destructive change, the team restored from backup and found it would take far longer than the business could accept.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>pg_restore -j 8 --dbname=app /backups/app-2026-10-28.dump</span><span class="ln out">... 2h 41m elapsed ...</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;RTO target: 60 minutes&quot;</span></span><span class="ln out">RTO target: 60 minutes</span></code></pre></div>
+<p>This is a simulated illustration. The real cases with related lessons are the Atlassian site deletion in 2022 and the UniSuper subscription deletion in 2024. The change that followed in a design like this is a warm standby or snapshots for fast recovery, point-in-time recovery for precision, and a scheduled timed restore.</p>
+<h2 id="interview-question">Interview question</h2>
+<p>&quot;How do you design backups for a 5 TB database with RPO 5 minutes and RTO 1 hour?&quot; Continuous log shipping to an independent account, regular snapshots, a standby for fast failover, a monthly timed restore test, and monitoring on backup age and restore duration.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating replicas as backups</li>
+<li>Backups in the same account and control plane</li>
+<li>Never timing a restore</li>
+<li>No protection against deletion of the backups</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/system-design/backup-restore-and-object-storage-design">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/system-design">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../storage-engines-and-replication-topologies/">Previous: Storage engines and replication topologies</a> <a href="../failure-domains-cells-and-bulkheads/">Next: Failure domains, cells and bulkheads</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
