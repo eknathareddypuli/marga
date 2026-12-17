@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caching, compression and static files | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Serve static files efficiently, cache upstream responses with correct keys and expiry, and compress safely at the proxy. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/caching-compression-and-static-files/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Caching, compression and static files | Reverse proxies and load balancers">
+<meta property="og:description" content="Serve static files efficiently, cache upstream responses with correct keys and expiry, and compress safely at the proxy. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/caching-compression-and-static-files/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Caching, compression and static files | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/caching-compression-and-static-files/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Caching, compression and static files","description":"Serve static files efficiently, cache upstream responses with correct keys and expiry, and compress safely at the proxy.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>Caching, compression and static files</h1><p class="lede">Serve static files efficiently, cache upstream responses with correct keys and expiry, and compress safely at the proxy.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The fastest request is one the backend never sees. A well-configured proxy cache can absorb most traffic for public content. A badly configured one leaks private pages. The difference is the cache key and the rules for what may be stored.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Serving static files with the right headers</li>
+<li>proxy_cache: key, validity, stale and locking</li>
+<li>What must never be cached</li>
+<li>Compression and its limits</li>
+</ul>
+<h2 id="static-files">Static files</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">location</span> /assets/ {
+    <span class="hljs-attribute">root</span> /var/www/shop;
+    <span class="hljs-attribute">sendfile</span> <span class="hljs-literal">on</span>;
+    <span class="hljs-attribute">expires</span> <span class="hljs-number">30d</span>;
+    <span class="hljs-attribute">add_header</span> Cache-Control <span class="hljs-string">&quot;public, immutable&quot;</span>;
+}</code></pre></div>
+<p>Give assets a content hash in the file name (<code>app.3f9c1.js</code>) so they can be cached for a long time and replaced by changing the name, not by purging.</p>
+<h2 id="caching-upstream-responses">Caching upstream responses</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attribute">proxy_cache_path</span> /var/cache/nginx levels=<span class="hljs-number">1</span>:<span class="hljs-number">2</span> keys_zone=api:<span class="hljs-number">50m</span> max_size=<span class="hljs-number">2g</span> inactive=<span class="hljs-number">60m</span>;
+<span class="hljs-section">location</span> /catalog/ {
+    <span class="hljs-attribute">proxy_cache</span> api;
+    <span class="hljs-attribute">proxy_cache_key</span> <span class="hljs-string">&quot;<span class="hljs-variable">$scheme</span><span class="hljs-variable">$host</span><span class="hljs-variable">$request_uri</span>&quot;</span>;
+    <span class="hljs-attribute">proxy_cache_valid</span> <span class="hljs-number">200</span> <span class="hljs-number">301</span> <span class="hljs-number">5m</span>;
+    <span class="hljs-attribute">proxy_cache_valid</span> <span class="hljs-number">404</span> <span class="hljs-number">1m</span>;
+    <span class="hljs-attribute">proxy_cache_use_stale</span> <span class="hljs-literal">error</span> timeout updating;
+    <span class="hljs-attribute">proxy_cache_lock</span> <span class="hljs-literal">on</span>;
+    <span class="hljs-attribute">add_header</span> X-Cache-Status <span class="hljs-variable">$upstream_cache_status</span>;
+}</code></pre></div>
+<p>The <strong>key</strong> decides what counts as the same request. <code>proxy_cache_lock</code> makes concurrent requests for a missing item wait for one backend fetch, avoiding a stampede. <code>use_stale</code> serves an old copy while the backend is failing, which turns an outage into a slow patch. The header shows HIT, MISS, EXPIRED or STALE for debugging.</p>
+<h2 id="what-not-to-cache">What not to cache</h2>
+<p>Anything personalised (cookies, authorisation headers, account pages) must bypass the cache or vary the key by user. nginx does not cache responses with <code>Set-Cookie</code> or <code>Cache-Control: private</code> by default; leave those protections on.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">A cached request</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="50.0" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">User</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-cache" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Proxy cache</span><span class="dg-kind">Cache</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Backend</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Stale copy</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Compression</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, User to Proxy cache; 2, Proxy cache to Backend; 3, Proxy cache to Stale copy; 4, Proxy cache to Compression.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-cache" aria-hidden="true"></i>Cache</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>User <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Asks for a public catalogue page.</dd><dd><span class="dg-k">If it fails or is weak:</span> A personalised page cached here leaks one user's data.</dd></div><div class="dg-item"><dt>Proxy cache <span class="dg-kt">Cache</span></dt><dd><span class="dg-k">What it does:</span> Answers HIT from disk, or MISS and asks the backend.</dd><dd><span class="dg-k">If it fails or is weak:</span> A key that ignores a header or cookie mixes up different users.</dd></div><div class="dg-item"><dt>Backend <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Builds the page only on a MISS.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without cache lock, a popular expiry sends a stampede here.</dd></div><div class="dg-item"><dt>Stale copy <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Served if the backend is slow or down.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale content can mislead; keep the window short.</dd></div><div class="dg-item"><dt>Compression <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Shrinks text responses before sending.</dd><dd><span class="dg-k">If it fails or is weak:</span> Compressing already-compressed files wastes CPU.</dd></div></dl></figure>
+<h2 id="compression">Compression</h2>
+<p><code>gzip on; gzip_types text/css application/json application/javascript;</code> shrinks text by 70 percent or more. Do not compress images or video, which are already compressed, and keep levels modest (4 to 6): higher levels cost CPU for little gain.</p>
+<h2 id="incident-everyone-saw-the-same-name">Incident: Everyone saw the same name</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cached page that showed a user&#39;s name was served to others.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -H <span class="hljs-string">&#x27;Cookie: sid=bob&#x27;</span> https://shop.example.com/home | grep Hello</span><span class="ln out">Hello Alice</span><span class="ln out">X-Cache-Status: HIT</span></code></pre></div>
+<p>The cache key was only the URL. The team bypassed the cache when a session cookie was present, moved the personal part of the page to a separate uncached request and added a test that fetches the page as two users.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>A cache key that ignores user-specific headers</li>
+<li>Long cache lifetimes on files with no content hash</li>
+<li>Caching error responses for too long</li>
+<li>Compressing images and archives</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/caching-compression-and-static-files">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../timeouts-retries-keepalive-and-limits/">Previous: Timeouts, retries, keepalive and connection limits</a> <a href="../rate-limiting-and-protecting-backends/">Next: Rate limiting and protecting backends</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

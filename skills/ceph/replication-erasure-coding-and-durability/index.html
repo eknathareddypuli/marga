@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replication, erasure coding and durability | Ceph and software-defined storage | MARGA by EknathaLabs</title>
+<meta name="description" content="Compare replicated and erasure coded pools, work out the capacity overhead and failure tolerance of each, and choose a layout that fits the workload. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ceph/replication-erasure-coding-and-durability/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Replication, erasure coding and durability | Ceph and software-defined storage">
+<meta property="og:description" content="Compare replicated and erasure coded pools, work out the capacity overhead and failure tolerance of each, and choose a layout that fits the workload. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ceph/replication-erasure-coding-and-durability/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Replication, erasure coding and durability | Ceph and software-defined storage","item":"https://marga.eknathalabs.com/skills/ceph/replication-erasure-coding-and-durability/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Replication, erasure coding and durability","description":"Compare replicated and erasure coded pools, work out the capacity overhead and failure tolerance of each, and choose a layout that fits the workload.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Ceph and software-defined storage","url":"https://marga.eknathalabs.com/skills/ceph/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ceph and software-defined storage</a></p><h1>Replication, erasure coding and durability</h1><p class="lede">Compare replicated and erasure coded pools, work out the capacity overhead and failure tolerance of each, and choose a layout that fits the workload.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Capacity and durability pull in different directions. Ceph lets you pick per pool, so you can match the protection to what the data is worth and how it is accessed.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Replicated pools</li>
+<li>Erasure coding with k and m</li>
+<li>Capacity overhead and tolerance</li>
+<li>Choosing a layout for the workload</li>
+</ul>
+<h2 id="replication">Replication</h2>
+<p>Replicated pools keep <code>size</code> full copies on different failure domains. They are simple and fast, repair quickly by copying one replica, and handle small random writes well. The cost is raw space: three copies use three times the data size.</p>
+<h2 id="erasure-coding">Erasure coding</h2>
+<p>An EC profile splits each object into <strong>k</strong> data chunks and <strong>m</strong> coding chunks placed on different failure domains. Any k of the k+m chunks can rebuild the object, so the pool survives m failures.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Layout</th>
+<th>Raw space per usable</th>
+<th>Survives</th>
+<th>Notes</th>
+</tr>
+</thead><tbody><tr>
+<td>Replicated size 3</td>
+<td>3.0x</td>
+<td>2 lost copies</td>
+<td>Fast, simple</td>
+</tr>
+<tr>
+<td>EC 4+2</td>
+<td>1.5x</td>
+<td>2 lost chunks</td>
+<td>Needs at least 6 hosts</td>
+</tr>
+<tr>
+<td>EC 8+3</td>
+<td>1.375x</td>
+<td>3 lost chunks</td>
+<td>Needs at least 11 hosts</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ceph osd erasure-code-profile <span class="hljs-built_in">set</span> ec42 k=4 m=2 crush-failure-domain=host
+ceph osd pool create archive 64 64 erasure ec42
+ceph osd pool <span class="hljs-built_in">set</span> archive allow_ec_overwrites <span class="hljs-literal">true</span></code></pre></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Three copies versus four plus two</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">12 TB of data</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Replicated size 3</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Erasure coded 4+2</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Two failures</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, 12 TB of data to Replicated size 3; 2, 12 TB of data to Erasure coded 4+2; 3, Replicated size 3 to Two failures; 4, Erasure coded 4+2 to Two failures.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>12 TB of data <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The amount users store.</dd><dd><span class="dg-k">If it fails or is weak:</span> Plan raw capacity from this number.</dd></div><div class="dg-item"><dt>Replicated size 3 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> 36 TB raw, fast and simple.</dd><dd><span class="dg-k">If it fails or is weak:</span> Expensive for large cold data.</dd></div><div class="dg-item"><dt>Erasure coded 4+2 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> 18 TB raw with two parity chunks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slower small writes and heavier recovery.</dd></div><div class="dg-item"><dt>Two failures <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Both layouts survive losing two failure domains.</dd><dd><span class="dg-k">If it fails or is weak:</span> A third loss in either layout means data loss.</dd></div></dl></figure>
+<h2 id="choosing">Choosing</h2>
+<p>Use replicated pools for RBD databases, VM disks and CephFS metadata. Use erasure coding for RGW data, backups and archives, where objects are large and written once. Block devices on EC need <code>allow_ec_overwrites</code> and a replicated pool for metadata, and still suit sequential rather than random IO.</p>
+<h2 id="durability-is-more-than-copies">Durability is more than copies</h2>
+<p>Durability also depends on failure domains, how fast recovery runs, scrubbing that finds bit rot, and spare capacity to rebuild into. A cluster 95 percent full cannot recover from a failure.</p>
+<h2 id="incident-not-enough-hosts-for-the-profile">Incident: Not enough hosts for the profile</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Creating an EC pool left PGs stuck.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph health detail</span><span class="ln out">HEALTH_WARN Reduced data availability: 64 pgs inactive</span><span class="ln out">pg 7.3 is creating+incomplete, acting [4,9,NONE,14,2,NONE]</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph osd tree | grep -c host</span><span class="ln out">5</span></code></pre></div>
+<p>A 4+2 profile with host failure domain needs six hosts. With five hosts, two chunks of each PG had nowhere to go. The team added a sixth host, and the PGs became active.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using EC for small random write workloads</li>
+<li>Choosing k and m with fewer hosts than k+m</li>
+<li>Counting raw space instead of usable space</li>
+<li>Running above 80 percent full and expecting to recover</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ceph/replication-erasure-coding-and-durability">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ceph">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rook-ceph-on-kubernetes/">Previous: Rook: running Ceph on Kubernetes</a> <a href="../bluestore-networks-and-ceph-performance/">Next: BlueStore, networks and Ceph performance</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

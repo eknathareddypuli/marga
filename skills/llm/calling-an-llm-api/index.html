@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calling an LLM API | LLM fundamentals | MARGA by EknathaLabs</title>
+<meta name="description" content="Make a first API call, understand messages and roles, stream replies, handle errors and rate limits, and keep keys safe. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/llm/calling-an-llm-api/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Calling an LLM API | LLM fundamentals">
+<meta property="og:description" content="Make a first API call, understand messages and roles, stream replies, handle errors and rate limits, and keep keys safe. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/llm/calling-an-llm-api/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Calling an LLM API | LLM fundamentals","item":"https://marga.eknathalabs.com/skills/llm/calling-an-llm-api/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Calling an LLM API","description":"Make a first API call, understand messages and roles, stream replies, handle errors and rate limits, and keep keys safe.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"LLM fundamentals","url":"https://marga.eknathalabs.com/skills/llm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">LLM fundamentals</a></p><h1>Calling an LLM API</h1><p class="lede">Make a first API call, understand messages and roles, stream replies, handle errors and rate limits, and keep keys safe.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Using a model from code is an ordinary HTTP API call with unusual inputs. The details that matter are the same as for any service: authentication, timeouts, retries, rate limits, logging and cost. Getting them right turns a demo into something that runs on a schedule at three in the morning.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The shape of a request: model, messages, limits</li>
+<li>Roles: system, user, assistant</li>
+<li>Streaming and timeouts</li>
+<li>Errors, rate limits, retries and key handling</li>
+</ul>
+<h2 id="a-first-call">A first call</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> anthropic
+
+MODEL = os.environ[<span class="hljs-string">&quot;MODEL_ID&quot;</span>]   <span class="hljs-comment"># set the model name in configuration, not in code</span>
+client = anthropic.Anthropic()    <span class="hljs-comment"># reads ANTHROPIC_API_KEY from the environment</span>
+
+response = client.messages.create(
+    model=MODEL,
+    max_tokens=<span class="hljs-number">500</span>,
+    system=<span class="hljs-string">&quot;You are a concise assistant for site reliability engineers.&quot;</span>,
+    messages=[{<span class="hljs-string">&quot;role&quot;</span>: <span class="hljs-string">&quot;user&quot;</span>, <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Explain a 502 error in two sentences.&quot;</span>}],
+)
+<span class="hljs-built_in">print</span>(response.content[<span class="hljs-number">0</span>].text)
+<span class="hljs-built_in">print</span>(response.usage.input_tokens, response.usage.output_tokens)</code></pre></div>
+<p>A request names a model, a limit on output tokens, an optional system prompt and a list of messages. The reply has content blocks, a stop reason and token usage. Other providers have similar shapes with different field names, so wrap the call in your own small function.</p>
+<h2 id="roles-and-conversation-state">Roles and conversation state</h2>
+<p>Messages alternate between the <strong>user</strong> and the <strong>assistant</strong>. The <strong>system</strong> prompt sets rules and context for the whole conversation. The API is stateless: it remembers nothing between calls, so your program sends the whole history each time and decides what to keep, trim or summarise. Store conversations in your own database, and treat them as personal data.</p>
+<h2 id="streaming-and-timeouts">Streaming and timeouts</h2>
+<p>Long answers take seconds. Streaming returns tokens as they are generated, so users see text immediately and your server can stop early. Always set a client timeout, and handle a stream that ends in the middle.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">with</span> client.messages.stream(model=MODEL, max_tokens=<span class="hljs-number">500</span>, messages=messages) <span class="hljs-keyword">as</span> stream:
+    <span class="hljs-keyword">for</span> text <span class="hljs-keyword">in</span> stream.text_stream:
+        <span class="hljs-built_in">print</span>(text, end=<span class="hljs-string">&quot;&quot;</span>, flush=<span class="hljs-literal">True</span>)</code></pre></div>
+<h2 id="errors-limits-and-keys">Errors, limits and keys</h2>
+<ul>
+<li><strong>Rate limits</strong> return a 429 status: slow down, and retry with exponential backoff and jitter. Respect any retry-after header.</li>
+<li><strong>Server errors</strong> (500, 529 overloaded) are usually temporary: retry a few times, then fail clearly.</li>
+<li><strong>Client errors</strong> (400, 401, 403) will not fix themselves: do not retry; log the message.</li>
+<li><strong>Keys</strong> belong in a secret manager or environment variable, never in code, logs, client-side JavaScript or screenshots. Use separate keys per service and per environment, set spend limits, and rotate on suspicion.</li>
+<li><strong>Log</strong> request IDs, model, token counts, latency and outcome, but not secrets or personal data.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your batch job gets 429 errors during a large run. What do you add?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Backoff with jitter, a limit on concurrency, and respect for retry-after; consider batching or a queue.</p><p>Slow down instead of hammering.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Calling an LLM API fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A first call</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Roles and conversation state</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-queue" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Streaming and timeouts</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Errors, limits and keys</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A first call to Roles and conversation state; 2, Roles and conversation state to Streaming and timeouts; 3, Streaming and timeouts to Errors, limits and keys.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A first call <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A request names a model, a limit on output tokens, an optional system prompt and a list of messages.</dd><dd><span class="dg-k">If it fails or is weak:</span> Retrying client errors.</dd></div><div class="dg-item"><dt>Roles and conversation state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Messages alternate between the user and the assistant.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging full prompts that contain personal data.</dd></div><div class="dg-item"><dt>Streaming and timeouts <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Long answers take seconds. Streaming returns tokens as they are generated, so users see text immediately and your server can stop early.</dd><dd><span class="dg-k">If it fails or is weak:</span> No timeout on API calls.</dd></div><div class="dg-item"><dt>Errors, limits and keys <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Rate limits return a 429 status: slow down, and retry with exponential backoff and jitter.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hard-coding keys.</dd></div></dl></figure>
+<h2 id="incident-the-key-in-the-screenshot">Incident: The key in the screenshot</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A teammate shared a terminal screenshot in a public channel that included an API key.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">env</span> | grep -i anthropic</span><span class="ln out">ANTHROPIC_API_KEY=sk-ant-XXXXXXXXXXXXXXXX</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s -o /dev/null -w <span class="hljs-string">&quot;%{http_code}\n&quot;</span> https://api.example.com/v1/models -H <span class="hljs-string">&quot;x-api-key: <span class="hljs-variable">$OLD_KEY</span>&quot;</span></span><span class="ln out">401</span></code></pre></div>
+<p>The key was revoked as soon as the message was noticed, which is why the check now returns 401. A new key went into the secret manager, usage logs were reviewed for unexpected requests, and the team stopped printing environment variables in shared screens and added secret scanning to chat and repositories.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Hard-coding keys</li>
+<li>Retrying client errors</li>
+<li>No timeout on API calls</li>
+<li>Logging full prompts that contain personal data</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/llm/calling-an-llm-api">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/llm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../training-fine-tuning-and-where-knowledge-comes-from/">Previous: Training, knowledge and hallucination</a> <a href="../cost-latency-and-caching/">Next: Cost, latency and caching</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

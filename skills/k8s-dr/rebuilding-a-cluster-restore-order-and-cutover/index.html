@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rebuilding a cluster: restore order and cutover | Disaster recovery and backup for Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Plan the order of a full rebuild: storage and CRDs first, then namespaces, secrets, workloads and DNS, with a written cutover and a rollback. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-dr/rebuilding-a-cluster-restore-order-and-cutover/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Rebuilding a cluster: restore order and cutover | Disaster recovery and backup for Kubernetes">
+<meta property="og:description" content="Plan the order of a full rebuild: storage and CRDs first, then namespaces, secrets, workloads and DNS, with a written cutover and a rollback. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-dr/rebuilding-a-cluster-restore-order-and-cutover/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Rebuilding a cluster: restore order and cutover | Disaster recovery and backup for Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-dr/rebuilding-a-cluster-restore-order-and-cutover/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Rebuilding a cluster: restore order and cutover","description":"Plan the order of a full rebuild: storage and CRDs first, then namespaces, secrets, workloads and DNS, with a written cutover and a rollback.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Disaster recovery and backup for Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-dr/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Disaster recovery and backup for Kubernetes</a></p><h1>Rebuilding a cluster: restore order and cutover</h1><p class="lede">Plan the order of a full rebuild: storage and CRDs first, then namespaces, secrets, workloads and DNS, with a written cutover and a rollback.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Backups answer whether the data exists. A rebuild answers whether the service comes back, and that depends on order. Restoring workloads before the storage classes or the custom resource definitions they use produces a pile of errors that look like data loss.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A restore order that works</li>
+<li>Custom resources and their definitions</li>
+<li>Secrets and external dependencies</li>
+<li>DNS and traffic cutover</li>
+<li>A rollback plan and a stop rule</li>
+</ul>
+<h2 id="order-matters">Order matters</h2>
+<p>Write the order down and rehearse it. A workable order for most clusters is:</p>
+<ol>
+<li>Cluster, nodes and networking, built from code.</li>
+<li>Storage classes, CSI drivers and snapshot classes.</li>
+<li>Custom resource definitions and the controllers that own them.</li>
+<li>Namespaces, quotas and RBAC.</li>
+<li>Secrets and config, from the external secret store.</li>
+<li>Stateful data from backup, then stateless workloads.</li>
+<li>Ingress, certificates and DNS.</li>
+</ol>
+<p>A restore tool applies resources in a priority order, but it cannot know that your controller must exist before its custom resources are useful.</p>
+<h2 id="custom-resources-need-their-definition">Custom resources need their definition</h2>
+<p>A backup that contains a <code>Certificate</code> object is useless in a new cluster until the cert manager definitions are installed. Velero restores resources in a built in priority order and puts definitions first, but it will not install your operator. Install operators from your normal deployment source, then restore their data.</p>
+<p>Check that every API a backed up object uses exists in the target cluster. A new cluster on a newer Kubernetes version may have removed old API versions, so restoring a saved <code>v1beta1</code> object can fail.</p>
+<h2 id="secrets-and-outside-dependencies">Secrets and outside dependencies</h2>
+<p>Do not make the backup the only copy of your secrets. If secrets come from an external store, point the new cluster at that store and verify access from the new cluster identity. Other things live outside the cluster too: DNS zones, object storage buckets, image registries, identity provider settings and certificates. List them. The ones you forgot are the ones that stop the cutover.</p>
+<h2 id="cutover-and-rollback">Cutover and rollback</h2>
+<p>Lower the DNS TTL well before a planned move, since resolvers hold the old value for its full length. Restore, test through a temporary hostname, then switch traffic in steps, for example ten percent then all. Write the rollback in the same document: what you switch back, who decides, and the point after which you cannot go back, for instance when new writes have reached the new database.</p>
+<p>Add a <strong>stop rule</strong> such as &quot;if the error rate is above two percent for five minutes we roll back&quot;. A rule decided in advance beats a debate at two in the morning.</p>
+<figure class="dg" style="--rows:1"><figcaption class="dg-title">Rebuilding a cluster: restore order and cutover</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Infrastructure code</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">CRDs and operators</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Data and workloads</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">DNS cutover</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Infrastructure code to CRDs and operators; 2, CRDs and operators to Data and workloads; 3, Data and workloads to DNS cutover.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Infrastructure code <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Rebuilds nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drift.</dd></div><div class="dg-item"><dt>CRDs and operators <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Define custom kinds.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing first.</dd></div><div class="dg-item"><dt>Data and workloads <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Restore from backup.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong order.</dd></div><div class="dg-item"><dt>DNS cutover <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Moves traffic.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow TTL.</dd></div></dl></figure>
+<h2 id="incident-the-restore-that-errored-for-an-hour">Incident: The restore that errored for an hour</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A full restore into a new cluster printed hundreds of errors on custom resources.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>velero restore describe full-1 --details | grep -c <span class="hljs-string">&quot;no matches for kind&quot;</span></span><span class="ln out">212</span><span class="ln out">(this is a simulated illustration, not a real incident)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The operators that define those kinds had not been installed in the new cluster. After installing them from the normal deployment source, a second restore with the existing resource policy of &quot;none&quot; filled in the missing objects without overwriting the rest.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restoring workloads before storage classes and definitions exist.</li>
+<li>Treating the backup as the only copy of secrets.</li>
+<li>Forgetting resources outside the cluster such as DNS and buckets.</li>
+<li>Leaving the DNS TTL high on the day of the cutover.</li>
+<li>Having no written stop rule or rollback point.</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-dr/rebuilding-a-cluster-restore-order-and-cutover">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-dr">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../restore-drills-and-regional-failover/">Previous: Restore drills and regional failover</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

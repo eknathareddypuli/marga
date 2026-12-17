@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velero backup and restore | Disaster recovery and backup for Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Back up Kubernetes objects and volumes with Velero schedules, restore into another cluster, and keep backups safe from the cluster they protect. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-dr/velero-backup-and-restore/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Velero backup and restore | Disaster recovery and backup for Kubernetes">
+<meta property="og:description" content="Back up Kubernetes objects and volumes with Velero schedules, restore into another cluster, and keep backups safe from the cluster they protect. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-dr/velero-backup-and-restore/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Velero backup and restore | Disaster recovery and backup for Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-dr/velero-backup-and-restore/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Velero backup and restore","description":"Back up Kubernetes objects and volumes with Velero schedules, restore into another cluster, and keep backups safe from the cluster they protect.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Disaster recovery and backup for Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-dr/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Disaster recovery and backup for Kubernetes</a></p><h1>Velero backup and restore</h1><p class="lede">Back up Kubernetes objects and volumes with Velero schedules, restore into another cluster, and keep backups safe from the cluster they protect.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Velero backs up Kubernetes resources and volume data to object storage, and restores them into the same cluster or a different one. It works on managed clusters where you cannot touch etcd, which makes it the usual tool for application level recovery.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What Velero stores and where</li>
+<li>One time backups and schedules</li>
+<li>Volume data: snapshots and file system backup</li>
+<li>Restoring, including to another cluster</li>
+<li>Hooks for consistent databases</li>
+</ul>
+<h2 id="how-it-works">How it works</h2>
+<p>Velero runs a server in the cluster and a command line tool. A backup asks the API server for the selected resources, writes them as files to an object storage bucket called the <strong>backup storage location</strong>, and for volumes either asks the cloud or CSI driver for a snapshot or copies the data with a file system backup. A restore reads that bucket and recreates the objects. Because the backup lives in the bucket, it survives the loss of the cluster.</p>
+<h2 id="backups-and-schedules">Backups and schedules</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">velero backup create shop-manual --include-namespaces shop --snapshot-volumes
+velero backup get
+velero backup describe shop-manual --details</code></pre></div>
+<p>A <strong>Schedule</strong> creates backups on a cron expression with a time to live. Keep it in Git like any other manifest.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">velero.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Schedule</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">shop-nightly</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">velero</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 2 * * *&quot;</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">includedNamespaces:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">shop</span>
+    <span class="hljs-attr">snapshotVolumes:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">ttl:</span> <span class="hljs-string">720h0m0s</span>
+    <span class="hljs-attr">storageLocation:</span> <span class="hljs-string">default</span></code></pre></div>
+<h2 id="volume-data">Volume data</h2>
+<p>Velero can use <strong>CSI snapshots</strong> through the snapshot API, or a native cloud snapshot plugin, or a <strong>file system backup</strong> that copies files from the volume into the bucket, which is portable between clouds but slower. Snapshots are fast and usually stay in the same region unless you copy them, so decide whether you need the data in another region. Check which volumes are covered with <code>velero backup describe --details</code>, because a volume that is not covered is silently missing from the backup.</p>
+<h2 id="restore">Restore</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">velero restore create --from-backup shop-manual --namespace-mappings shop:shop-restored
+velero restore describe shop-manual-20261201020000 --details
+velero restore logs shop-manual-20261201020000 | <span class="hljs-built_in">tail</span> -20</code></pre></div>
+<p>Restoring into a different namespace is a safe way to test without touching production. To restore into another cluster, install Velero there with read access to the same bucket, and the backup appears in <code>velero backup get</code>. Objects that already exist are skipped by default, so a restore to a running cluster does not overwrite them unless you choose a policy for that.</p>
+<h2 id="consistent-databases">Consistent databases</h2>
+<p>A volume snapshot of a running database is crash consistent, which usually recovers but is not guaranteed. For application consistency use <strong>hooks</strong>: annotations that run a command in the pod before the backup, such as freezing writes or flushing, and after it. For serious databases prefer the database&#39;s own backup method, described in later lessons, and use Velero for everything around it.</p>
+<h2 id="keep-the-backups-safe">Keep the backups safe</h2>
+<p>Give Velero write access to the bucket and no delete rights where the storage allows it, and turn on object lock or versioning. Use a bucket in a separate account. Encrypt the bucket. Monitor the metrics and alert on failed or partially failed backups, and on the age of the latest successful backup.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Velero backup and restore</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/><line x1="83.3" y1="50.0" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Cluster</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Velero server</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Bucket</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">New cluster</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Cluster to Velero server; 2, Velero server to Bucket; 3, Bucket to New cluster.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Cluster <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Resources and volumes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cluster deleted.</dd></div><div class="dg-item"><dt>Velero server <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Runs backups and restores.</dd><dd><span class="dg-k">If it fails or is weak:</span> Silent partial failures.</dd></div><div class="dg-item"><dt>Bucket <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Object storage, other account.</dd><dd><span class="dg-k">If it fails or is weak:</span> Same account.</dd></div><div class="dg-item"><dt>New cluster <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Restores from the bucket.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing plugin or CRDs.</dd></div></dl></figure>
+<h2 id="incident-a-partially-failed-backup-nobody-read">Incident: A partially failed backup nobody read</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A restore after an outage found that the database volume had never been included.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>velero backup get | <span class="hljs-built_in">tail</span> -3</span><span class="ln out">NAME             STATUS            ERRORS   WARNINGS   CREATED</span><span class="ln out">shop-20261130    PartiallyFailed   2        0          2026-11-30 02:00:04</span><span class="ln out">shop-20261129    PartiallyFailed   2        0          2026-11-29 02:00:03</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The snapshot plugin lacked permission for the volume type, so every nightly backup was partial for weeks. The team fixed the permissions, added an alert on any non Completed backup, and added a monthly restore test of the database volume.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring PartiallyFailed backups</li>
+<li>Backup bucket in the same account as the cluster</li>
+<li>Trusting a snapshot of a busy database without hooks</li>
+<li>Restoring for the first time during an outage</li>
+<li>No retention limit on schedules</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-dr/velero-backup-and-restore">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-dr">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../etcd-backup-and-restore/">Previous: etcd backup and restore</a> <a href="../volume-snapshots-and-stateful-data/">Next: Volume snapshots and stateful data</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

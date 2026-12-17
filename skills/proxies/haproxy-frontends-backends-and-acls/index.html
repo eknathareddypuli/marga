@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAProxy: frontends, backends and ACLs | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure HAProxy with frontends, backends, ACL-based routing, stick tables and health checks, and read its statistics. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/haproxy-frontends-backends-and-acls/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="HAProxy: frontends, backends and ACLs | Reverse proxies and load balancers">
+<meta property="og:description" content="Configure HAProxy with frontends, backends, ACL-based routing, stick tables and health checks, and read its statistics. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/haproxy-frontends-backends-and-acls/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"HAProxy: frontends, backends and ACLs | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/haproxy-frontends-backends-and-acls/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HAProxy: frontends, backends and ACLs","description":"Configure HAProxy with frontends, backends, ACL-based routing, stick tables and health checks, and read its statistics.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>HAProxy: frontends, backends and ACLs</h1><p class="lede">Configure HAProxy with frontends, backends, ACL-based routing, stick tables and health checks, and read its statistics.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>HAProxy is built for balancing. Its configuration is explicit and its runtime tooling is excellent. Learning its four section types and how ACLs route lets you read any HAProxy file.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The sections of an HAProxy configuration</li>
+<li>ACLs and routing with use_backend</li>
+<li>Health checks, rise and fall</li>
+<li>The stats page and runtime socket</li>
+</ul>
+<h2 id="sections">Sections</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">global
+    maxconn 20000
+    log /dev/log local0
+defaults
+    mode http
+    timeout connect 3s
+    timeout client  30s
+    timeout server  30s
+    option httplog
+frontend web
+    bind :443 ssl crt /etc/haproxy/certs/
+    acl is_api path_beg /api/
+    acl is_admin hdr(host) -i admin.example.com
+    use_backend api  if is_api
+    use_backend admin if is_admin
+    default_backend site
+backend site
+    balance roundrobin
+    option httpchk GET /healthz
+    server s1 10.0.1.11:8080 check inter 2s rise 2 fall 3
+    server s2 10.0.1.12:8080 check inter 2s rise 2 fall 3
+backend api
+    balance leastconn
+    server a1 10.0.2.11:9000 check</code></pre></div>
+<p><code>global</code> is process-wide, <code>defaults</code> sets shared values, <code>frontend</code> accepts connections and <code>backend</code> holds servers. An <strong>ACL</strong> is a named test (path starts with /api/, host equals admin.example.com); <code>use_backend ... if</code> applies it. <code>rise 2 fall 3</code> means two good checks to enter rotation and three bad ones to leave, which avoids flapping.</p>
+<h2 id="live-state">Live state</h2>
+<p>The stats page shows each server&#39;s status, sessions, queue and error counts. The <strong>runtime socket</strong> lets you change state without a reload:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;set server site/s1 state drain&quot;</span> | socat stdio /run/haproxy/admin.sock</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;show servers state site&quot;</span> | socat stdio /run/haproxy/admin.sock</span></code></pre></div>
+<p><strong>Stick tables</strong> store per-client counters (requests, errors) in memory, usable for rate limiting and stickiness.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How HAProxy routes a request</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="62.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Frontend</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ACLs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backend</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Server</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stats and runtime socket</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Frontend to ACLs; 2, ACLs to Backend; 3, Backend to Server; 4, Backend to Stats and runtime socket.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Frontend <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Accepts the connection and terminates TLS.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong bind or certificate path stops all traffic.</dd></div><div class="dg-item"><dt>ACLs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Name tests on host, path, header or source.</dd><dd><span class="dg-k">If it fails or is weak:</span> An ACL that is too broad sends traffic to the wrong backend.</dd></div><div class="dg-item"><dt>Backend <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Chooses a server using the balance method and health.</dd><dd><span class="dg-k">If it fails or is weak:</span> If all servers are down, requests get 503.</dd></div><div class="dg-item"><dt>Server <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Answers the request.</dd><dd><span class="dg-k">If it fails or is weak:</span> A slow server fills the queue; watch queue depth.</dd></div><div class="dg-item"><dt>Stats and runtime socket <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Show live status and allow drain without reload.</dd><dd><span class="dg-k">If it fails or is weak:</span> Expose it only to admins; it can change state.</dd></div></dl></figure>
+<h2 id="incident-the-503-on-every-request">Incident: The 503 on every request</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>After a deploy all servers failed health checks and HAProxy answered 503 for every request.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;show servers state site&quot;</span> | socat stdio /run/haproxy/admin.sock</span><span class="ln out">site s1 10.0.1.11 srv_op_state=0 (L7STS 404)</span><span class="ln out">site s2 10.0.1.12 srv_op_state=0 (L7STS 404)</span><span class="ln out">haproxy: backend site has no server available!</span></code></pre></div>
+<p>The new release moved the health endpoint from /health to /healthz, so the check got 404 and marked every server down. The fix was to update the check path, and the team added the health path to the release checklist and a canary server.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Health check path that differs from the real endpoint</li>
+<li>Setting fall to 1, which causes flapping</li>
+<li>Exposing the admin socket or stats page publicly</li>
+<li>Reloading for a change the runtime socket can make</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/haproxy-frontends-backends-and-acls">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../rate-limiting-and-protecting-backends/">Previous: Rate limiting and protecting backends</a> <a href="../envoy-traefik-and-dynamic-proxies/">Next: Envoy, Traefik and Caddy: dynamic proxies</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

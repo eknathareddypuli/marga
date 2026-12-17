@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS termination, HTTP/2 and certificates | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Terminate TLS at the proxy with sound protocols, redirects, HSTS, OCSP stapling and automated certificate renewal. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/tls-termination-http2-and-certificates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="TLS termination, HTTP/2 and certificates | Reverse proxies and load balancers">
+<meta property="og:description" content="Terminate TLS at the proxy with sound protocols, redirects, HSTS, OCSP stapling and automated certificate renewal. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/tls-termination-http2-and-certificates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"TLS termination, HTTP/2 and certificates | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/tls-termination-http2-and-certificates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"TLS termination, HTTP/2 and certificates","description":"Terminate TLS at the proxy with sound protocols, redirects, HSTS, OCSP stapling and automated certificate renewal.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>TLS termination, HTTP/2 and certificates</h1><p class="lede">Terminate TLS at the proxy with sound protocols, redirects, HSTS, OCSP stapling and automated certificate renewal.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The proxy is where users meet TLS. A good setup is short: a valid chain, modern versions, a redirect from plain HTTP and renewal that nobody has to remember. A bad one fails on a date you cannot see.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A minimal HTTPS server block</li>
+<li>Protocols, ciphers and HTTP/2</li>
+<li>HSTS, redirects and OCSP stapling</li>
+<li>Automated renewal and re-encryption to backends</li>
+</ul>
+<h2 id="a-minimal-https-server">A minimal HTTPS server</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">server</span> { <span class="hljs-attribute">listen</span> <span class="hljs-number">80</span>; <span class="hljs-attribute">server_name</span> shop.example.com; <span class="hljs-attribute">return</span> <span class="hljs-number">301</span> https://<span class="hljs-variable">$host</span><span class="hljs-variable">$request_uri</span>; }
+<span class="hljs-section">server</span> {
+    <span class="hljs-attribute">listen</span> <span class="hljs-number">443</span> ssl;
+    <span class="hljs-attribute">http2</span> <span class="hljs-literal">on</span>;
+    <span class="hljs-attribute">server_name</span> shop.example.com;
+    <span class="hljs-attribute">ssl_certificate</span>     /etc/ssl/shop/fullchain.pem;
+    <span class="hljs-attribute">ssl_certificate_key</span> /etc/ssl/shop/privkey.pem;
+    <span class="hljs-attribute">ssl_protocols</span> TLSv1.<span class="hljs-number">2</span> TLSv1.<span class="hljs-number">3</span>;
+    <span class="hljs-attribute">ssl_session_cache</span> shared:SSL:<span class="hljs-number">10m</span>;
+    <span class="hljs-attribute">add_header</span> Strict-Transport-Security <span class="hljs-string">&quot;max-age=31536000&quot;</span> always;
+    <span class="hljs-section">location</span> / { <span class="hljs-attribute">proxy_pass</span> http://app_backend; }
+}</code></pre></div>
+<p>Use the <strong>full chain</strong> (your certificate plus intermediates). A missing intermediate works in some browsers and fails in others and in <code>curl</code>. Keep the private key readable only by root.</p>
+<h2 id="modern-settings">Modern settings</h2>
+<p>TLS 1.2 and 1.3 are enough; older versions are retired. HTTP/2 multiplexes many requests over one connection and is enabled with <code>http2 on</code>. <strong>HSTS</strong> tells browsers to use HTTPS only for a period, so start with a short value before committing to a year. <strong>OCSP stapling</strong> lets the server include proof that the certificate is not revoked, which speeds up connections.</p>
+<h2 id="renewal">Renewal</h2>
+<p>Most public certificates come from an ACME service. A client such as certbot or acme.sh proves control of the domain, fetches a certificate and runs a hook to reload the proxy. Test renewal with a dry run, alert at 21 days to expiry, and monitor the certificate the proxy actually serves, not just the file on disk.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Certificate renewal that does not depend on a person</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="62.5" y1="75.0" x2="62.5" y2="25.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">ACME client</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-security" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Certificate files</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Proxy reload</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-client" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Users</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Expiry monitor</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, ACME client to Certificate files; 2, Certificate files to Proxy reload; 3, Proxy reload to Users; 4, Expiry monitor to Proxy reload.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>ACME client <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Requests and renews certificates automatically.</dd><dd><span class="dg-k">If it fails or is weak:</span> If the job fails silently, expiry arrives unnoticed.</dd></div><div class="dg-item"><dt>Certificate files <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> fullchain.pem and a protected private key on the proxy.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong chain order breaks non-browser clients.</dd></div><div class="dg-item"><dt>Proxy reload <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A deploy hook reloads nginx so it serves the new file.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renewed on disk but not reloaded still serves the old one.</dd></div><div class="dg-item"><dt>Users <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Browsers and clients see the live certificate.</dd><dd><span class="dg-k">If it fails or is weak:</span> An expired certificate blocks access completely.</dd></div><div class="dg-item"><dt>Expiry monitor <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Checks the served certificate and alerts early.</dd><dd><span class="dg-k">If it fails or is weak:</span> No monitor means the first alert is a customer.</dd></div></dl></figure>
+<h2 id="re-encrypting-to-backends">Re-encrypting to backends</h2>
+<p>If the network between proxy and app is not fully trusted, use <code>proxy_pass https://...</code> and verify the backend certificate with <code>proxy_ssl_verify on</code>. Otherwise plain HTTP inside a private network is common, but the choice should be conscious and written down.</p>
+<h2 id="incident-the-certificate-that-renewed-but-did-not-reload">Incident: The certificate that renewed but did not reload</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A renewal ran on schedule but the proxy kept serving the old certificate until it expired.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect shop.example.com:443 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Nov  2 03:00:00 2026 GMT</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">ls</span> -l /etc/ssl/shop/fullchain.pem</span><span class="ln out">-rw-r--r-- 1 root root 5412 Oct 28 03:00 fullchain.pem</span></code></pre></div>
+<p>The file on disk was new but nginx had never reloaded. The team added a post-renewal hook that runs nginx -t and reload, and a monitor that checks the live certificate&#39;s expiry.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Serving the leaf certificate without the intermediates</li>
+<li>Checking only the file on disk, not the served certificate</li>
+<li>Setting a one-year HSTS before the site is fully on HTTPS</li>
+<li>Leaving old TLS versions enabled for no reason</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/tls-termination-http2-and-certificates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../proxying-to-upstreams-headers-and-buffers/">Previous: Proxying to upstreams: headers, buffers and WebSockets</a> <a href="../load-balancing-algorithms-and-health-checks/">Next: Load balancing: algorithms and health checks</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

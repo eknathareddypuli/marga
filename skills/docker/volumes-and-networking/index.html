@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volumes and networking | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep data beyond a container's life with volumes and bind mounts, and connect containers by name on user-defined networks. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/volumes-and-networking/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Volumes and networking | Docker and containers">
+<meta property="og:description" content="Keep data beyond a container's life with volumes and bind mounts, and connect containers by name on user-defined networks. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/volumes-and-networking/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Volumes and networking | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/volumes-and-networking/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Volumes and networking","description":"Keep data beyond a container's life with volumes and bind mounts, and connect containers by name on user-defined networks.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Volumes and networking</h1><p class="lede">Keep data beyond a container's life with volumes and bind mounts, and connect containers by name on user-defined networks.</p><p class="small">13 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A containerized app needs two things the container itself does not give you: a place to keep data that survives a restart, and a reliable way to find other containers. Get either wrong and you either lose data or spend an evening debugging why <code>db</code> does not resolve.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The three ways to persist or share data</li>
+<li>How Docker networks and container DNS work</li>
+<li>Why the default network behaves differently from one you create</li>
+<li>How to publish ports safely</li>
+</ul>
+<h2 id="persisting-data">Persisting data</h2>
+<p>A container&#39;s writable layer is deleted with the container. Use one of these instead:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Type</th>
+<th>Created with</th>
+<th>Lives</th>
+<th>Use for</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Named volume</strong></td>
+<td><code>-v pgdata:/var/lib/postgresql/data</code></td>
+<td>Managed by Docker</td>
+<td>Databases and other app state</td>
+</tr>
+<tr>
+<td><strong>Bind mount</strong></td>
+<td><code>-v /srv/config:/etc/app:ro</code></td>
+<td>A host path you choose</td>
+<td>Config files, local development code</td>
+</tr>
+<tr>
+<td><strong>tmpfs</strong></td>
+<td><code>--tmpfs /tmp</code></td>
+<td>Memory only</td>
+<td>Scratch data that must not touch disk</td>
+</tr>
+</tbody></table></div>
+<p>Images and containers are stored separately from volumes. On a fresh install of Docker Engine 29 or later, images are kept in the containerd image store by default, so their data can live under <code>/var/lib/containerd</code> as well as <code>/var/lib/docker</code>. When you hunt for disk usage on a new host, check both, and use <code>docker system df</code>.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker volume create pgdata</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name db -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:17-alpine</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker <span class="hljs-built_in">rm</span> -f db</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name db2 -v pgdata:/var/lib/postgresql/data -e POSTGRES_PASSWORD=change-me postgres:17-alpine</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker volume <span class="hljs-built_in">ls</span></span><span class="ln out">DRIVER    VOLUME NAME</span><span class="ln out">local     pgdata</span></code></pre></div>
+<aside class="callout callout-note"><div class="callout-title">Note</div><p>These examples use PostgreSQL 17. From PostgreSQL 18 the official image keeps its data in a folder named for the major version under <code>/var/lib/postgresql</code>, and the volume is declared there. If you move to 18 or later, mount the volume at <code>/var/lib/postgresql</code> and read the image page first, or your data may land in an anonymous volume.</p>
+</aside>
+<p>The second database starts with the first one&#39;s data because the volume outlived the container. Back up a volume by running a throwaway container that mounts it and archives the contents, and <strong>test restores</strong>, as you learned in the scripting module.</p>
+<aside class="callout callout-note"><div class="callout-title">Note</div><p>Bind mounts expose host paths directly. Add <code>:ro</code> for read-only wherever the container does not need to write, and remember that file ownership inside the container must match the host&#39;s numeric user ID.</p>
+</aside>
+<h2 id="networks-and-dns">Networks and DNS</h2>
+<p>Containers on the same <strong>network</strong> can reach each other. Docker creates a default network called <code>bridge</code>, but it is best to create your own.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker network create backend</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name db --network backend -e POSTGRES_PASSWORD=change-me postgres:17-alpine</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run --<span class="hljs-built_in">rm</span> --network backend postgres:17-alpine pg_isready -h db</span><span class="ln out">db:5432 - accepting connections</span></code></pre></div>
+<p>On a <strong>user-defined network</strong> Docker runs an embedded DNS server, so containers find each other <strong>by name</strong> (<code>db</code>). On the <strong>default bridge</strong> network there is no automatic name resolution between containers, only IP addresses, which change when containers restart.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th></th>
+<th>Default <code>bridge</code></th>
+<th>User-defined bridge</th>
+</tr>
+</thead><tbody><tr>
+<td>Name resolution</td>
+<td>No</td>
+<td>Yes, by container or service name</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>All containers share it</td>
+<td>Only members can talk</td>
+</tr>
+<tr>
+<td>Recommended</td>
+<td>Quick experiments</td>
+<td>Anything real</td>
+</tr>
+</tbody></table></div>
+<h2 id="publishing-ports">Publishing ports</h2>
+<p>Containers are reachable from other containers on their network without publishing anything. Publish a port only for traffic that must come from outside Docker.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run -d -p 8080:80 nginx:1.27                 <span class="hljs-comment"># all host interfaces</span>
+docker run -d -p 127.0.0.1:5432:5432 postgres:17    <span class="hljs-comment"># localhost only</span></code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p><code>-p 5432:5432</code> makes the database reachable from every network interface of the host. Docker also edits firewall rules itself, which can bypass a host firewall you thought was protecting you. Bind to <code>127.0.0.1</code> or do not publish the port at all.</p>
+</aside>
+<h2 id="incident-the-app-cannot-find-the-database">Incident: the app cannot find the database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The app container logs <code>could not translate host name &quot;db&quot; to address: Name or service not known</code>. Both containers are running.</p>
+</aside>
+<p>Check which network each container is on:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect -f <span class="hljs-string">&#x27;{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}&#x27;</span> app db</span><span class="ln out">bridge</span><span class="ln out">backend</span></code></pre></div>
+<p><code>app</code> is on the default <code>bridge</code> network and <code>db</code> is on <code>backend</code>. They cannot see each other at all, and even if they shared the default bridge, name lookup would not work there. Put both on the same user-defined network:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker network connect backend app</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker <span class="hljs-built_in">exec</span> app getent hosts db</span><span class="ln out">172.19.0.2      db</span></code></pre></div>
+<p>The command <code>getent hosts db</code> inside the app container proves the name now resolves. Make this permanent in the run command (<code>--network backend</code>) or, better, define the network in Compose (next lesson) so nobody has to connect things by hand.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Where container data and traffic live</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="12.5" y1="50.0" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Container</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Volume</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Bind mount</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Bridge network</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-service" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Host and port</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Container to Volume; 2, Container to Bind mount; 3, Container to Bridge network; 4, Bridge network to Host and port.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Container <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> A writable layer that disappears with the container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Data written here is lost when the container is removed.</dd></div><div class="dg-item"><dt>Volume <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Managed storage that outlives the container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not mounted means no persistence.</dd></div><div class="dg-item"><dt>Bind mount <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A host folder mounted inside.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong permissions or path on the host break the app.</dd></div><div class="dg-item"><dt>Bridge network <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Containers on it reach each other by name; the host publishes ports.</dd><dd><span class="dg-k">If it fails or is weak:</span> A container on another network cannot resolve the name.</dd></div><div class="dg-item"><dt>Host and port <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> A published port maps to the container port.</dd><dd><span class="dg-k">If it fails or is weak:</span> Two containers cannot publish the same host port.</dd></div></dl></figure>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Share data between two containers by using the container IP.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>docker run -d --name db postgres
+docker inspect db | grep IPAddress
+# app uses 172.17.0.2</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(works, then after a restart)
+connection to 172.17.0.2 failed</code></pre><p class="wp-why"><strong>Why it fails.</strong> Container IPs change on every restart. Name resolution on a user-defined network is stable and independent of the address.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>docker network create appnet
+docker run -d --network appnet --name db postgres
+docker run -d --network appnet -e DB_HOST=db myapp</code></pre><p>Put both containers on a user-defined network and use the container name.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Keeping database files inside the container</li>
+<li>Publishing database ports to the whole host</li>
+<li>Relying on the default bridge network and container IP addresses</li>
+<li>Bind-mounting source code in production instead of baking it into the image</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/volumes-and-networking">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../writing-dockerfiles/">Previous: Writing good Dockerfiles</a> <a href="../compose/">Next: Multi-container apps with Compose</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

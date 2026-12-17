@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large configurations: structure, speed and blast radius | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Split big Terraform code into stacks that plan quickly and fail small, with clear boundaries and dependencies between them. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/large-configurations-and-performance/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Large configurations: structure, speed and blast radius | Terraform and infrastructure as code">
+<meta property="og:description" content="Split big Terraform code into stacks that plan quickly and fail small, with clear boundaries and dependencies between them. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/large-configurations-and-performance/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Large configurations: structure, speed and blast radius | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/large-configurations-and-performance/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Large configurations: structure, speed and blast radius","description":"Split big Terraform code into stacks that plan quickly and fail small, with clear boundaries and dependencies between them.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Large configurations: structure, speed and blast radius</h1><p class="lede">Split big Terraform code into stacks that plan quickly and fail small, with clear boundaries and dependencies between them.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>One Terraform project grew to 1,800 resources. A plan takes eleven minutes, two engineers block each other on the state lock, and a small change to a tag shows a plan that touches the network. Size is the cause of all three. The cure is splitting by risk and by owner, not by file name.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why one giant state is slow and risky</li>
+<li>How to split into stacks by lifecycle and ownership</li>
+<li>Sharing values between stacks safely</li>
+<li>Making plans faster: targeted refresh, parallelism and provider settings</li>
+</ul>
+<h2 id="the-cost-of-one-big-state">The cost of one big state</h2>
+<p>Terraform reads every resource in the state during a plan to see if it changed, and each read is an API call. More resources means a longer plan and more rate limit pressure. The state lock allows one writer at a time, so a big shared state serializes the whole team. And the <strong>blast radius</strong> grows: a mistake in a shared file can affect networking, databases and applications together.</p>
+<h2 id="split-by-lifecycle-and-owner">Split by lifecycle and owner</h2>
+<p>Put things that change at different speeds, or belong to different teams, in separate stacks, each with its own state:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">stacks/
+  foundation/    accounts, DNS zones, identity        (changes rarely)
+  network/       VPCs, subnets, routing               (platform team)
+  data/          databases, queues, buckets           (data team)
+  apps/shop/     services, load balancers, autoscaling (shop team)</code></pre></div>
+<p>A good boundary is one where the lower stack changes much less often than the upper one, and where a different group would approve changes. Avoid splitting into dozens of tiny stacks with circular dependencies, because every connection between them is something you must keep consistent by hand.</p>
+<h2 id="share-values-between-stacks">Share values between stacks</h2>
+<p>A stack exposes <strong>outputs</strong>, and others read them. The two common ways are reading the other state through a <code>terraform_remote_state</code> data source, and looking up the real resource by name or tag with a normal data source.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">data</span> <span class="hljs-string">&quot;aws_vpc&quot;</span> <span class="hljs-string">&quot;main&quot;</span> {
+<span class="hljs-attr">  tags</span> = { Name = <span class="hljs-string">&quot;prod-main&quot;</span> }
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_security_group&quot;</span> <span class="hljs-string">&quot;app&quot;</span> {
+<span class="hljs-attr">  name</span>   = <span class="hljs-string">&quot;shop-app&quot;</span>
+<span class="hljs-attr">  vpc_id</span> = <span class="hljs-keyword">data</span>.aws_vpc.main.id
+}</code></pre></div>
+<p>Looking up by tag avoids giving every consumer read access to another team&#39;s state, which can contain secrets. Publish only the values others need, for example subnet IDs, and name them as a stable interface.</p>
+<h2 id="speed">Speed</h2>
+<p>Several settings help once the structure is sound:</p>
+<ul>
+<li><code>terraform plan -refresh=false</code> skips reading real resources (use only when you know nothing changed outside Terraform).</li>
+<li><code>-target</code> limits a plan to chosen resources, but it is for emergencies, because it can leave things out of step.</li>
+<li><code>-parallelism=20</code> raises the number of concurrent operations (the default is 10), if the provider API allows it.</li>
+<li>Cache providers with <code>TF_PLUGIN_CACHE_DIR</code> in the pipeline, so each run does not download them again.</li>
+</ul>
+<p>Measure first. A plan that spends most of its time on one slow data source needs a fix there, not more parallelism.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two engineers wait on the state lock while each only changes their own application. What structural change helps most?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Give each application its own stack and state, so unrelated changes do not share a lock.</p><p>Locks are per state. Smaller states mean less waiting and a smaller blast radius.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Large configurations: structure, speed and blast... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The cost of one big state</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Split by lifecycle and owner</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Share values between stacks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Speed</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The cost of one big state to Split by lifecycle and owner; 2, Split by lifecycle and owner to Share values between stacks; 3, Share values between stacks to Speed.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The cost of one big state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Terraform reads every resource in the state during a plan to see if it changed, and each read is an API call.</dd><dd><span class="dg-k">If it fails or is weak:</span> Giving every stack read access to every state, including secrets.</dd></div><div class="dg-item"><dt>Split by lifecycle and owner <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Put things that change at different speeds, or belong to different teams, in separate stacks, each with its own state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Creating many tiny stacks with circular dependencies.</dd></div><div class="dg-item"><dt>Share values between stacks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A stack exposes outputs, and others read them.</dd><dd><span class="dg-k">If it fails or is weak:</span> Splitting by file name instead of by lifecycle and owner.</dd></div><div class="dg-item"><dt>Speed <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Several settings help once the structure is sound.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using -target as a normal habit.</dd></div></dl></figure>
+<h2 id="incident-eleven-minutes-for-a-tag-change">Incident: Eleven minutes for a tag change</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A one-line tag change needed an eleven-minute plan, and during that time nobody else could change anything in the account.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">time</span> terraform plan</span><span class="ln out">...</span><span class="ln out">Plan: 0 to add, 14 to change, 0 to destroy.</span><span class="ln out">real    10m52s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state list | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">1812</span></code></pre></div>
+<p>Everything lived in a single state. The team split foundation, network, data and each application into stacks. Plans fell to under a minute, the shop team no longer blocked the data team, and an application stack could not even see the network resources it did not own. They added a short README to each stack describing its outputs as its public interface.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Splitting by file name instead of by lifecycle and owner</li>
+<li>Creating many tiny stacks with circular dependencies</li>
+<li>Giving every stack read access to every state, including secrets</li>
+<li>Using -target as a normal habit</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/large-configurations-and-performance">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../import-refactor-and-moved-blocks/">Previous: Importing resources and refactoring safely</a> <a href="../debugging-terraform/">Next: Debugging Terraform plans, state and providers</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container security and troubleshooting | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Harden containers with least privilege, scan images, and use exit codes and inspect output to find out why a container died. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/security-and-troubleshooting/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Container security and troubleshooting | Docker and containers">
+<meta property="og:description" content="Harden containers with least privilege, scan images, and use exit codes and inspect output to find out why a container died. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/security-and-troubleshooting/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Container security and troubleshooting | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/security-and-troubleshooting/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Container security and troubleshooting","description":"Harden containers with least privilege, scan images, and use exit codes and inspect output to find out why a container died.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT13M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Container security and troubleshooting</h1><p class="lede">Harden containers with least privilege, scan images, and use exit codes and inspect output to find out why a container died.</p><p class="small">13 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A container keeps restarting. Another one passed review and then showed up in a vulnerability report. This lesson covers both sides of operating containers: reducing what an attacker can do, and finding out quickly what went wrong when something stops.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A short hardening checklist for running containers</li>
+<li>What belongs in an image and what does not</li>
+<li>How to read container exit codes</li>
+<li>How to find out whether a container was killed for memory</li>
+</ul>
+<h2 id="hardening-checklist">Hardening checklist</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Practice</th>
+<th>How</th>
+</tr>
+</thead><tbody><tr>
+<td>Run as a non-root user</td>
+<td><code>USER nonroot</code> in the Dockerfile, or <code>--user 10001</code></td>
+</tr>
+<tr>
+<td>Read-only root filesystem</td>
+<td><code>--read-only</code>, with <code>--tmpfs /tmp</code> for scratch space</td>
+</tr>
+<tr>
+<td>Drop Linux capabilities</td>
+<td><code>--cap-drop ALL</code>, then add only what you need</td>
+</tr>
+<tr>
+<td>Block privilege escalation</td>
+<td><code>--security-opt no-new-privileges</code></td>
+</tr>
+<tr>
+<td>Limit resources</td>
+<td><code>--memory 512m --cpus 1</code></td>
+</tr>
+<tr>
+<td>Keep secrets out of images</td>
+<td>Use runtime secrets, never <code>COPY</code> or <code>ENV</code> secrets</td>
+</tr>
+<tr>
+<td>Pin and scan images</td>
+<td>Use fixed tags or digests and scan for known vulnerabilities</td>
+</tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run -d --name api \
+  --user 10001:10001 \
+  --read-only --tmpfs /tmp \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --memory 512m --cpus 1 \
+  registry.example.com/shop-api:1.8.2</code></pre></div>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Avoid <code>--privileged</code> and mounting <code>/var/run/docker.sock</code> into containers. Either gives the container nearly full control of the host, because anyone who can talk to the Docker socket can start a privileged container.</p>
+</aside>
+<p>Every package in an image is something to patch. Choose a small base, rebuild regularly for security updates, and scan in your pipeline:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>trivy image --severity HIGH,CRITICAL --exit-code 1 registry.example.com/shop-api:1.8.2</span></code></pre></div>
+<p><code>--exit-code 1</code> makes the command fail when it finds serious issues, which turns the scan into a pipeline gate. Remember that a scan shows <em>known</em> issues in the packages it can identify. It does not replace least privilege.</p>
+<h2 id="why-did-my-container-stop">Why did my container stop?</h2>
+<p>Start with the state Docker recorded:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker ps -a --filter name=api</span><span class="ln out">CONTAINER ID   IMAGE          STATUS                       NAMES</span><span class="ln out">8d9e0a1b2c3d   shop-api:1.8   Exited (137) 3 minutes ago   api</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect api --format <span class="hljs-string">&#x27;exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}&#x27;</span></span><span class="ln out">exit=137 oom=true restarts=4</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker logs --<span class="hljs-built_in">tail</span> 20 api</span></code></pre></div>
+<p>The exit code tells you a lot. Codes above 128 mean the process died from a signal, calculated as <code>128 + signal number</code>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead><tbody><tr>
+<td><code>0</code></td>
+<td>Finished normally</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The application reported an error; read the logs</td>
+</tr>
+<tr>
+<td><code>125</code></td>
+<td>Docker itself failed to run the command</td>
+</tr>
+<tr>
+<td><code>126</code></td>
+<td>Command found but not executable</td>
+</tr>
+<tr>
+<td><code>127</code></td>
+<td>Command not found, often a wrong path or missing binary in the image</td>
+</tr>
+<tr>
+<td><code>137</code></td>
+<td>Killed by <code>SIGKILL</code> (9), commonly out of memory or <code>docker kill</code></td>
+</tr>
+<tr>
+<td><code>139</code></td>
+<td>Segmentation fault (11)</td>
+</tr>
+<tr>
+<td><code>143</code></td>
+<td>Stopped by <code>SIGTERM</code> (15), a normal stop</td>
+</tr>
+</tbody></table></div>
+<p>For a container that will not start or exits instantly, run it interactively with a different entrypoint to explore:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run --<span class="hljs-built_in">rm</span> -it --entrypoint sh registry.example.com/shop-api:1.8.2</code></pre></div>
+<p>If the image has no shell (distroless), use <code>docker logs</code>, <code>docker inspect</code>, or Docker&#39;s debug tooling to attach a shell from another image sharing the same namespaces. Do not add a shell to the production image just for convenience.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Container security and troubleshooting fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-observe" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Hardening checklist</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Why did my container stop?</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Incident: the container is killed</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Hardening checklist to Why did my container stop?; 2, Why did my container stop? to Incident: the container is killed.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Hardening checklist <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Every package in an image is something to patch.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running with --privileged or mounting the Docker socket.</dd></div><div class="dg-item"><dt>Why did my container stop? <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Start with the state Docker recorded.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting a crashing container repeatedly without reading the exit code.</dd></div><div class="dg-item"><dt>Incident: the container is killed <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The output above already contains the answer: exit=137 oom=true.</dd><dd><span class="dg-k">If it fails or is weak:</span> Setting no memory limit and letting one container starve the host.</dd></div></dl></figure>
+<h2 id="incident-the-container-is-killed-every-few-hours">Incident: the container is killed every few hours</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p><code>api</code> restarts about every four hours with <code>Exited (137)</code>. The logs show nothing unusual before the restart.</p>
+</aside>
+<p>The output above already contains the answer: <code>exit=137 oom=true</code>. The kernel killed the process for exceeding the container&#39;s memory limit, so the application had no chance to log anything. To see the trend instead of guessing:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker stats --no-stream api</span><span class="ln out">CONTAINER ID   NAME   CPU %   MEM USAGE / LIMIT   MEM %    NET I/O</span><span class="ln out">8d9e0a1b2c3d   api    12.4%   498MiB / 512MiB     97.3%    1.2GB / 800MB</span></code></pre></div>
+<p>Memory sits at 97% of the 512 MiB limit. Two honest options exist. If the service legitimately needs more memory under load, raise the limit after checking peak usage. If memory grows steadily until it dies, you have a leak: capture a heap profile or trend memory in your metrics, fix the code, and keep the limit as a safety net. Raising the limit repeatedly without watching the trend only delays the next kill. Also set a restart policy such as <code>--restart unless-stopped</code> so a crash does not become an outage, while still alerting on restart counts so you notice.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The container needs to bind to port 80, so run it as root and privileged.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>docker run --privileged -u 0 -p 80:80 myapp</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(works)
+$ docker inspect myapp | grep -i privileged
+&quot;Privileged&quot;: true</code></pre><p class="wp-why"><strong>Why it fails.</strong> A privileged container has nearly the same access as the host. A bug in the app becomes a host compromise. Binding port 80 needs only one capability, or a port above 1024 behind a mapping.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>docker run -u 1000 -p 80:8080 myapp
+# or, if the app must bind low ports
+docker run --cap-drop ALL --cap-add NET_BIND_SERVICE myapp</code></pre><p>Drop privileges, map a high port to 80, and add only the single capability that is needed.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running with <code>--privileged</code> or mounting the Docker socket</li>
+<li>Adding secrets with <code>ENV</code> or <code>COPY</code></li>
+<li>Restarting a crashing container repeatedly without reading the exit code</li>
+<li>Setting no memory limit and letting one container starve the host</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/security-and-troubleshooting">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../runtimes-oci-and-podman/">Previous: Container runtimes, the OCI standard and Podman</a> <a href="../buildkit-caching-and-multi-arch/">Next: BuildKit, build caching and multi-architecture images</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

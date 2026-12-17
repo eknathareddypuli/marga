@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registries, tags and image supply-chain security | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Push and pull images from registries, tag and pin them correctly, scan for vulnerabilities, generate an SBOM and sign images before they reach production. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/registries-and-supply-chain/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Registries, tags and image supply-chain security | Docker and containers">
+<meta property="og:description" content="Push and pull images from registries, tag and pin them correctly, scan for vulnerabilities, generate an SBOM and sign images before they reach production. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/registries-and-supply-chain/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Registries, tags and image supply-chain security | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/registries-and-supply-chain/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Registries, tags and image supply-chain security","description":"Push and pull images from registries, tag and pin them correctly, scan for vulnerabilities, generate an SBOM and sign images before they reach production.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Registries, tags and image supply-chain security</h1><p class="lede">Push and pull images from registries, tag and pin them correctly, scan for vulnerabilities, generate an SBOM and sign images before they reach production.</p><p class="small">11 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>An image is software you did not write, built from a base you did not audit, running with the privileges you give it. Registries store and distribute images, and a handful of habits keep what you pull and push trustworthy.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How registries, repositories, tags and digests relate</li>
+<li>Tagging and pushing images, and why <code>latest</code> is a trap</li>
+<li>Scanning images and producing a software bill of materials (SBOM)</li>
+<li>Signing images and enforcing trust</li>
+</ul>
+<h2 id="names-tags-and-digests">Names, tags and digests</h2>
+<p>A full image reference looks like <code>registry.example.com/team/shop-api:1.8.2</code>. The registry is the server, <code>team/shop-api</code> is the repository, and <code>1.8.2</code> is a <strong>tag</strong>, a movable label. A tag can be repointed to different content at any time. A <strong>digest</strong> (<code>@sha256:...</code>) is a hash of the image content and never changes.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker build -t registry.example.com/team/shop-api:1.8.2 .</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker login registry.example.com</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker push registry.example.com/team/shop-api:1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker pull registry.example.com/team/shop-api:1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect --format <span class="hljs-string">&#x27;{{index .RepoDigests 0}}&#x27;</span> registry.example.com/team/shop-api:1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker images --digests | <span class="hljs-built_in">head</span> -3</span></code></pre></div>
+<p>Deploy by digest when you need to be certain: <code>image: registry.example.com/team/shop-api@sha256:3b1c...</code>. Tag with the <strong>version</strong> and the <strong>build identifier</strong>, such as <code>1.8.2</code> and <code>1.8.2-b457</code>, and never deploy <code>latest</code>. It means &quot;whatever was pushed last&quot;, so two nodes can run different code under the same name.</p>
+<h2 id="choosing-and-pinning-base-images">Choosing and pinning base images</h2>
+<p>Prefer small, maintained bases: distroless, Alpine or a slim variant of an official image. Pin the version, and for stronger reproducibility the digest.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">FROM</span> python:<span class="hljs-number">3.12</span>-slim@sha256:<span class="hljs-number">0123456789</span>abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+<span class="hljs-keyword">RUN</span><span class="language-bash"> useradd --create-home app</span>
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /app</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> requirements.txt .</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> python -m pip install --no-cache-dir -r requirements.txt</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> . .</span>
+<span class="hljs-keyword">USER</span> app
+<span class="hljs-keyword">CMD</span><span class="language-bash"> [<span class="hljs-string">&quot;python&quot;</span>, <span class="hljs-string">&quot;main.py&quot;</span>]</span></code></pre></div>
+<p>Pinning means a rebuild gives the same base. It also means you must update the pin regularly, so use an automated dependency updater to propose new digests.</p>
+<h2 id="scanning-and-sboms">Scanning and SBOMs</h2>
+<p>A scanner compares the packages inside an image against vulnerability databases. An <strong>SBOM</strong> (software bill of materials) lists everything in the image so you can answer &quot;are we affected by this new CVE&quot; in minutes.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>trivy image --severity HIGH,CRITICAL registry.example.com/team/shop-api:1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>trivy image --exit-code 1 --severity CRITICAL registry.example.com/team/shop-api:1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>syft registry.example.com/team/shop-api:1.8.2 -o spdx-json &gt; sbom.spdx.json</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grype sbom:sbom.spdx.json --fail-on high</span></code></pre></div>
+<p>Run a scan in the pipeline and fail the build on critical findings with a fix available. Scan again on a schedule, because new vulnerabilities are published for images that have not changed.</p>
+<h2 id="signing-and-verifying">Signing and verifying</h2>
+<p>Signing proves an image was built by your pipeline and has not been altered. Tools such as <strong>cosign</strong> (Sigstore) sign by digest and let the cluster verify before running.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>cosign sign --key cosign.key registry.example.com/team/shop-api@sha256:3b1c</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>cosign verify --key cosign.pub registry.example.com/team/shop-api@sha256:3b1c</span></code></pre></div>
+<p>On the cluster side, an admission policy (for example Kyverno or a policy controller) rejects images that are unsigned or come from an unapproved registry. Without enforcement, signing is only documentation.</p>
+<h2 id="registry-hygiene">Registry hygiene</h2>
+<ul>
+<li>Use a private registry or a pull-through cache for production</li>
+<li>Authenticate with short-lived credentials or workload identity, not shared passwords</li>
+<li>Apply retention rules to delete old untagged images</li>
+<li>Make production tags immutable so a tag cannot be overwritten</li>
+<li>Mirror critical base images, so a public outage does not stop your builds</li>
+</ul>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Registries, tags and image supply-chain security fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Names, tags and digests</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Choosing and pinning base images</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Scanning and SBOMs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Signing and verifying</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-external" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Registry hygiene</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Names, tags and digests to Choosing and pinning base images; 2, Choosing and pinning base images to Scanning and SBOMs; 3, Scanning and SBOMs to Signing and verifying; 4, Signing and verifying to Registry hygiene.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Names, tags and digests <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A full image reference looks like registry.example.com/team/shop-api:1.8.2.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never rebuilding images, so base-image vulnerabilities pile up.</dd></div><div class="dg-item"><dt>Choosing and pinning base images <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Prefer small, maintained bases: distroless, Alpine or a slim variant of an official image.</dd><dd><span class="dg-k">If it fails or is weak:</span> Signing images but not verifying them at admission.</dd></div><div class="dg-item"><dt>Scanning and SBOMs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A scanner compares the packages inside an image against vulnerability databases.</dd><dd><span class="dg-k">If it fails or is weak:</span> Scanning once at build time and never again.</dd></div><div class="dg-item"><dt>Signing and verifying <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Signing proves an image was built by your pipeline and has not been altered.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sharing a single registry password among all pipelines.</dd></div><div class="dg-item"><dt>Registry hygiene <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Use a private registry or a pull-through cache for production.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-same-tag-two-behaviours">Incident: the same tag, two behaviours</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A hotfix is pushed over <code>shop-api:1.8</code> to fix a bug. Half the nodes already had the old layer cached and keep running it, the other half pull the new image. Customers report inconsistent behaviour, and rollback cannot be confirmed because both versions carry the same tag.</p>
+</aside>
+<p>Mutable tags make deployments unpredictable. Find which digest each Pod runs and move to immutable references:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pods -n shop -o jsonpath=<span class="hljs-string">&#x27;{range .items[*]}{.metadata.name}{&quot;\t&quot;}{.status.containerStatuses[0].imageID}{&quot;\n&quot;}{end}&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">set</span> image deployment/shop-api api=registry.example.com/team/shop-api:1.8.3 -n shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl rollout status deployment/shop-api -n shop</span></code></pre></div>
+<p>Publish every build under a unique tag, enable tag immutability in the registry, and reference digests from the deployment manifest so the cluster can only run what the pipeline produced.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Deploying <code>latest</code> or any mutable tag</li>
+<li>Never rebuilding images, so base-image vulnerabilities pile up</li>
+<li>Scanning once at build time and never again</li>
+<li>Signing images but not verifying them at admission</li>
+<li>Sharing a single registry password among all pipelines</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/registries-and-supply-chain">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../compose/">Previous: Multi-container apps with Compose</a> <a href="../runtimes-oci-and-podman/">Next: Container runtimes, the OCI standard and Podman</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

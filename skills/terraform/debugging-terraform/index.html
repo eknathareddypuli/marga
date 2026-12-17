@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Terraform plans, state and providers | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Diagnose failed plans and applies, state locks, drift, unexpected replacements and provider errors using TF_LOG, plan output, state commands and import. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/debugging-terraform/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Terraform plans, state and providers | Terraform and infrastructure as code">
+<meta property="og:description" content="Diagnose failed plans and applies, state locks, drift, unexpected replacements and provider errors using TF_LOG, plan output, state commands and import. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/debugging-terraform/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Terraform plans, state and providers | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/debugging-terraform/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Terraform plans, state and providers","description":"Diagnose failed plans and applies, state locks, drift, unexpected replacements and provider errors using TF_LOG, plan output, state commands and import.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Debugging Terraform plans, state and providers</h1><p class="lede">Diagnose failed plans and applies, state locks, drift, unexpected replacements and provider errors using TF_LOG, plan output, state commands and import.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Terraform failures fall into a few families: the configuration is invalid, the state does not match reality, the provider call was rejected by the cloud, or a plan wants to destroy something you did not expect. Knowing the family tells you where to look.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading validate, plan and apply errors</li>
+<li>Turning on detailed logs with <code>TF_LOG</code></li>
+<li>State problems: locks, drift, missing or duplicated resources</li>
+<li>Why a plan shows replacement, and how to prevent it</li>
+<li>Recovering with <code>import</code>, <code>state mv</code> and <code>state rm</code></li>
+</ul>
+<h2 id="four-families-of-failure">Four families of failure</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Family</th>
+<th>Typical message</th>
+<th>First step</th>
+</tr>
+</thead><tbody><tr>
+<td>Configuration</td>
+<td>Unsupported argument, invalid reference</td>
+<td><code>terraform validate</code>, <code>terraform fmt -check</code></td>
+</tr>
+<tr>
+<td>State</td>
+<td>Error acquiring the state lock, resource already exists</td>
+<td><code>terraform state list</code>, check the backend</td>
+</tr>
+<tr>
+<td>Provider or cloud</td>
+<td>403 AccessDenied, quota exceeded, name taken</td>
+<td>Read the API error, check permissions and limits</td>
+</tr>
+<tr>
+<td>Plan surprise</td>
+<td><code>must be replaced</code>, unexpected destroy</td>
+<td>Read <code># forces replacement</code> markers</td>
+</tr>
+</tbody></table></div>
+<h2 id="see-what-the-provider-sent">See what the provider sent</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">TF_LOG=DEBUG TF_LOG_PATH=./tf.log terraform plan   <span class="hljs-comment"># may contain sensitive data, delete after use</span>
+terraform plan -out=tfplan &amp;&amp; terraform show tfplan
+terraform plan -refresh-only                         <span class="hljs-comment"># show drift without proposing changes</span>
+terraform state list
+terraform state show aws_instance.web</code></pre></div>
+<p><code>TF_LOG=DEBUG</code> shows each API request and response, which turns &quot;Error: 403&quot; into a named permission. Delete the log file afterwards because it can contain secrets.</p>
+<h2 id="plan-surprises">Plan surprises</h2>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">  # aws_db_instance.main must be replaced</span><span class="ln out">-/+ resource &quot;aws_db_instance&quot; &quot;main&quot; {</span><span class="ln out">      ~ identifier = &quot;shop-db&quot; -&gt; &quot;shop-database&quot; # forces replacement</span></code></pre></div>
+<p>A changed name or other immutable attribute forces replacement. For stateful resources this means data loss. Revert the change, or add <code>lifecycle { prevent_destroy = true }</code> to stop an accidental destroy. When you rename a resource in code, use a <code>moved</code> block or <code>terraform state mv</code> so Terraform treats it as the same object.</p>
+<h2 id="repair-the-state-carefully">Repair the state, carefully</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">terraform import aws_s3_bucket.logs shop-logs-prod     <span class="hljs-comment"># adopt an existing resource</span>
+terraform state <span class="hljs-built_in">mv</span> aws_instance.web aws_instance.app   <span class="hljs-comment"># rename in state</span>
+terraform state <span class="hljs-built_in">rm</span> aws_instance.old                    <span class="hljs-comment"># forget it without destroying it</span>
+terraform force-unlock LOCK_ID                         <span class="hljs-comment"># only when sure nobody is applying</span></code></pre></div>
+<p>Take a copy of the state first (<code>terraform state pull &gt; backup.tfstate</code>), and never edit the state file by hand.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You rename a resource block from &quot;web&quot; to &quot;app&quot; and run plan. What does Terraform propose?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Destroy &quot;web&quot; and create &quot;app&quot;, because the address changed and no moved block tells it they are the same object.</p><p>Add a moved block (from = aws_instance.web, to = aws_instance.app) or run terraform state mv before planning.</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Narrowing down a failed Terraform run</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Validate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read the plan</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">State and lock</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-external" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Provider and cloud</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix, plan again</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Validate to Read the plan; 2, Validate to State and lock; 3, Read the plan to Provider and cloud; 4, State and lock to Provider and cloud; 5, Provider and cloud to Fix, plan again.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Validate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> terraform validate and fmt catch syntax and reference errors.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping it means slow cloud errors for simple typos.</dd></div><div class="dg-item"><dt>Read the plan <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Look for replacement markers and unexpected destroys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Applying without reading the plan is how data is lost.</dd></div><div class="dg-item"><dt>State and lock <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> state list, show and the backend lock status.</dd><dd><span class="dg-k">If it fails or is weak:</span> A stale lock or drifted resource blocks or misleads the plan.</dd></div><div class="dg-item"><dt>Provider and cloud <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> TF_LOG shows the API call and the exact denial or quota error.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing permissions look like random failures without the log.</dd></div><div class="dg-item"><dt>Fix, plan again <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Change code or state, then confirm with a clean plan.</dd><dd><span class="dg-k">If it fails or is weak:</span> An apply that is not followed by a clean plan hides leftovers.</dd></div></dl></figure>
+<h2 id="incident-the-plan-that-wanted-to-delete-the-database">Incident: the plan that wanted to delete the database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A harmless-looking refactor shows <code>1 to add, 1 to destroy</code> on the production database.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform plan | grep -B2 -A2 <span class="hljs-string">&quot;forces replacement&quot;</span></span><span class="ln out">  # module.db.aws_db_instance.main must be replaced</span><span class="ln out">      ~ db_subnet_group_name = &quot;shop-a&quot; -&gt; &quot;shop-b&quot; # forces replacement</span></code></pre></div>
+<p>The refactor changed the subnet group name, which RDS cannot change in place. The reviewer caught the destroy line, so the team reverted the name, added <code>prevent_destroy</code>, and added a pipeline rule that fails when a plan destroys a tagged production resource.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Applying a plan nobody read</li>
+<li>Using <code>force-unlock</code> while another run is active</li>
+<li>Hand-editing state</li>
+<li>Leaving <code>TF_LOG</code> files that contain secrets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/debugging-terraform">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../large-configurations-and-performance/">Previous: Large configurations: structure, speed and blast radius</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ceph failures, recovery and health warnings | Ceph and software-defined storage | MARGA by EknathaLabs</title>
+<meta name="description" content="Read Ceph health output, handle failed disks and servers, understand backfill and recovery, and fix nearfull, slow ops, clock skew and inconsistent placement groups. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ceph/ceph-failures-recovery-and-health-warnings/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Ceph failures, recovery and health warnings | Ceph and software-defined storage">
+<meta property="og:description" content="Read Ceph health output, handle failed disks and servers, understand backfill and recovery, and fix nearfull, slow ops, clock skew and inconsistent placement groups. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ceph/ceph-failures-recovery-and-health-warnings/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Ceph failures, recovery and health warnings | Ceph and software-defined storage","item":"https://marga.eknathalabs.com/skills/ceph/ceph-failures-recovery-and-health-warnings/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ceph failures, recovery and health warnings","description":"Read Ceph health output, handle failed disks and servers, understand backfill and recovery, and fix nearfull, slow ops, clock skew and inconsistent placement groups.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Ceph and software-defined storage","url":"https://marga.eknathalabs.com/skills/ceph/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ceph and software-defined storage</a></p><h1>Ceph failures, recovery and health warnings</h1><p class="lede">Read Ceph health output, handle failed disks and servers, understand backfill and recovery, and fix nearfull, slow ops, clock skew and inconsistent placement groups.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>In Ceph, status is information. Most warnings are the cluster telling you it is healing. A few mean data is at risk or writes are about to stop. Learn to tell them apart.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading ceph -s and health detail</li>
+<li>Disk and host failures</li>
+<li>Planned maintenance with noout</li>
+<li>Capacity thresholds, slow ops and inconsistent PGs</li>
+</ul>
+<h2 id="where-to-look">Where to look</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ceph -s
+ceph health detail
+ceph osd tree
+ceph pg <span class="hljs-built_in">stat</span>
+ceph osd <span class="hljs-built_in">df</span></code></pre></div>
+<p><code>ceph -s</code> shows health, daemons and PG states. <code>ceph health detail</code> explains each warning with the affected daemons. Healthy PGs are <code>active+clean</code>. States such as <code>degraded</code>, <code>undersized</code>, <code>backfilling</code> and <code>remapped</code> show work in progress. <code>inactive</code> or <code>incomplete</code> means IO is blocked and is urgent.</p>
+<h2 id="failures">Failures</h2>
+<p>When an OSD stops, its PGs run with fewer copies (degraded) but keep serving IO as long as min_size is met. After the down-to-out timeout, Ceph rebuilds the missing copies on other OSDs. If you replace a failed disk, remove the old OSD and create a new one; data flows back by backfill.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Handling a failed disk</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">OSD goes down</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Marked out after timeout</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replace the disk</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Backfill</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">active+clean</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, OSD goes down to Marked out after timeout; 2, Marked out after timeout to Backfill; 3, OSD goes down to Replace the disk; 4, Replace the disk to Backfill; 5, Backfill to active+clean.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>OSD goes down <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Its PGs are degraded but still served.</dd><dd><span class="dg-k">If it fails or is weak:</span> Two failures in the same PG are the danger.</dd></div><div class="dg-item"><dt>Marked out after timeout <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The cluster starts rebuilding copies.</dd><dd><span class="dg-k">If it fails or is weak:</span> Recovery load can slow clients.</dd></div><div class="dg-item"><dt>Replace the disk <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Remove the old OSD and add a new one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Zap the right disk.</dd></div><div class="dg-item"><dt>Backfill <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Data flows to the new OSD.</dd><dd><span class="dg-k">If it fails or is weak:</span> Watch the progress in ceph -s.</dd></div><div class="dg-item"><dt>active+clean <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> All PGs have full copies again.</dd><dd><span class="dg-k">If it fails or is weak:</span> Only then move to the next change.</dd></div></dl></figure>
+<h2 id="planned-maintenance">Planned maintenance</h2>
+<p>Run <code>ceph osd set noout</code> before rebooting a host so its OSDs are not marked out and rebuilt unnecessarily. Reboot one host, wait for the OSDs to rejoin and PGs to return to clean, then <code>ceph osd unset noout</code>.</p>
+<h2 id="common-warnings">Common warnings</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Warning</th>
+<th>Meaning</th>
+<th>Action</th>
+</tr>
+</thead><tbody><tr>
+<td>nearfull (85%)</td>
+<td>An OSD is almost full</td>
+<td>Add capacity or delete data now</td>
+</tr>
+<tr>
+<td>backfillfull (90%)</td>
+<td>Backfill to that OSD stops</td>
+<td>Free space before more failures</td>
+</tr>
+<tr>
+<td>full (95%)</td>
+<td>Writes are blocked</td>
+<td>Emergency: add space or delete</td>
+</tr>
+<tr>
+<td>slow ops</td>
+<td>Requests wait on slow OSDs or network</td>
+<td>Check disks and network</td>
+</tr>
+<tr>
+<td>clock skew</td>
+<td>Monitors disagree on time</td>
+<td>Fix NTP or chrony</td>
+</tr>
+<tr>
+<td>inconsistent PG</td>
+<td>Scrub found a mismatch</td>
+<td>Investigate, then <code>ceph pg repair</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="incident-three-reboots-in-a-row">Incident: Three reboots in a row</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Rebooting hosts one after another made data unavailable.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph pg <span class="hljs-built_in">stat</span></span><span class="ln out">2048 pgs: 188 active+undersized+degraded, 31 down, 1829 active+clean</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph health detail | <span class="hljs-built_in">head</span> -n 3</span><span class="ln out">HEALTH_ERR Reduced data availability: 31 pgs inactive, 31 pgs down</span></code></pre></div>
+<p>The operator rebooted the second and third hosts before recovery from the first had finished. Some PGs then had only one copy, below min_size. Bringing a host back restored IO. The team wrote a rule: set noout, one host at a time, wait for HEALTH_OK.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Rebooting several storage hosts at once</li>
+<li>Ignoring nearfull until the cluster is full</li>
+<li>Running repair before understanding why a PG is inconsistent</li>
+<li>Forgetting to unset noout</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ceph/ceph-failures-recovery-and-health-warnings">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ceph">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../bluestore-networks-and-ceph-performance/">Previous: BlueStore, networks and Ceph performance</a> <a href="../capacity-planning-upgrades-and-operating-ceph/">Next: Capacity planning, upgrades and operating Ceph</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

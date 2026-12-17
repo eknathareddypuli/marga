@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Providers, resources and data sources | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Build real infrastructure with dependencies, query existing resources with data sources, and use lifecycle rules and meta-arguments safely. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/providers-and-resources/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Providers, resources and data sources | Terraform and infrastructure as code">
+<meta property="og:description" content="Build real infrastructure with dependencies, query existing resources with data sources, and use lifecycle rules and meta-arguments safely. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/providers-and-resources/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Providers, resources and data sources | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/providers-and-resources/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Providers, resources and data sources","description":"Build real infrastructure with dependencies, query existing resources with data sources, and use lifecycle rules and meta-arguments safely.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Providers, resources and data sources</h1><p class="lede">Build real infrastructure with dependencies, query existing resources with data sources, and use lifecycle rules and meta-arguments safely.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A bucket is a toy. Real infrastructure has a network, subnets, security groups and servers that refer to each other. Terraform handles this by building a <strong>dependency graph</strong> from your references, creating things in a valid order and in parallel where it can.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Providers and how they authenticate</li>
+<li>Resources with references and implicit dependencies</li>
+<li>Data sources for things that already exist</li>
+<li><code>count</code>, <code>for_each</code>, <code>depends_on</code> and <code>lifecycle</code></li>
+</ul>
+<h2 id="providers">Providers</h2>
+<p>A provider is a plugin that knows how to manage one platform&#39;s API: AWS, Azure, Kubernetes, Cloudflare and many more. <code>terraform init</code> downloads the versions you pinned. Give providers credentials through the environment or the platform&#39;s own mechanisms (roles, workload identity), <strong>not</strong> through values written in your files.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">export</span> AWS_PROFILE=dev
+terraform init</code></pre></div>
+<h2 id="a-small-network-and-server">A small network and server</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_vpc&quot;</span> <span class="hljs-string">&quot;main&quot;</span> {
+<span class="hljs-attr">  cidr_block</span>           = <span class="hljs-string">&quot;10.20.0.0/16&quot;</span>
+<span class="hljs-attr">  enable_dns_hostnames</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">  tags</span>                 = { Name = <span class="hljs-string">&quot;demo&quot;</span> }
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_subnet&quot;</span> <span class="hljs-string">&quot;app&quot;</span> {
+<span class="hljs-attr">  vpc_id</span>            = aws_vpc.main.id
+<span class="hljs-attr">  cidr_block</span>        = <span class="hljs-string">&quot;10.20.1.0/24&quot;</span>
+<span class="hljs-attr">  availability_zone</span> = <span class="hljs-string">&quot;eu-west-1a&quot;</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_security_group&quot;</span> <span class="hljs-string">&quot;web&quot;</span> {
+<span class="hljs-attr">  name</span>   = <span class="hljs-string">&quot;web&quot;</span>
+<span class="hljs-attr">  vpc_id</span> = aws_vpc.main.id
+
+  ingress {
+<span class="hljs-attr">    from_port</span>   = <span class="hljs-number">443</span>
+<span class="hljs-attr">    to_port</span>     = <span class="hljs-number">443</span>
+<span class="hljs-attr">    protocol</span>    = <span class="hljs-string">&quot;tcp&quot;</span>
+<span class="hljs-attr">    cidr_blocks</span> = [<span class="hljs-string">&quot;0.0.0.0/0&quot;</span>]
+  }
+
+  egress {
+<span class="hljs-attr">    from_port</span>   = <span class="hljs-number">0</span>
+<span class="hljs-attr">    to_port</span>     = <span class="hljs-number">0</span>
+<span class="hljs-attr">    protocol</span>    = <span class="hljs-string">&quot;-1&quot;</span>
+<span class="hljs-attr">    cidr_blocks</span> = [<span class="hljs-string">&quot;0.0.0.0/0&quot;</span>]
+  }
+}
+
+<span class="hljs-keyword">data</span> <span class="hljs-string">&quot;aws_ami&quot;</span> <span class="hljs-string">&quot;al2023&quot;</span> {
+<span class="hljs-attr">  most_recent</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">  owners</span>      = [<span class="hljs-string">&quot;amazon&quot;</span>]
+  filter {
+<span class="hljs-attr">    name</span>   = <span class="hljs-string">&quot;name&quot;</span>
+<span class="hljs-attr">    values</span> = [<span class="hljs-string">&quot;al2023-ami-2023*-x86_64&quot;</span>]
+  }
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_instance&quot;</span> <span class="hljs-string">&quot;web&quot;</span> {
+<span class="hljs-attr">  ami</span>                    = <span class="hljs-keyword">data</span>.aws_ami.al2023.id
+<span class="hljs-attr">  instance_type</span>          = <span class="hljs-string">&quot;t3.micro&quot;</span>
+<span class="hljs-attr">  subnet_id</span>              = aws_subnet.app.id
+<span class="hljs-attr">  vpc_security_group_ids</span> = [aws_security_group.web.id]
+}</code></pre></div>
+<p>Notice that <code>aws_subnet.app</code> uses <code>aws_vpc.main.id</code>. That reference is an <strong>implicit dependency</strong>: Terraform knows the VPC must exist first. A <strong>data source</strong> (<code>data &quot;...&quot;</code>) reads something that already exists or is published, here the latest machine image, without managing it.</p>
+<h2 id="many-of-the-same-thing">Many of the same thing</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">variable</span> <span class="hljs-string">&quot;subnets&quot;</span> {
+<span class="hljs-attr">  type</span> = map(string)
+<span class="hljs-attr">  default</span> = {
+<span class="hljs-attr">    a</span> = <span class="hljs-string">&quot;10.20.1.0/24&quot;</span>
+<span class="hljs-attr">    b</span> = <span class="hljs-string">&quot;10.20.2.0/24&quot;</span>
+  }
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_subnet&quot;</span> <span class="hljs-string">&quot;multi&quot;</span> {
+<span class="hljs-attr">  for_each</span>          = <span class="hljs-built_in">var</span>.subnets
+<span class="hljs-attr">  vpc_id</span>            = aws_vpc.main.id
+<span class="hljs-attr">  cidr_block</span>        = <span class="hljs-built_in">each</span>.value
+<span class="hljs-attr">  availability_zone</span> = <span class="hljs-string">&quot;eu-west-1${each.key}&quot;</span>
+}</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Meta-argument</th>
+<th>Use</th>
+</tr>
+</thead><tbody><tr>
+<td><code>count</code></td>
+<td>N copies indexed by number (<code>[0]</code>, <code>[1]</code>). Removing an item from the middle shifts the rest</td>
+</tr>
+<tr>
+<td><code>for_each</code></td>
+<td>One copy per key of a map or set. Each has a stable key such as <code>[&quot;a&quot;]</code></td>
+</tr>
+<tr>
+<td><code>depends_on</code></td>
+<td>An explicit dependency when Terraform cannot see one from references</td>
+</tr>
+<tr>
+<td><code>lifecycle</code></td>
+<td><code>prevent_destroy</code>, <code>create_before_destroy</code>, <code>ignore_changes</code></td>
+</tr>
+</tbody></table></div>
+<p>Prefer <code>for_each</code> over <code>count</code> for anything that is not a simple on/off switch (<code>count = var.enabled ? 1 : 0</code>). With <code>count</code>, deleting the second of three items makes Terraform rename the third, which can destroy and recreate a real resource.</p>
+<h2 id="inspecting-the-graph-and-state">Inspecting the graph and state</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state list</span><span class="ln out">aws_vpc.main</span><span class="ln out">aws_subnet.multi[&quot;a&quot;]</span><span class="ln out">aws_subnet.multi[&quot;b&quot;]</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform graph | <span class="hljs-built_in">head</span></span></code></pre></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Providers, resources and data sources fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Providers</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-edge" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A small network and server</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Many of the same thing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Inspecting the graph and state</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Providers to A small network and server; 2, A small network and server to Many of the same thing; 3, Many of the same thing to Inspecting the graph and state.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Providers <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> A provider is a plugin that knows how to manage one platform's API: AWS, Azure, Kubernetes, Cloudflare and many more.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting credentials in configuration files.</dd></div><div class="dg-item"><dt>A small network and server <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Notice that aws_subnet.app uses aws_vpc.main.id.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hard-coding AMI IDs that differ per region instead of using a data source.</dd></div><div class="dg-item"><dt>Many of the same thing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Prefer for_each over count for anything that is not a simple on/off switch (count = var.enabled ?</dd><dd><span class="dg-k">If it fails or is weak:</span> Using count for lists whose members may be removed.</dd></div><div class="dg-item"><dt>Inspecting the graph and state <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-plan-wants-to-recreate-subnets-after-a-harmless-edit">Incident: the plan wants to recreate subnets after a harmless edit</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>You delete the first of three subnets defined with <code>count</code>. The plan wants to destroy and recreate the other two.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">  # aws_subnet.app[1] must be replaced</span><span class="ln out">  # aws_subnet.app[2] must be replaced</span><span class="ln out">Plan: 2 to add, 3 to destroy</span></code></pre></div>
+<p>With <code>count</code>, items are tracked by position. Removing index 0 moves the old index 1 into position 0, so Terraform sees every address as changed. Switch the resource to <code>for_each</code> over a map with stable keys, then tell Terraform that existing resources simply moved, using <code>moved</code> blocks so nothing is destroyed:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">moved</span> {
+<span class="hljs-attr">  from</span> = aws_subnet.app[<span class="hljs-number">1</span>]
+<span class="hljs-attr">  to</span>   = aws_subnet.multi[<span class="hljs-string">&quot;b&quot;</span>]
+}</code></pre></div>
+<p>Rerun the plan and confirm it shows only the intended removal. Moves are refactors of the <em>code</em>, not of the real infrastructure, and the <code>moved</code> block expresses exactly that.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Putting credentials in configuration files</li>
+<li>Using <code>count</code> for lists whose members may be removed</li>
+<li>Hard-coding AMI IDs that differ per region instead of using a data source</li>
+<li>Opening security groups to the whole internet on administrative ports</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/providers-and-resources">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../iac-and-hcl-basics/">Previous: Infrastructure as code and HCL basics</a> <a href="../variables-and-outputs/">Next: Variables, locals, outputs and validation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

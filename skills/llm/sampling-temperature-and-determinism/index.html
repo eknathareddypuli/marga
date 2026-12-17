@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sampling, temperature and determinism | LLM fundamentals | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand how the next token is chosen, what temperature and top-p change, and how to get repeatable behaviour from a system that is random by design. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/llm/sampling-temperature-and-determinism/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Sampling, temperature and determinism | LLM fundamentals">
+<meta property="og:description" content="Understand how the next token is chosen, what temperature and top-p change, and how to get repeatable behaviour from a system that is random by design. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/llm/sampling-temperature-and-determinism/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Sampling, temperature and determinism | LLM fundamentals","item":"https://marga.eknathalabs.com/skills/llm/sampling-temperature-and-determinism/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Sampling, temperature and determinism","description":"Understand how the next token is chosen, what temperature and top-p change, and how to get repeatable behaviour from a system that is random by design.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"LLM fundamentals","url":"https://marga.eknathalabs.com/skills/llm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">LLM fundamentals</a></p><h1>Sampling, temperature and determinism</h1><p class="lede">Understand how the next token is chosen, what temperature and top-p change, and how to get repeatable behaviour from a system that is random by design.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>After the model scores every possible next token, something must choose one. That choice is called sampling, and it explains why answers vary between runs. Getting predictable behaviour for a pipeline is partly a matter of settings, and mostly a matter of designing the system so that small variation does not matter.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How sampling chooses a token</li>
+<li>What temperature and top-p do</li>
+<li>What you can and cannot make deterministic</li>
+<li>Designing around variation</li>
+</ul>
+<h2 id="probabilities">Probabilities</h2>
+<p>For each step the model produces a probability for every token. If &quot;Paris&quot; has 92 percent and &quot;Lyon&quot; has 3 percent after &quot;The capital of France is&quot;, then most runs choose Paris. Different prompts and different points in a sentence have very different spreads: a factual answer is peaked, a story opening is wide.</p>
+<h2 id="temperature-and-top-p">Temperature and top-p</h2>
+<p><strong>Temperature</strong> rescales probabilities before choosing. Low values (near 0) make the highest-probability token win almost always, giving focused and repeatable output. Higher values flatten the choice and give more varied, creative output. <strong>Top-p</strong> limits the choice to the smallest set of tokens whose probabilities add up to p. Change one of them, not both, unless you have a reason. For extraction, classification and code, use low temperature; for brainstorming, use higher.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">response = client.messages.create(
+    model=MODEL,
+    max_tokens=<span class="hljs-number">300</span>,
+    temperature=<span class="hljs-number">0.0</span>,
+    messages=[{<span class="hljs-string">&quot;role&quot;</span>: <span class="hljs-string">&quot;user&quot;</span>, <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Classify this ticket: &quot;</span> + ticket}],
+)</code></pre></div>
+<h2 id="determinism-has-limits">Determinism has limits</h2>
+<p>Even at temperature 0, results can differ slightly between calls, because of how requests are batched and how hardware does arithmetic, and any change to the model version changes outputs. Some newer models and modes fix or ignore sampling settings, so check the documentation for the model you use. Never write tests that require an exact sentence from a model, unless you have pinned the model and accept occasional breaks.</p>
+<h2 id="designing-around-variation">Designing around variation</h2>
+<ul>
+<li>Ask for <strong>structured output</strong> and validate it; the format stays stable even when wording varies.</li>
+<li>Test <strong>properties</strong>, not strings: the answer must contain a valid category, a number in range, or cite a given document.</li>
+<li>Run an important test several times and look at the <strong>pass rate</strong>.</li>
+<li>For decisions, use a constrained set of answers and a fallback to a human when the model is unsure.</li>
+<li>Pin a <strong>model version</strong> in production and re-run your tests before upgrading.</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A unit test compares a model reply to an exact sentence and fails once a week. What should it check instead?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A property of the answer, such as valid JSON with an allowed category, run several times with a pass-rate threshold.</p><p>Test behaviour, not wording.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Sampling, temperature and determinism fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Probabilities</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Temperature and top-p</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Determinism has limits</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Designing around variation</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Probabilities to Temperature and top-p; 2, Temperature and top-p to Determinism has limits; 3, Determinism has limits to Designing around variation.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Probabilities <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> For each step the model produces a probability for every token.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not pinning the model version.</dd></div><div class="dg-item"><dt>Temperature and top-p <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Temperature rescales probabilities before choosing.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using high temperature for extraction or classification.</dd></div><div class="dg-item"><dt>Determinism has limits <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Even at temperature 0, results can differ slightly between calls, because of how requests are batched and how hardware does arithmetic, and any change to the model...</dd><dd><span class="dg-k">If it fails or is weak:</span> Expecting exact repeatability.</dd></div><div class="dg-item"><dt>Designing around variation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Ask for structured output and validate it; the format stays stable even when wording varies.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div></dl></figure>
+<h2 id="incident-the-flaky-classifier">Incident: The flaky classifier</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A ticket router sent the same message to different queues on different days.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> 1 2 3 4 5; <span class="hljs-keyword">do</span> python route.py <span class="hljs-string">&quot;refund not received&quot;</span>; <span class="hljs-keyword">done</span></span><span class="ln out">billing</span><span class="ln out">billing</span><span class="ln out">payments</span><span class="ln out">billing</span><span class="ln out">payments</span></code></pre></div>
+<p>The prompt asked for free text, the temperature was left at the default, and &quot;payments&quot; and &quot;billing&quot; both seemed reasonable. The team listed the allowed queues in the prompt, requested one value from that list in JSON, set a low temperature, and added a test that runs each sample ten times.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using high temperature for extraction or classification</li>
+<li>Expecting exact repeatability</li>
+<li>Tuning temperature and top-p together without measuring</li>
+<li>Not pinning the model version</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/llm/sampling-temperature-and-determinism">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/llm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../tokens-context-windows-and-limits/">Previous: Tokens, context windows and limits</a> <a href="../training-fine-tuning-and-where-knowledge-comes-from/">Next: Training, knowledge and hallucination</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

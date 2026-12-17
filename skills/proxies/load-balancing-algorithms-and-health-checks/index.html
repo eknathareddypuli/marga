@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load balancing: algorithms and health checks | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Spread traffic across backends with round robin, least connections and hashing, and remove failed backends using passive and active health checks. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/load-balancing-algorithms-and-health-checks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Load balancing: algorithms and health checks | Reverse proxies and load balancers">
+<meta property="og:description" content="Spread traffic across backends with round robin, least connections and hashing, and remove failed backends using passive and active health checks. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/load-balancing-algorithms-and-health-checks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Load balancing: algorithms and health checks | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/load-balancing-algorithms-and-health-checks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Load balancing: algorithms and health checks","description":"Spread traffic across backends with round robin, least connections and hashing, and remove failed backends using passive and active health checks.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>Load balancing: algorithms and health checks</h1><p class="lede">Spread traffic across backends with round robin, least connections and hashing, and remove failed backends using passive and active health checks.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Spreading requests is easy. Doing it well means choosing a method that fits your traffic and, more importantly, knowing when a backend is sick and taking it out of rotation quickly and safely.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Round robin, weighted, least connections and hashing</li>
+<li>Session stickiness and when to avoid it</li>
+<li>Passive and active health checks</li>
+<li>Draining, slow start and retries</li>
+</ul>
+<h2 id="algorithms">Algorithms</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">upstream</span> app_backend {
+    least_conn;
+    <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.11:8080</span> weight=<span class="hljs-number">2</span> max_fails=<span class="hljs-number">3</span> fail_timeout=<span class="hljs-number">15s</span>;
+    <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.12:8080</span>;
+    <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.13:8080</span> backup;
+}</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Method</th>
+<th>Good for</th>
+</tr>
+</thead><tbody><tr>
+<td>Round robin</td>
+<td>Equal servers and short, similar requests</td>
+</tr>
+<tr>
+<td>Weighted</td>
+<td>Servers of different size</td>
+</tr>
+<tr>
+<td>Least connections</td>
+<td>Long or uneven requests</td>
+</tr>
+<tr>
+<td>Hash on a key (<code>hash $request_uri consistent</code>)</td>
+<td>Caches, where the same key should reach the same server</td>
+</tr>
+<tr>
+<td><code>ip_hash</code></td>
+<td>Simple stickiness by client address</td>
+</tr>
+</tbody></table></div>
+<h2 id="stickiness">Stickiness</h2>
+<p>Sending a user to the same backend helps when sessions live in server memory, but it spreads load unevenly and a failed server loses its users&#39; sessions. Prefer to keep session data in a shared store and balance freely.</p>
+<h2 id="health-checks">Health checks</h2>
+<p><strong>Passive</strong> checks watch real traffic: after <code>max_fails</code> errors within a time, the server is skipped for <code>fail_timeout</code>. <strong>Active</strong> checks (HAProxy&#39;s <code>check</code>, nginx Plus or an external checker) probe an endpoint such as <code>/healthz</code> on a schedule. A good health endpoint checks the things the service needs (database, queue) but is cheap and does not fail because of a slow optional dependency.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Balancing with health checks</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="25.0"/><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="83.3" y1="25.0" x2="50.0" y2="75.0"/><line x1="16.7" y1="25.0" x2="83.3" y2="75.0"/></svg><button type="button" class="dg-node k-edge" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Load balancer</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Backend A</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Backend B</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Health check</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Drain</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Load balancer to Backend A; 2, Load balancer to Backend B; 3, Health check to Backend B; 4, Load balancer to Drain.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Load balancer <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> Chooses a backend using the algorithm.</dd><dd><span class="dg-k">If it fails or is weak:</span> A bad algorithm for the traffic loads one server heavily.</dd></div><div class="dg-item"><dt>Backend A <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Healthy and in rotation.</dd><dd><span class="dg-k">If it fails or is weak:</span> If it fails, passive checks find out only after users see errors.</dd></div><div class="dg-item"><dt>Backend B <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Hung but listening; its health check fails.</dd><dd><span class="dg-k">If it fails or is weak:</span> A port-only check keeps sending it traffic.</dd></div><div class="dg-item"><dt>Health check <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Probes a health endpoint on a schedule.</dd><dd><span class="dg-k">If it fails or is weak:</span> A shallow check says healthy when the service is broken.</dd></div><div class="dg-item"><dt>Drain <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Stops new requests, lets current ones finish.</dd><dd><span class="dg-k">If it fails or is weak:</span> Killing a server mid-request drops user requests.</dd></div></dl></figure>
+<h2 id="changing-servers-safely">Changing servers safely</h2>
+<p>Before updating a backend, <strong>drain</strong> it: stop new requests and wait for current ones to finish. When adding a server, <strong>slow start</strong> ramps its share up so a cold cache does not get a full load at once. Limit retries to idempotent requests so a retry does not charge a card twice.</p>
+<h2 id="incident-one-in-four-requests-failed">Incident: One in four requests failed</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A hung backend kept passing a TCP check and received a quarter of the traffic.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> $(<span class="hljs-built_in">seq</span> 20); <span class="hljs-keyword">do</span> curl -s -o /dev/null -m 3 -w <span class="hljs-string">&#x27;%{http_code} &#x27;</span> https://lb.example.com/api; <span class="hljs-keyword">done</span></span><span class="ln out">200 200 504 200 200 200 504 200 200 504 200 200 ...</span><span class="ln out">backend B: tcp check ok, /healthz timeout</span></code></pre></div>
+<p>The load balancer only checked that port 8080 accepted a connection. Switching to an HTTP check of /healthz removed the hung server within seconds, and an alert now fires when any backend leaves rotation.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Health checks that only test the TCP port</li>
+<li>Sticky sessions to hide state kept in memory</li>
+<li>Retrying non-idempotent requests</li>
+<li>Removing a server without draining it</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/load-balancing-algorithms-and-health-checks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../tls-termination-http2-and-certificates/">Previous: TLS termination, HTTP/2 and certificates</a> <a href="../timeouts-retries-keepalive-and-limits/">Next: Timeouts, retries, keepalive and connection limits</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

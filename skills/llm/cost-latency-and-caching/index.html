@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost, latency and caching | LLM fundamentals | MARGA by EknathaLabs</title>
+<meta name="description" content="Estimate what a feature costs, understand the parts of latency, and reduce both with model choice, prompt design and caching. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/llm/cost-latency-and-caching/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Cost, latency and caching | LLM fundamentals">
+<meta property="og:description" content="Estimate what a feature costs, understand the parts of latency, and reduce both with model choice, prompt design and caching. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/llm/cost-latency-and-caching/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Cost, latency and caching | LLM fundamentals","item":"https://marga.eknathalabs.com/skills/llm/cost-latency-and-caching/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Cost, latency and caching","description":"Estimate what a feature costs, understand the parts of latency, and reduce both with model choice, prompt design and caching.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"LLM fundamentals","url":"https://marga.eknathalabs.com/skills/llm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">LLM fundamentals</a></p><h1>Cost, latency and caching</h1><p class="lede">Estimate what a feature costs, understand the parts of latency, and reduce both with model choice, prompt design and caching.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Model calls are priced per token and take noticeable time. A feature that is cheap in a demo can be expensive at ten thousand users a day, and slow enough to frustrate people. A little arithmetic before launch, and a few well-known techniques, keep both under control.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Estimate cost from tokens and traffic</li>
+<li>Time to first token and tokens per second</li>
+<li>Cut cost: smaller models, shorter prompts, caching, batching</li>
+<li>Budgets and alerts</li>
+</ul>
+<h2 id="back-of-envelope-cost">Back-of-envelope cost</h2>
+<p>Cost per request = input tokens times the input price, plus output tokens times the output price. Output tokens usually cost several times more than input tokens. Example with made-up prices: 3,000 input tokens at 3 dollars per million is 0.009 dollars, 500 output tokens at 15 dollars per million is 0.0075 dollars, so about 1.65 cents per request. At 50,000 requests per day that is about 825 dollars a day. Use your provider&#39;s current price list, and measure your real token counts.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">cost</span>(<span class="hljs-params">inp, out, price_in=<span class="hljs-number">3.0</span>, price_out=<span class="hljs-number">15.0</span></span>):
+    <span class="hljs-string">&quot;&quot;&quot;Prices are dollars per million tokens (example values).&quot;&quot;&quot;</span>
+    <span class="hljs-keyword">return</span> inp / <span class="hljs-number">1e6</span> * price_in + out / <span class="hljs-number">1e6</span> * price_out
+
+<span class="hljs-built_in">print</span>(<span class="hljs-built_in">round</span>(cost(<span class="hljs-number">3000</span>, <span class="hljs-number">500</span>) * <span class="hljs-number">50_000</span>, <span class="hljs-number">2</span>))</code></pre></div>
+<h2 id="latency">Latency</h2>
+<p>Total time is roughly: network and queueing, <strong>time to first token</strong> (processing your input), and then output length divided by <strong>tokens per second</strong>. A long prompt delays the first token; a long answer takes long to finish. Streaming improves perceived speed. Smaller models are faster and cheaper, so use the smallest model that passes your tests for each step.</p>
+<h2 id="reducing-cost-and-delay">Reducing cost and delay</h2>
+<ul>
+<li><strong>Right-size the model</strong>: easy steps (classify, extract) on a small model, hard steps on a large one.</li>
+<li><strong>Shorten</strong>: trim instructions, remove unused context, ask for concise output or a fixed format.</li>
+<li><strong>Prompt caching</strong>: mark a large stable prefix (instructions, reference text, tool definitions) so repeated requests reuse it at lower cost and delay. Put stable content first and changing content last.</li>
+<li><strong>Batch</strong> non-urgent work through a batch interface, often at a discount.</li>
+<li><strong>Cache answers</strong> to identical questions in your own store, if the content allows.</li>
+<li><strong>Limit</strong> output with max_tokens and stop conditions.</li>
+</ul>
+<h2 id="budgets-and-visibility">Budgets and visibility</h2>
+<p>Track tokens and cost per feature, per customer and per model. Set spend limits at the provider and alerts in your monitoring. Add a circuit breaker for runaway loops, especially in agents that call a model repeatedly. One forgotten retry loop can spend a month&#39;s budget overnight.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A feature calls the large model three times per request to classify, extract and summarise. How can you cut cost without losing quality?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Use a small model for classification and extraction, cache the stable prefix, and keep the large model for the summary only; confirm with your tests.</p><p>Match model size to the step.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Cost, latency and caching fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Back-of-envelope cost</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Latency</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reducing cost and delay</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Budgets and visibility</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Back-of-envelope cost to Latency; 2, Latency to Reducing cost and delay; 3, Reducing cost and delay to Budgets and visibility.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Back-of-envelope cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Cost per request = input tokens times the input price, plus output tokens times the output price.</dd><dd><span class="dg-k">If it fails or is weak:</span> No token or cost tracking.</dd></div><div class="dg-item"><dt>Latency <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Total time is roughly: network and queueing, time to first token (processing your input), and then output length divided by tokens per second.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using the largest model for every step.</dd></div><div class="dg-item"><dt>Reducing cost and delay <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Right-size the model: easy steps (classify, extract) on a small model, hard steps on a large one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting changing text before the stable prefix.</dd></div><div class="dg-item"><dt>Budgets and visibility <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Track tokens and cost per feature, per customer and per model.</dd><dd><span class="dg-k">If it fails or is weak:</span> No budget limit on automated loops.</dd></div></dl></figure>
+<h2 id="incident-the-overnight-bill">Incident: The overnight bill</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A scheduled job re-sent the same 40,000-token document 2,000 times.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python usage_report.py --day yesterday</span><span class="ln out">feature=doc-summary requests=2000 input_tokens=80,412,000 output_tokens=610,000</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python usage_report.py --day yesterday --cached</span><span class="ln out">cache_read_tokens=0</span></code></pre></div>
+<p>Nothing was cached, and the document was the same in every request. The team moved the document into a cached prefix, used a batch process for the nightly run, and added a daily spend alert and a hard stop at a set budget.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No token or cost tracking</li>
+<li>Using the largest model for every step</li>
+<li>Putting changing text before the stable prefix</li>
+<li>No budget limit on automated loops</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/llm/cost-latency-and-caching">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/llm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../calling-an-llm-api/">Previous: Calling an LLM API</a> <a href="../choosing-and-evaluating-models/">Next: Choosing and evaluating models</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

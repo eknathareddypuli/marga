@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlueStore, networks and Ceph performance | Ceph and software-defined storage | MARGA by EknathaLabs</title>
+<meta name="description" content="Find and fix Ceph performance limits: media choices, DB and WAL placement, public and cluster networks, benchmarks with rados and rbd, and recovery throttling. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ceph/bluestore-networks-and-ceph-performance/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="BlueStore, networks and Ceph performance | Ceph and software-defined storage">
+<meta property="og:description" content="Find and fix Ceph performance limits: media choices, DB and WAL placement, public and cluster networks, benchmarks with rados and rbd, and recovery throttling. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ceph/bluestore-networks-and-ceph-performance/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"BlueStore, networks and Ceph performance | Ceph and software-defined storage","item":"https://marga.eknathalabs.com/skills/ceph/bluestore-networks-and-ceph-performance/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"BlueStore, networks and Ceph performance","description":"Find and fix Ceph performance limits: media choices, DB and WAL placement, public and cluster networks, benchmarks with rados and rbd, and recovery throttling.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Ceph and software-defined storage","url":"https://marga.eknathalabs.com/skills/ceph/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ceph and software-defined storage</a></p><h1>BlueStore, networks and Ceph performance</h1><p class="lede">Find and fix Ceph performance limits: media choices, DB and WAL placement, public and cluster networks, benchmarks with rados and rbd, and recovery throttling.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A Ceph write travels from the client to a primary OSD, then to its replicas over the network, and is acknowledged only when all have it. Anything slow along that path slows the write.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choosing media and where the DB and WAL go</li>
+<li>Public and cluster networks</li>
+<li>Benchmarking before and after a change</li>
+<li>Keeping recovery from hurting clients</li>
+</ul>
+<h2 id="media">Media</h2>
+<p>NVMe gives the best latency for RBD databases. SSD suits general VM storage. Hard drives suit capacity for object data, with DB and WAL on flash. Use enterprise drives with power loss protection, because Ceph asks drives to flush data safely. Plan memory: the default <code>osd_memory_target</code> is 4 GiB per OSD.</p>
+<h2 id="networks">Networks</h2>
+<p>Client traffic uses the <strong>public network</strong>. Replication, recovery and heartbeats can use a separate <strong>cluster network</strong>. Because each client write becomes two further replica writes, cluster traffic is roughly twice the client load, plus recovery. Use at least 25 GbE for dense nodes, and make sure MTU matches on every switch if you use jumbo frames.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A replicated write</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="37.5" y1="50.0" x2="62.5" y2="83.3"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="62.5" y1="83.3" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Client</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Primary OSD</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replica OSD 2</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Replica OSD 3</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Acknowledge</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Client to Primary OSD; 2, Primary OSD to Replica OSD 2; 3, Primary OSD to Replica OSD 3; 4, Replica OSD 2 to Acknowledge; 5, Replica OSD 3 to Acknowledge.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Client <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Sends the write to the primary OSD.</dd><dd><span class="dg-k">If it fails or is weak:</span> A slow client link caps throughput.</dd></div><div class="dg-item"><dt>Primary OSD <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Writes locally and forwards to replicas.</dd><dd><span class="dg-k">If it fails or is weak:</span> One slow disk delays every write that uses it.</dd></div><div class="dg-item"><dt>Replica OSD 2 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Writes the copy and acknowledges.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cluster network congestion slows it.</dd></div><div class="dg-item"><dt>Replica OSD 3 <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Writes the copy and acknowledges.</dd><dd><span class="dg-k">If it fails or is weak:</span> A busy recovery competes for the same disk.</dd></div><div class="dg-item"><dt>Acknowledge <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Sent to the client after all copies are safe.</dd><dd><span class="dg-k">If it fails or is weak:</span> Latency is the slowest replica.</dd></div></dl></figure>
+<h2 id="benchmarks">Benchmarks</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">rados bench -p testpool 30 write --no-cleanup
+rados bench -p testpool 30 <span class="hljs-built_in">seq</span>
+rbd bench --io-type write --io-size 4K --io-threads 16 rbd/test
+fio --name=t --filename=/dev/rbd0 --rw=randwrite --bs=4k --iodepth=32 --runtime=60 --direct=1</code></pre></div>
+<p>Run the same test before and after each change, and run it from more than one client. A single client may hit its own limit.</p>
+<h2 id="recovery-and-scrub">Recovery and scrub</h2>
+<p>Recovery and backfill compete with clients. The <strong>mClock</strong> scheduler lets you choose a profile such as <code>high_client_ops</code>. Schedule scrubs outside business hours.</p>
+<h2 id="incident-latency-spikes-after-every-disk-swap">Incident: Latency spikes after every disk swap</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Replacing a failed disk made VMs slow for hours.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph -s | grep -E <span class="hljs-string">&#x27;recovery|client&#x27;</span></span><span class="ln out">    client:   220 MiB/s rd, 90 MiB/s wr</span><span class="ln out">    recovery: 780 MiB/s, 190 objects/s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph config get osd osd_mclock_profile</span><span class="ln out">high_recovery_ops</span></code></pre></div>
+<p>The cluster had been left on the high_recovery_ops profile after an earlier rebuild, so recovery used most of the disk bandwidth. Switching to balanced kept clients responsive while data healed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using consumer SSDs without power loss protection</li>
+<li>Changing several settings at once</li>
+<li>Benchmarking from one client only</li>
+<li>Leaving recovery at maximum priority</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ceph/bluestore-networks-and-ceph-performance">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ceph">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../replication-erasure-coding-and-durability/">Previous: Replication, erasure coding and durability</a> <a href="../ceph-failures-recovery-and-health-warnings/">Next: Ceph failures, recovery and health warnings</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

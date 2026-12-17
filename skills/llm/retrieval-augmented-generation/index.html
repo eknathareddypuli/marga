@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrieval-augmented generation (RAG) | LLM fundamentals | MARGA by EknathaLabs</title>
+<meta name="description" content="Give a model fresh, private knowledge by retrieving relevant text and putting it in the prompt, with citations and checks against made-up answers. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/llm/retrieval-augmented-generation/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Retrieval-augmented generation (RAG) | LLM fundamentals">
+<meta property="og:description" content="Give a model fresh, private knowledge by retrieving relevant text and putting it in the prompt, with citations and checks against made-up answers. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/llm/retrieval-augmented-generation/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Retrieval-augmented generation (RAG) | LLM fundamentals","item":"https://marga.eknathalabs.com/skills/llm/retrieval-augmented-generation/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Retrieval-augmented generation (RAG)","description":"Give a model fresh, private knowledge by retrieving relevant text and putting it in the prompt, with citations and checks against made-up answers.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"LLM fundamentals","url":"https://marga.eknathalabs.com/skills/llm/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">LLM fundamentals</a></p><h1>Retrieval-augmented generation (RAG)</h1><p class="lede">Give a model fresh, private knowledge by retrieving relevant text and putting it in the prompt, with citations and checks against made-up answers.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A language model knows what was in its training data and nothing about your wiki, tickets or last week&#39;s decisions. Retrieval-augmented generation bridges that gap without retraining.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The RAG pipeline: ingest, retrieve, generate</li>
+<li>Prompting for grounded, cited answers</li>
+<li>Handling no results and conflicting sources</li>
+<li>Evaluating retrieval and answers separately</li>
+</ul>
+<h2 id="the-pipeline">The pipeline</h2>
+<ol>
+<li><strong>Ingest:</strong> load documents, clean them, chunk them, embed them and store them with metadata.</li>
+<li><strong>Retrieve:</strong> embed the question, find the top chunks, and optionally rerank them.</li>
+<li><strong>Generate:</strong> build a prompt with the chunks and ask the model to answer from them.</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rag_answer</span>(<span class="hljs-params">question, user, search, llm</span>):
+    chunks = search(question, top_k=<span class="hljs-number">6</span>, <span class="hljs-built_in">filter</span>={<span class="hljs-string">&quot;groups&quot;</span>: user.groups})
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> chunks:
+        <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;I could not find this in the documentation.&quot;</span>
+    context = <span class="hljs-string">&quot;\n\n&quot;</span>.join(<span class="hljs-string">f&quot;[<span class="hljs-subst">{c.<span class="hljs-built_in">id</span>}</span>] <span class="hljs-subst">{c.text}</span>&quot;</span> <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> chunks)
+    prompt = (
+        <span class="hljs-string">&quot;Use only the context to answer. Cite the ids you used like [id]. &quot;</span>
+        <span class="hljs-string">&quot;If the context does not answer the question, say so.\n\n&quot;</span>
+        <span class="hljs-string">f&quot;Context:\n<span class="hljs-subst">{context}</span>\n\nQuestion: <span class="hljs-subst">{question}</span>&quot;</span>
+    )
+    <span class="hljs-keyword">return</span> llm(prompt)</code></pre></div>
+<h2 id="grounded-answers">Grounded answers</h2>
+<p>Tell the model to use only the context, cite sources and admit gaps. Put the context in a clearly marked section. Handle conflicts by preferring newer or higher-authority documents, and show dates.</p>
+<h2 id="access-control">Access control</h2>
+<p>Apply permissions at <strong>retrieval time</strong> with metadata filters, not only in the prompt. A model cannot keep a secret that you put in its context.</p>
+<h2 id="evaluate-in-two-parts">Evaluate in two parts</h2>
+<p>Measure <strong>retrieval</strong> (did the right chunk appear in the top results) and <strong>generation</strong> (is the answer correct and faithful to the chunks). When quality drops, this tells you whether to improve chunking, search or prompts. Keep a regression set and update documents on a schedule, since stale sources create confident wrong answers.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Retrieval-augmented generation (RAG) fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-queue" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">The pipeline</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Grounded answers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Access control</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Evaluate in two parts</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, The pipeline to Grounded answers; 2, Grounded answers to Access control; 3, Access control to Evaluate in two parts.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>The pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Ingest: load documents, clean them, chunk them, embed them and store them with metadata.</dd><dd><span class="dg-k">If it fails or is weak:</span> Enforcing access only in the prompt.</dd></div><div class="dg-item"><dt>Grounded answers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Tell the model to use only the context, cite sources and admit gaps.</dd><dd><span class="dg-k">If it fails or is weak:</span> Measuring only final answers, not retrieval.</dd></div><div class="dg-item"><dt>Access control <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Apply permissions at retrieval time with metadata filters, not only in the prompt.</dd><dd><span class="dg-k">If it fails or is weak:</span> A model cannot keep a secret that you put in its context.</dd></div><div class="dg-item"><dt>Evaluate in two parts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Measure retrieval (did the right chunk appear in the top results) and generation (is the answer correct and faithful to the chunks).</dd><dd><span class="dg-k">If it fails or is weak:</span> No answer when nothing relevant is found.</dd></div></dl></figure>
+<h2 id="incident-the-assistant-that-quoted-a-confidential-file">Incident: The assistant that quoted a confidential file</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Retrieval ignored permissions and exposed a restricted document.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">user: contractor</span><span class="ln out">retrieved: finance/salary-bands.md</span><span class="ln out">answer included salary ranges</span></code></pre></div>
+<p>The index held every document and relied on the prompt to keep secrets. A contractor&#39;s question retrieved a restricted file. The team added group metadata and filtered at query time, tested access with sample users and logged which documents were used.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Enforcing access only in the prompt</li>
+<li>No answer when nothing relevant is found</li>
+<li>Never refreshing stale documents</li>
+<li>Measuring only final answers, not retrieval</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/llm/retrieval-augmented-generation">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/llm">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../embeddings-and-vector-search/">Previous: Embeddings and vector search</a> <a href="../fine-tuning-versus-prompting-versus-rag/">Next: Prompting, RAG or fine-tuning: choosing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

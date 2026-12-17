@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nginx configuration: servers and locations | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read and write nginx configuration: contexts, server blocks, location matching rules and how to test and reload safely. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/nginx-configuration-servers-and-locations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="nginx configuration: servers and locations | Reverse proxies and load balancers">
+<meta property="og:description" content="Read and write nginx configuration: contexts, server blocks, location matching rules and how to test and reload safely. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/nginx-configuration-servers-and-locations/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"nginx configuration: servers and locations | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/nginx-configuration-servers-and-locations/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"nginx configuration: servers and locations","description":"Read and write nginx configuration: contexts, server blocks, location matching rules and how to test and reload safely.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>nginx configuration: servers and locations</h1><p class="lede">Read and write nginx configuration: contexts, server blocks, location matching rules and how to test and reload safely.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>nginx configuration looks simple and hides a few rules that cause most mistakes. Once you know how a server is chosen and how locations are matched, you can read any nginx file and predict what it does.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Contexts and directives in nginx.conf</li>
+<li>How server and server_name are chosen</li>
+<li>Location matching order</li>
+<li>Testing and reloading safely</li>
+</ul>
+<h2 id="contexts">Contexts</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">events</span> { <span class="hljs-attribute">worker_connections</span> <span class="hljs-number">1024</span>; }
+<span class="hljs-section">http</span> {
+  <span class="hljs-attribute">include</span> mime.types;
+  <span class="hljs-section">server</span> {
+    <span class="hljs-attribute">listen</span> <span class="hljs-number">80</span>;
+    <span class="hljs-attribute">server_name</span> shop.example.com;
+    <span class="hljs-attribute">root</span> /var/www/shop;
+
+    <span class="hljs-section">location</span> / { <span class="hljs-attribute">try_files</span> <span class="hljs-variable">$uri</span> <span class="hljs-variable">$uri</span>/ /index.html; }
+    <span class="hljs-section">location</span> /api/ { <span class="hljs-attribute">proxy_pass</span> http://127.0.0.1:8080; }
+    <span class="hljs-section">location</span> = /healthz { <span class="hljs-attribute">return</span> <span class="hljs-number">200</span> <span class="hljs-string">&quot;ok\n&quot;</span>; }
+    <span class="hljs-section">location</span> <span class="hljs-regexp">~* \.(png|jpg|css|js)$</span> { <span class="hljs-attribute">expires</span> <span class="hljs-number">7d</span>; }
+  }
+}</code></pre></div>
+<p><code>events</code> and <code>http</code> are top-level contexts. <code>server</code> lives in <code>http</code>, <code>location</code> in <code>server</code>. A directive set in an outer context is inherited unless an inner block sets it again.</p>
+<h2 id="choosing-the-server">Choosing the server</h2>
+<p>nginx matches the <code>listen</code> address and port first, then compares the request&#39;s <code>Host</code> header with <code>server_name</code>. If nothing matches it uses the default server for that port (the first one, or the one marked <code>default_server</code>). A catch-all default that returns 444 or 404 stops unknown hostnames from reaching a real site.</p>
+<h2 id="location-matching">Location matching</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Form</th>
+<th>Meaning</th>
+<th>Priority</th>
+</tr>
+</thead><tbody><tr>
+<td><code>location = /x</code></td>
+<td>Exact match</td>
+<td>Highest, stops searching</td>
+</tr>
+<tr>
+<td><code>location ^~ /x</code></td>
+<td>Prefix, skip regexes</td>
+<td>Stops regex checks</td>
+</tr>
+<tr>
+<td><code>location ~ re</code> / <code>~* re</code></td>
+<td>Regex (case sensitive or not)</td>
+<td>Checked in file order</td>
+</tr>
+<tr>
+<td><code>location /x</code></td>
+<td>Prefix</td>
+<td>Longest prefix remembered, lowest</td>
+</tr>
+</tbody></table></div>
+<p>nginx finds the longest matching prefix, then checks regexes in order, and a matching regex wins over a plain prefix. That is why a broad image regex can capture <code>/api/photo.png</code>.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How nginx picks where a request goes</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="25.0"/><line x1="37.5" y1="75.0" x2="37.5" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Request</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Server block</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Location</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Action</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">nginx -t</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Request to Server block; 2, Server block to Location; 3, Location to Action; 4, nginx -t to Server block.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Request <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Arrives with an address, port, Host header and path.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing Host header falls back to the default server.</dd></div><div class="dg-item"><dt>Server block <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Chosen by listen and server_name.</dd><dd><span class="dg-k">If it fails or is weak:</span> No default_server means the first block answers unknown hosts.</dd></div><div class="dg-item"><dt>Location <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Exact, then prefix, then regex rules choose a location.</dd><dd><span class="dg-k">If it fails or is weak:</span> A broad regex can steal paths from a prefix.</dd></div><div class="dg-item"><dt>Action <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Serve a file, proxy_pass, return or redirect.</dd><dd><span class="dg-k">If it fails or is weak:</span> A wrong proxy_pass trailing slash rewrites the path.</dd></div><div class="dg-item"><dt>nginx -t <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Checks the syntax before reload.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reloading without a test can take the site down.</dd></div></dl></figure>
+<h2 id="test-then-reload">Test, then reload</h2>
+<p><code>nginx -t</code> reports syntax and file errors. <code>nginx -s reload</code> starts new workers with the new configuration and lets old ones finish their requests, so no connection is dropped. If the test fails, the old configuration keeps running.</p>
+<h2 id="incident-the-regex-that-stole-the-api">Incident: The regex that stole the API</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new image location used a regex that also matched paths under /api/.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>nginx -t</span><span class="ln out">nginx: configuration file /etc/nginx/nginx.conf test is successful</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI https://shop.example.com/api/photo.png | <span class="hljs-built_in">head</span> -1</span><span class="ln out">HTTP/1.1 404 Not Found</span></code></pre></div>
+<p>The syntax was valid, so the test passed. The request matched the regex location before the /api/ prefix, and was served from disk. Adding ^~ to the API location stopped regex matching for that prefix.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Assuming the first location in the file wins</li>
+<li>Reloading without running nginx -t</li>
+<li>Having no default server for unknown hosts</li>
+<li>Repeating the same directive in every block instead of using inheritance</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/nginx-configuration-servers-and-locations">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../what-a-reverse-proxy-does/">Previous: What a reverse proxy does</a> <a href="../proxying-to-upstreams-headers-and-buffers/">Next: Proxying to upstreams: headers, buffers and WebSockets</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

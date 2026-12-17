@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Environments, repository layout and team workflows | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Choose between workspaces and directories for environments, split state to limit blast radius, and set up reviewed, automated plan and apply flows for a team. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/environments-and-team-workflows/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Environments, repository layout and team workflows | Terraform and infrastructure as code">
+<meta property="og:description" content="Choose between workspaces and directories for environments, split state to limit blast radius, and set up reviewed, automated plan and apply flows for a team. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/environments-and-team-workflows/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Environments, repository layout and team workflows | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/environments-and-team-workflows/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Environments, repository layout and team workflows","description":"Choose between workspaces and directories for environments, split state to limit blast radius, and set up reviewed, automated plan and apply flows for a team.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Environments, repository layout and team workflows</h1><p class="lede">Choose between workspaces and directories for environments, split state to limit blast radius, and set up reviewed, automated plan and apply flows for a team.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Terraform setup that works for one person fails when a team shares it. Two people apply at once, a change to a test environment accidentally touches production, or state grows so big that every plan takes ten minutes. The layout you choose and the workflow around it decide how safe and fast the team can be.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Workspaces compared with directories per environment</li>
+<li>How to split state and why</li>
+<li>Sharing outputs between stacks</li>
+<li>Pipeline flows: plan on review, apply on merge</li>
+<li>Roles, credentials and approvals</li>
+</ul>
+<h2 id="one-code-base-several-environments">One code base, several environments</h2>
+<p><strong>Workspaces</strong> give one configuration multiple state files in the same backend. They are quick for identical copies (for example, temporary preview environments), but the code cannot differ much, and it is easy to forget which workspace is selected.</p>
+<p><strong>Directories per environment</strong> (<code>envs/dev</code>, <code>envs/staging</code>, <code>envs/prod</code>) each call shared modules with their own variables and backend. They are explicit, can use different provider settings and credentials, and make a diff show exactly which environment changes. Most teams prefer this for long-lived environments.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">infra/
+  modules/
+    network/
+    app/
+  envs/
+    dev/      main.tf  backend.tf  terraform.tfvars
+    staging/  main.tf  backend.tf  terraform.tfvars
+    prod/     main.tf  backend.tf  terraform.tfvars</code></pre></div>
+<p>Use versioned modules (a tag or registry version) so that production uses a known version while you try a newer one in development.</p>
+<h2 id="split-state-to-limit-blast-radius">Split state to limit blast radius</h2>
+<p>One state for everything is slow and risky: any plan reads every resource, and a bad apply can touch everything. Split by lifecycle and ownership: networking, shared data stores, and each application in its own state. Rule of thumb: things that change together and are owned by one team belong together; things that change at different speeds belong apart.</p>
+<p>Share values between stacks with outputs and <code>terraform_remote_state</code>, or better, by reading data sources (look up the VPC by tag) so stacks stay loosely coupled.</p>
+<h2 id="team-workflow">Team workflow</h2>
+<ol>
+<li>A change is made on a branch and a pull request opens.</li>
+<li>The pipeline runs format, validate, lint, security checks and <code>terraform plan</code>, and posts the plan as a comment.</li>
+<li>A reviewer reads the plan, not just the code.</li>
+<li>After approval and merge, the pipeline applies the saved plan for that environment, in order: dev, staging, then production with an approval.</li>
+<li>Only the pipeline&#39;s role may apply to production; people have read-only access.</li>
+</ol>
+<p>Use remote state with locking and encryption, one pipeline job at a time per state, and <code>-lock-timeout</code> to wait instead of failing. Apply the exact plan file that was reviewed (<code>terraform apply tfplan</code>) so what was approved is what runs.</p>
+<h2 id="credentials">Credentials</h2>
+<p>Prefer short-lived credentials from the pipeline&#39;s identity (OpenID Connect to the cloud provider) over stored keys. Use a separate role per environment with the least privilege needed. Keep secrets out of variables files and state outputs where possible, and mark sensitive values.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two engineers run terraform apply for the same state at the same moment. What protects the state?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> State locking in the remote backend: the second run waits or fails until the first releases the lock.</p><p>Use a backend that supports locking, and avoid force-unlock unless you are sure the lock is stale.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Environments, repository layout and team workflows fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">One code base, several environments</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Split state to limit blast radius</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-queue" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Team workflow</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Credentials</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, One code base, several environments to Split state to limit blast radius; 2, Split state to limit blast radius to Team workflow; 3, Team workflow to Credentials.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>One code base, several environments <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Workspaces give one configuration multiple state files in the same backend.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using workspaces for very different environments.</dd></div><div class="dg-item"><dt>Split state to limit blast radius <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> One state for everything is slow and risky: any plan reads every resource, and a bad apply can touch everything.</dd><dd><span class="dg-k">If it fails or is weak:</span> Applying a different plan than the reviewed one.</dd></div><div class="dg-item"><dt>Team workflow <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> A change is made on a branch and a pull request opens.</dd><dd><span class="dg-k">If it fails or is weak:</span> One giant state.</dd></div><div class="dg-item"><dt>Credentials <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Prefer short-lived credentials from the pipeline's identity (OpenID Connect to the cloud provider) over stored keys.</dd><dd><span class="dg-k">If it fails or is weak:</span> Long-lived keys in the pipeline.</dd></div></dl></figure>
+<h2 id="incident-the-shared-state-that-took-four-hours">Incident: the shared state that took four hours</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An urgent security group change needs four hours because plans on the single shared state take 25 minutes and conflict with other people&#39;s applies.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-keyword">time</span> terraform plan</span><span class="ln out">...</span><span class="ln out">real    24m12s</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state list | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">3180</span></code></pre></div>
+<p>All environments&#39; resources lived in one state. The team split networking, data stores and each service into separate states with their own pipelines. Plans fell to about a minute, applies no longer collided, and a change to one service could not alter the network.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using workspaces for very different environments</li>
+<li>One giant state</li>
+<li>Applying a different plan than the reviewed one</li>
+<li>Long-lived keys in the pipeline</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/environments-and-team-workflows">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-terraform/">Previous: Testing Terraform code</a> <a href="../import-refactor-and-moved-blocks/">Next: Importing resources and refactoring safely</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

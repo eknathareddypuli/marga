@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secrets and sensitive data in Terraform | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Keep passwords and keys out of code and logs, understand that state holds secrets, read secrets from a manager at runtime, and secure the state backend. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/secrets-and-sensitive-data/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Secrets and sensitive data in Terraform | Terraform and infrastructure as code">
+<meta property="og:description" content="Keep passwords and keys out of code and logs, understand that state holds secrets, read secrets from a manager at runtime, and secure the state backend. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/secrets-and-sensitive-data/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Secrets and sensitive data in Terraform | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/secrets-and-sensitive-data/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Secrets and sensitive data in Terraform","description":"Keep passwords and keys out of code and logs, understand that state holds secrets, read secrets from a manager at runtime, and secure the state backend.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT15M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Secrets and sensitive data in Terraform</h1><p class="lede">Keep passwords and keys out of code and logs, understand that state holds secrets, read secrets from a manager at runtime, and secure the state backend.</p><p class="small">15 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Terraform needs to handle database passwords, API keys and certificates, yet its design stores a great deal in plain text. Knowing exactly where secrets can leak is the first step to preventing it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why secrets appear in state and plan output</li>
+<li>Marking values <code>sensitive</code> and what that does and does not do</li>
+<li>Generating and fetching secrets from a secret manager</li>
+<li>Protecting state, and ephemeral approaches</li>
+</ul>
+<h2 id="where-secrets-leak">Where secrets leak</h2>
+<ol>
+<li><strong>Source code</strong>: a password written in a <code>.tf</code> file or in <code>terraform.tfvars</code> committed to version control</li>
+<li><strong>Plan and apply output</strong>: values shown in the console or CI log</li>
+<li><strong>State</strong>: resource attributes, including passwords you passed in, are stored in the state file in plain text</li>
+<li><strong>Environment and shell history</strong>: variables exported or typed on the command line</li>
+</ol>
+<p>The <code>sensitive = true</code> setting hides a value from CLI output, but it does <strong>not encrypt it in state</strong>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">variable</span> <span class="hljs-string">&quot;db_password&quot;</span> {
+<span class="hljs-attr">  type</span>      = string
+<span class="hljs-attr">  sensitive</span> = <span class="hljs-literal">true</span>
+}
+
+<span class="hljs-keyword">output</span> <span class="hljs-string">&quot;connection_string&quot;</span> {
+<span class="hljs-attr">  value</span>     = <span class="hljs-string">&quot;postgres://app:${var.db_password}@${aws_db_instance.main.address}/shop&quot;</span>
+<span class="hljs-attr">  sensitive</span> = <span class="hljs-literal">true</span>
+}</code></pre></div>
+<p>Anyone who can read the state file can read the secret. That is why state must be treated as a secret in itself.</p>
+<h2 id="do-not-choose-passwords-in-code">Do not choose passwords in code</h2>
+<p>Let the platform generate a password and keep it in a secret manager.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;random_password&quot;</span> <span class="hljs-string">&quot;db&quot;</span> {
+<span class="hljs-attr">  length</span>  = <span class="hljs-number">32</span>
+<span class="hljs-attr">  special</span> = <span class="hljs-literal">false</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_secretsmanager_secret&quot;</span> <span class="hljs-string">&quot;db&quot;</span> {
+<span class="hljs-attr">  name</span> = <span class="hljs-string">&quot;shop/prod/db&quot;</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_secretsmanager_secret_version&quot;</span> <span class="hljs-string">&quot;db&quot;</span> {
+<span class="hljs-attr">  secret_id</span>     = aws_secretsmanager_secret.db.id
+<span class="hljs-attr">  secret_string</span> = random_password.db.result
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_db_instance&quot;</span> <span class="hljs-string">&quot;main&quot;</span> {
+<span class="hljs-attr">  identifier</span>          = <span class="hljs-string">&quot;shop-prod&quot;</span>
+<span class="hljs-attr">  engine</span>              = <span class="hljs-string">&quot;postgres&quot;</span>
+<span class="hljs-attr">  instance_class</span>      = <span class="hljs-string">&quot;db.t3.medium&quot;</span>
+<span class="hljs-attr">  allocated_storage</span>   = <span class="hljs-number">50</span>
+<span class="hljs-attr">  username</span>            = <span class="hljs-string">&quot;app&quot;</span>
+<span class="hljs-attr">  password</span>            = random_password.db.result
+<span class="hljs-attr">  skip_final_snapshot</span> = <span class="hljs-literal">false</span>
+}</code></pre></div>
+<p>The password still passes through state, but it never appears in code, tickets or chat. Some resources support <strong>managed passwords</strong> where the service creates and rotates the secret itself (for example <code>manage_master_user_password = true</code> on RDS), which keeps the value out of Terraform entirely. Prefer that when available.</p>
+<h2 id="reading-existing-secrets">Reading existing secrets</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">data</span> <span class="hljs-string">&quot;aws_secretsmanager_secret_version&quot;</span> <span class="hljs-string">&quot;api_key&quot;</span> {
+<span class="hljs-attr">  secret_id</span> = <span class="hljs-string">&quot;shop/prod/payments-api-key&quot;</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_lambda_function&quot;</span> <span class="hljs-string">&quot;worker&quot;</span> {
+<span class="hljs-attr">  function_name</span> = <span class="hljs-string">&quot;shop-worker&quot;</span>
+<span class="hljs-attr">  role</span>          = aws_iam_role.worker.arn
+<span class="hljs-attr">  runtime</span>       = <span class="hljs-string">&quot;python3.12&quot;</span>
+<span class="hljs-attr">  handler</span>       = <span class="hljs-string">&quot;main.handler&quot;</span>
+<span class="hljs-attr">  filename</span>      = <span class="hljs-string">&quot;worker.zip&quot;</span>
+
+  environment {
+<span class="hljs-attr">    variables</span> = {
+<span class="hljs-attr">      PAYMENTS_SECRET_ARN</span> = <span class="hljs-string">&quot;shop/prod/payments-api-key&quot;</span>
+    }
+  }
+}</code></pre></div>
+<p>Notice the better pattern in the example: pass the <strong>name or ARN</strong> of the secret to the application and let the application fetch it at runtime with its IAM role. That keeps the value out of the Terraform state and out of the Lambda configuration. Reading a secret with a <code>data</code> source writes the value into state.</p>
+<h2 id="securing-the-state-backend">Securing the state backend</h2>
+<ul>
+<li>Store state in a remote backend with encryption at rest (for example an S3 bucket with SSE-KMS, or Azure Storage with encryption)</li>
+<li>Enable versioning so you can recover from corruption</li>
+<li>Restrict access by IAM: only the pipeline role and a few administrators can read state</li>
+<li>Enable locking, block public access and turn on access logging</li>
+<li>Never commit <code>*.tfstate</code>, <code>*.tfvars</code> with secrets or <code>.terraform/</code> to version control</li>
+</ul>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state pull | jq <span class="hljs-string">&#x27;.resources[] | select(.type==&quot;aws_db_instance&quot;) | .instances[0].attributes.password&#x27;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3api get-bucket-encryption --bucket acme-tfstate</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws s3api get-public-access-block --bucket acme-tfstate</span></code></pre></div>
+<p>The second command demonstrates the risk: reading the state exposes the database password.</p>
+<h2 id="supplying-inputs-in-a-pipeline">Supplying inputs in a pipeline</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">export</span> TF_VAR_db_password=<span class="hljs-string">&quot;<span class="hljs-subst">$(aws secretsmanager get-secret-value --secret-id shop/prod/db --query SecretString --output text)</span>&quot;</span></span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform plan -out=tfplan</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform apply tfplan</span></code></pre></div>
+<p>Plan files can also contain secrets, so treat them as sensitive and delete them after use. CI systems should inject variables from a protected store and mask them in logs.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Secrets and sensitive data in Terraform fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-security" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Where secrets leak</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Do not choose passwords in code</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Reading existing secrets</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Securing the state backend</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-queue" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Supplying inputs in a pipeline</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Where secrets leak to Do not choose passwords in code; 2, Do not choose passwords in code to Reading existing secrets; 3, Reading existing secrets to Securing the state backend; 4, Securing the state backend to Supplying inputs in a pipeline.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Where secrets leak <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Source code: a password written in a .tf file or in terraform.tfvars committed to version control.</dd><dd><span class="dg-k">If it fails or is weak:</span> Believing sensitive = true encrypts the state.</dd></div><div class="dg-item"><dt>Do not choose passwords in code <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Let the platform generate a password and keep it in a secret manager.</dd><dd><span class="dg-k">If it fails or is weak:</span> Committing terraform.tfvars or state files.</dd></div><div class="dg-item"><dt>Reading existing secrets <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Notice the better pattern in the example: pass the name or ARN of the secret to the application and let the application fetch it at runtime with its IAM role.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reading secrets with data sources and passing them into resource arguments unnecessarily.</dd></div><div class="dg-item"><dt>Securing the state backend <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Store state in a remote backend with encryption at rest (for example an S3 bucket with SSE-KMS, or Azure Storage with encryption).</dd><dd><span class="dg-k">If it fails or is weak:</span> Leaving the state bucket readable by many people.</dd></div><div class="dg-item"><dt>Supplying inputs in a pipeline <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Plan files can also contain secrets, so treat them as sensitive and delete them after use.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping old plan files that contain secrets.</dd></div></dl></figure>
+<h2 id="incident-the-password-in-the-pull-request">Incident: the password in the pull request</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A developer adds <code>password = &quot;S3cret!2024&quot;</code> to a Terraform file and opens a pull request. The branch is pushed, the CI log prints the plan, and the password appears in the review tool, the build log and the plan artifact.</p>
+</aside>
+<p>Treat the password as compromised. Rotate it first, then clean up:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws rds modify-db-instance --db-instance-identifier shop-prod --manage-master-user-password --apply-immediately</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aws secretsmanager get-secret-value --secret-id <span class="hljs-string">&#x27;rds!db-abc123&#x27;</span> --query SecretString --output text | <span class="hljs-built_in">head</span> -c 0</span></code></pre></div>
+<p>After rotation, remove the literal from code, mark the variable <code>sensitive</code>, delete or redact the log and artifact, and add a pre-commit secret scanner plus a pipeline check that fails when credentials patterns appear. Prefer managed passwords so there is nothing to commit.</p>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Pass the database password as a plain variable with a default.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>variable &quot;db_password&quot; {
+  default = &quot;S3cr3t!&quot;
+}</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>$ git grep S3cr3t
+variables.tf:  default = &quot;S3cr3t!&quot;
+$ cat terraform.tfstate | grep S3cr3t
+&quot;password&quot;: &quot;S3cr3t!&quot;</code></pre><p class="wp-why"><strong>Why it fails.</strong> The secret is in the code and also in the state, in clear text. Marking the variable sensitive hides it from output but does not stop the state from holding it, so the state needs protection too.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>variable &quot;db_password&quot; {
+  type      = string
+  sensitive = true
+}
+# value from the environment
+export TF_VAR_db_password=&quot;$(vault kv get -field=pw secret/db)&quot;</code></pre><p>Supply secrets at run time, mark them sensitive, and store state in an encrypted backend with tight access.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Believing <code>sensitive = true</code> encrypts the state</li>
+<li>Committing <code>terraform.tfvars</code> or state files</li>
+<li>Reading secrets with data sources and passing them into resource arguments unnecessarily</li>
+<li>Leaving the state bucket readable by many people</li>
+<li>Keeping old plan files that contain secrets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/secrets-and-sensitive-data">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../modules/">Previous: Modules and project structure</a> <a href="../aws-and-azure-end-to-end/">Next: End to end: a web stack on AWS and on Azure</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

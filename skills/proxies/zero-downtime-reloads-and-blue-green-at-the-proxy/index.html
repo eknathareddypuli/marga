@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero-downtime reloads and blue-green at the proxy | Reverse proxies and load balancers | MARGA by EknathaLabs</title>
+<meta name="description" content="Change proxy configuration and shift traffic between versions without dropping requests, using graceful reloads, weighted routing and drain. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/proxies/zero-downtime-reloads-and-blue-green-at-the-proxy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Zero-downtime reloads and blue-green at the proxy | Reverse proxies and load balancers">
+<meta property="og:description" content="Change proxy configuration and shift traffic between versions without dropping requests, using graceful reloads, weighted routing and drain. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/proxies/zero-downtime-reloads-and-blue-green-at-the-proxy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Zero-downtime reloads and blue-green at the proxy | Reverse proxies and load balancers","item":"https://marga.eknathalabs.com/skills/proxies/zero-downtime-reloads-and-blue-green-at-the-proxy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Zero-downtime reloads and blue-green at the proxy","description":"Change proxy configuration and shift traffic between versions without dropping requests, using graceful reloads, weighted routing and drain.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Reverse proxies and load balancers","url":"https://marga.eknathalabs.com/skills/proxies/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Reverse proxies and load balancers</a></p><h1>Zero-downtime reloads and blue-green at the proxy</h1><p class="lede">Change proxy configuration and shift traffic between versions without dropping requests, using graceful reloads, weighted routing and drain.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The front door should never be closed for maintenance. Reloads, weights and drains let you change both the proxy and the services behind it while users keep working.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a graceful reload does</li>
+<li>Blue-green switching and rollback</li>
+<li>Canary routing by weight, header or cookie</li>
+<li>Draining and readiness during deploys</li>
+</ul>
+<h2 id="graceful-reload">Graceful reload</h2>
+<p><code>nginx -s reload</code> (or <code>systemctl reload nginx</code>) parses the new config. If it is valid, new workers start with it and old workers stop accepting new connections and exit when their current requests finish. If the new config is invalid, the old workers keep running. A <strong>restart</strong> would drop everything, so use reload for changes.</p>
+<h2 id="blue-green">Blue-green</h2>
+<p>Run two complete environments, blue (live) and green (new). Test green privately, then switch the proxy&#39;s upstream in one reload. Rollback is switching back.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-section">upstream</span> app_live { <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.11:8080</span>; <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.1.12:8080</span>; }  <span class="hljs-comment"># blue</span>
+<span class="hljs-section">upstream</span> app_next { <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.2.11:8080</span>; <span class="hljs-attribute">server</span> <span class="hljs-number">10.0.2.12:8080</span>; }  <span class="hljs-comment"># green</span>
+<span class="hljs-attribute">map</span> <span class="hljs-variable">$http_x_canary</span> <span class="hljs-variable">$pool</span> { <span class="hljs-attribute">default</span> app_live; &quot;1&quot; app_next; }
+<span class="hljs-section">server</span> { <span class="hljs-section">location</span> / { <span class="hljs-attribute">proxy_pass</span> http://<span class="hljs-variable">$pool</span>; } }</code></pre></div>
+<p>The header route lets testers reach green through the real proxy before anyone else does.</p>
+<h2 id="canary-by-weight">Canary by weight</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attribute">split_clients</span> <span class="hljs-string">&quot;<span class="hljs-variable">${remote_addr}</span><span class="hljs-variable">${http_user_agent}</span>&quot;</span> <span class="hljs-variable">$pool</span> {
+    5%  app_next;
+    *   app_live;
+}</code></pre></div>
+<p>Send 5 percent to the new version, watch error rate and latency, then 25, 50 and 100. Roll back by setting the share to zero.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Shifting traffic safely</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="50.0" y1="25.0" x2="16.7" y2="25.0"/><line x1="50.0" y1="25.0" x2="16.7" y2="75.0"/><line x1="50.0" y1="25.0" x2="83.3" y2="25.0"/><line x1="83.3" y1="25.0" x2="83.3" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Blue (live)</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:16.7%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Green (new)</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-edge" style="left:50.0%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Proxy</span><span class="dg-kind">Network edge</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Error rate and latency</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:83.3%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Rollback</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Proxy to Blue (live); 2, Proxy to Green (new); 3, Proxy to Error rate and latency; 4, Error rate and latency to Rollback.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Blue (live) <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The current version serving everyone.</dd><dd><span class="dg-k">If it fails or is weak:</span> It must stay healthy until the new version is proven.</dd></div><div class="dg-item"><dt>Green (new) <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The new version, tested privately first.</dd><dd><span class="dg-k">If it fails or is weak:</span> An untested green receives real users at the switch.</dd></div><div class="dg-item"><dt>Proxy <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> A reload switches or weights the upstream.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting instead of reloading drops connections.</dd></div><div class="dg-item"><dt>Error rate and latency <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Compare the new version with the old at each step.</dd><dd><span class="dg-k">If it fails or is weak:</span> No comparison means no signal to roll back.</dd></div><div class="dg-item"><dt>Rollback <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Return the share to blue in one reload.</dd><dd><span class="dg-k">If it fails or is weak:</span> A rollback that was never tested may fail when needed.</dd></div></dl></figure>
+<h2 id="drain-and-readiness">Drain and readiness</h2>
+<p>Remove a server from rotation, wait for current requests to finish, then stop it. A new server should join only after its readiness check passes. In Kubernetes this is what readiness probes and preStop hooks do for you; on plain hosts you do it with the proxy&#39;s drain or weight controls.</p>
+<h2 id="incident-the-restart-that-dropped-uploads">Incident: The restart that dropped uploads</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A config change applied with a service restart cut every open connection during business hours.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>systemctl restart nginx</span><span class="ln out">access.log: 1042 requests ended with status 499</span><span class="ln out">client: net::ERR_CONNECTION_RESET</span></code></pre></div>
+<p>Users lost uploads in progress. The team switched to nginx -t and reload for every change, and moved risky changes to a canary share first. Restart is reserved for upgrades, and happens only after drain.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting instead of reloading</li>
+<li>Switching all traffic at once with no way back</li>
+<li>Stopping a server before its requests finish</li>
+<li>Sending traffic to a server before it is ready</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/proxies/zero-downtime-reloads-and-blue-green-at-the-proxy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/proxies">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../envoy-traefik-and-dynamic-proxies/">Previous: Envoy, Traefik and Caddy: dynamic proxies</a> <a href="../debugging-502-504-and-proxy-problems/">Next: Debugging 502, 504 and other proxy problems</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

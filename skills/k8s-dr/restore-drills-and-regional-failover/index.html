@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restore drills and regional failover | Disaster recovery and backup for Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Prove recovery works with scheduled restore drills, and design the order, traffic switch and checks for failing over to another region. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-dr/restore-drills-and-regional-failover/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Restore drills and regional failover | Disaster recovery and backup for Kubernetes">
+<meta property="og:description" content="Prove recovery works with scheduled restore drills, and design the order, traffic switch and checks for failing over to another region. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-dr/restore-drills-and-regional-failover/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Restore drills and regional failover | Disaster recovery and backup for Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-dr/restore-drills-and-regional-failover/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Restore drills and regional failover","description":"Prove recovery works with scheduled restore drills, and design the order, traffic switch and checks for failing over to another region.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Disaster recovery and backup for Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-dr/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Disaster recovery and backup for Kubernetes</a></p><h1>Restore drills and regional failover</h1><p class="lede">Prove recovery works with scheduled restore drills, and design the order, traffic switch and checks for failing over to another region.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A backup that was never restored is a guess. The final step of disaster recovery is practice: restore real backups into a clean place, time it, fix what broke, and repeat on a calendar.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a restore drill is and how often to run one</li>
+<li>A drill script with timing and checks</li>
+<li>Ordering a regional failover</li>
+<li>Moving traffic with DNS and health checks</li>
+<li>Failing back and updating the plan</li>
+</ul>
+<h2 id="the-drill">The drill</h2>
+<p>A <strong>restore drill</strong> takes the latest backup and rebuilds the service in an isolated place, for example a new namespace, a new cluster or a separate account. You measure the actual recovery time and the age of the restored data, and compare them with the RTO and RPO. Run one per quarter for important systems, and after any large change in how they are built. Treat each drill as a test with a pass or fail result and a written report.</p>
+<h2 id="a-drill-script">A drill script</h2>
+<p>Automating the drill makes it repeatable and removes the excuse that it takes too long. This sketch restores a namespace with Velero, waits for readiness and runs a smoke test.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">set</span> -euo pipefail
+start=$(<span class="hljs-built_in">date</span> +%s)
+backup=$(velero backup get --output json | jq -r <span class="hljs-string">&#x27;.items | map(select(.status.phase==&quot;Completed&quot;)) | sort_by(.metadata.creationTimestamp) | last | .metadata.name&#x27;</span>)
+velero restore create <span class="hljs-string">&quot;drill-<span class="hljs-subst">$(date +%Y%m%d)</span>&quot;</span> --from-backup <span class="hljs-string">&quot;<span class="hljs-variable">$backup</span>&quot;</span> --namespace-mappings shop:shop-drill --<span class="hljs-built_in">wait</span>
+kubectl -n shop-drill rollout status deploy/web --<span class="hljs-built_in">timeout</span>=600s
+curl -fsS http://web.shop-drill.svc/health
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;restored <span class="hljs-variable">$backup</span> in <span class="hljs-subst">$(( $(date +%s)</span> - start )) seconds&quot;</span></code></pre></div>
+<p>Add a data check, such as the newest order timestamp in the restored database, to measure the real RPO. Delete the drill namespace at the end, and keep the report.</p>
+<h2 id="failover-order">Failover order</h2>
+<p>In a regional failover the order matters. Confirm the failure is real and decided by a named person. Stop writes in the failed region if it is still reachable. Promote the data stores in the recovery region, since everything depends on them. Scale up the application tier there, check health and dependencies, and only then move traffic. Make each step a runbook entry with an owner, a command and a check.</p>
+<h2 id="moving-traffic">Moving traffic</h2>
+<p>Traffic moves with DNS, a global load balancer or an anycast service. DNS needs a low time to live set before the incident, because caches hold records for the old value. Health checks and weighted or failover records can shift traffic automatically, but automatic failover of stateful systems can cause split brain, so many teams automate detection and keep the final data promotion a human decision. Test that clients really follow the new address.</p>
+<h2 id="dependencies-you-forget">Dependencies you forget</h2>
+<p>Secrets and keys must exist in the recovery region. Container images must be available there, so replicate the registry. Identity providers, certificate authorities, message queues and third party endpoints may be single region. Quotas in the recovery region may be too low to run the whole service, so request them in advance. A drill finds these gaps one at a time.</p>
+<h2 id="failing-back">Failing back</h2>
+<p>Returning to the original region needs its own plan: resynchronize the data, check for writes that happened only in the recovery region, schedule the move in a quiet period and switch back gradually. After every drill or real event, update the plan and the runbooks, and record what changed.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Restore drills and regional failover</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="16.7"/><line x1="16.7" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="83.3" y2="50.0"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-external" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Decision</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-store" style="left:50.0%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Data promotion</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Application tier</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-edge" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Traffic switch</span><span class="dg-kind">Network edge</span></button></div><p class="sr">Flow in order: 1, Decision to Data promotion; 2, Decision to Application tier; 3, Data promotion to Traffic switch; 4, Application tier to Traffic switch.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-edge" aria-hidden="true"></i>Network edge</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Decision <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> A named person declares failover.</dd><dd><span class="dg-k">If it fails or is weak:</span> Nobody owns the call.</dd></div><div class="dg-item"><dt>Data promotion <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Recovery region becomes primary.</dd><dd><span class="dg-k">If it fails or is weak:</span> Split brain.</dd></div><div class="dg-item"><dt>Application tier <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Scaled up and checked.</dd><dd><span class="dg-k">If it fails or is weak:</span> Quota too low.</dd></div><div class="dg-item"><dt>Traffic switch <span class="dg-kt">Network edge</span></dt><dd><span class="dg-k">What it does:</span> DNS or global load balancer.</dd><dd><span class="dg-k">If it fails or is weak:</span> High TTL.</dd></div></dl></figure>
+<h2 id="incident-the-drill-that-found-a-missing-key">Incident: The drill that found a missing key</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A quarterly drill failed because the recovery region had no copy of the encryption key.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl -n shop-drill logs deploy/db-restore | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">ERROR: could not decrypt backup: key arn:aws:kms:eu-west-1:111111111111:key/abc not found in region eu-central-1</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The backups were replicated but the key was not. Because it was found in a drill, the fix cost an afternoon. The team added a multi region key, put key replication in the recovery checklist, and kept the drill on the calendar.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No drill, or a drill only on paper</li>
+<li>High DNS time to live at the moment of failover</li>
+<li>Forgetting secrets, keys and images in the second region</li>
+<li>Automatic promotion of data stores with no safeguard</li>
+<li>Not updating the plan after a drill</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-dr/restore-drills-and-regional-failover">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-dr">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../volume-snapshots-and-stateful-data/">Previous: Volume snapshots and stateful data</a> <a href="../rebuilding-a-cluster-restore-order-and-cutover/">Next: Rebuilding a cluster: restore order and cutover</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

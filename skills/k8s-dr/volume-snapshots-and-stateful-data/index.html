@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volume snapshots and stateful data | Disaster recovery and backup for Kubernetes | MARGA by EknathaLabs</title>
+<meta name="description" content="Use the CSI snapshot API to protect persistent volumes, restore from them, and understand what a snapshot does and does not guarantee. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-dr/volume-snapshots-and-stateful-data/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Volume snapshots and stateful data | Disaster recovery and backup for Kubernetes">
+<meta property="og:description" content="Use the CSI snapshot API to protect persistent volumes, restore from them, and understand what a snapshot does and does not guarantee. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-dr/volume-snapshots-and-stateful-data/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Volume snapshots and stateful data | Disaster recovery and backup for Kubernetes","item":"https://marga.eknathalabs.com/skills/k8s-dr/volume-snapshots-and-stateful-data/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Volume snapshots and stateful data","description":"Use the CSI snapshot API to protect persistent volumes, restore from them, and understand what a snapshot does and does not guarantee.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Disaster recovery and backup for Kubernetes","url":"https://marga.eknathalabs.com/skills/k8s-dr/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Disaster recovery and backup for Kubernetes</a></p><h1>Volume snapshots and stateful data</h1><p class="lede">Use the CSI snapshot API to protect persistent volumes, restore from them, and understand what a snapshot does and does not guarantee.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Stateless pods are easy to recover because the code is in an image. The hard part of recovery is data. Kubernetes has a standard snapshot API that lets you take a point in time copy of a volume and create a new volume from it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The three snapshot objects</li>
+<li>Taking a snapshot and restoring from it</li>
+<li>Crash consistent and application consistent</li>
+<li>Why snapshots alone are not backups</li>
+<li>Stateful sets and zone failures</li>
+</ul>
+<h2 id="the-snapshot-api">The snapshot API</h2>
+<p>If your CSI driver supports snapshots, three object kinds appear. A <strong>VolumeSnapshotClass</strong> names the driver and its settings. A <strong>VolumeSnapshot</strong> is a request to snapshot one PersistentVolumeClaim. A <strong>VolumeSnapshotContent</strong> is the cluster scoped record of the real snapshot in the storage system. The snapshot controller and the external snapshotter sidecar make it work, and many managed clusters install them for you.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">snapshot.storage.k8s.io/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">VolumeSnapshot</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">db-before-upgrade</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">volumeSnapshotClassName:</span> <span class="hljs-string">csi-snapclass</span>
+  <span class="hljs-attr">source:</span>
+    <span class="hljs-attr">persistentVolumeClaimName:</span> <span class="hljs-string">data-db-0</span></code></pre></div>
+<h2 id="restoring">Restoring</h2>
+<p>You restore by creating a new PVC whose data source is the snapshot. The old volume is left alone, so you can compare, and then point the workload at the new one.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PersistentVolumeClaim</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">data-db-restored</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">accessModes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">ReadWriteOnce</span>
+  <span class="hljs-attr">resources:</span>
+    <span class="hljs-attr">requests:</span>
+      <span class="hljs-attr">storage:</span> <span class="hljs-string">50Gi</span>
+  <span class="hljs-attr">dataSource:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">db-before-upgrade</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">VolumeSnapshot</span>
+    <span class="hljs-attr">apiGroup:</span> <span class="hljs-string">snapshot.storage.k8s.io</span></code></pre></div>
+<p>The new volume must be at least as large as the snapshot, and normally uses the same storage class and zone constraints as the driver requires.</p>
+<h2 id="consistency">Consistency</h2>
+<p>A snapshot is taken at the block level at one moment. A database with data in memory or a half written page may be recoverable from that state, as it would be after a power cut, and that is called <strong>crash consistent</strong>. For <strong>application consistent</strong> snapshots, quiesce the application first, for example by using the database&#39;s backup mode or by flushing and locking, then snapshot, then release. Always test that the database starts from a restored snapshot.</p>
+<h2 id="snapshots-are-not-backups">Snapshots are not backups</h2>
+<p>Many drivers keep snapshots in the same storage system and failure domain as the volume. If the storage system, the account or the region is lost, the snapshots go with it. Treat snapshots as a fast local rollback, and keep a second copy somewhere else, using a backup tool, database level backups to object storage, or a cross region snapshot copy. Remember that deleting a volume claim may delete its snapshots depending on the deletion policy, so check the <strong>deletionPolicy</strong> on the class.</p>
+<h2 id="stateful-sets-and-zones">Stateful sets and zones</h2>
+<p>A StatefulSet gives each pod its own claim, and a volume in one zone cannot attach in another. A zone failure therefore needs either replicas in other zones with their own volumes, or a restore from a snapshot into a new volume in a healthy zone. Use topology aware volume binding so claims are created where the pod is scheduled, and spread replicas across zones.</p>
+<h2 id="retention-and-cost">Retention and cost</h2>
+<p>Snapshots are incremental on most platforms but they still cost money. Set a retention rule, such as 24 hourly and 14 daily copies, delete snapshots of removed environments, and tag them with the owner so they do not live forever.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Volume snapshots and stateful data</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-store" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">PersistentVolumeClaim</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">VolumeSnapshot</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">New PVC</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Offsite copy</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, PersistentVolumeClaim to VolumeSnapshot; 2, VolumeSnapshot to New PVC; 3, VolumeSnapshot to Offsite copy.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>PersistentVolumeClaim <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> The live volume.</dd><dd><span class="dg-k">If it fails or is weak:</span> Zone lost.</dd></div><div class="dg-item"><dt>VolumeSnapshot <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Point in time copy.</dd><dd><span class="dg-k">If it fails or is weak:</span> Same failure domain.</dd></div><div class="dg-item"><dt>New PVC <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Created from the snapshot.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong size or zone.</dd></div><div class="dg-item"><dt>Offsite copy <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Second location.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not configured.</dd></div></dl></figure>
+<h2 id="incident-snapshots-deleted-with-the-volume">Incident: Snapshots deleted with the volume</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A namespace was deleted by mistake, and the snapshots disappeared along with the volumes.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get volumesnapshotclass csi-snapclass -o jsonpath=<span class="hljs-string">&#x27;{.deletionPolicy}&#x27;</span></span><span class="ln out">Delete</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The class had a Delete policy, so removing the snapshot objects removed the real snapshots. The team created a second class with Retain for important data, added an offsite backup, and restricted who can delete namespaces.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Calling snapshots backups</li>
+<li>Not testing that the database starts from a restored volume</li>
+<li>Leaving deletionPolicy as Delete for critical data</li>
+<li>Ignoring the zone of the restored volume</li>
+<li>No retention rule</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-dr/volume-snapshots-and-stateful-data">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-dr">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../velero-backup-and-restore/">Previous: Velero backup and restore</a> <a href="../restore-drills-and-regional-failover/">Next: Restore drills and regional failover</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLO alerting: burn rates and Alertmanager design | Observability in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="Turn an SLO into multi-window burn rate alerts, route them with Alertmanager so the right people hear about the right problems, and cut alert noise. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/obs-deep/slo-alerting-burn-rates-and-alertmanager-design/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="SLO alerting: burn rates and Alertmanager design | Observability in depth">
+<meta property="og:description" content="Turn an SLO into multi-window burn rate alerts, route them with Alertmanager so the right people hear about the right problems, and cut alert noise. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/obs-deep/slo-alerting-burn-rates-and-alertmanager-design/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"SLO alerting: burn rates and Alertmanager design | Observability in depth","item":"https://marga.eknathalabs.com/skills/obs-deep/slo-alerting-burn-rates-and-alertmanager-design/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"SLO alerting: burn rates and Alertmanager design","description":"Turn an SLO into multi-window burn rate alerts, route them with Alertmanager so the right people hear about the right problems, and cut alert noise.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Observability in depth","url":"https://marga.eknathalabs.com/skills/obs-deep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability in depth</a></p><h1>SLO alerting: burn rates and Alertmanager design</h1><p class="lede">Turn an SLO into multi-window burn rate alerts, route them with Alertmanager so the right people hear about the right problems, and cut alert noise.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Alerts on raw thresholds either miss real trouble or wake people for nothing. Alerting on the speed at which an error budget is being spent fits what users feel and gives you something to decide on.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Error budgets and burn rate</li>
+<li>Multi-window, multi-burn-rate alerts</li>
+<li>Page versus ticket routing</li>
+<li>Alertmanager grouping, inhibition and silences</li>
+<li>Measuring alert quality</li>
+</ul>
+<h2 id="error-budget-and-burn-rate">Error budget and burn rate</h2>
+<p>A 99.9 percent monthly SLO leaves 0.1 percent of requests as budget. Burn rate is the speed of spending it: a burn rate of one uses exactly the whole budget in the month, and a burn rate of 14.4 uses it in about two days. Alerts on high burn rates catch real trouble early.</p>
+<h2 id="multiple-windows">Multiple windows</h2>
+<p>A fast alert uses a short window and a high burn rate, such as 14.4 over one hour and five minutes, and pages someone. A slow alert uses a lower burn rate such as 6 over six hours and also 3 over three days, and opens a ticket. Requiring both a long and a short window stops alerts that fire after an incident is over.</p>
+<h2 id="routing">Routing</h2>
+<p>Alertmanager routes by labels to receivers. Page only for symptoms users feel and that need action now. Send everything else to tickets or chat. Include a runbook link and the dashboard in every alert so the responder starts with context.</p>
+<h2 id="grouping-inhibition-and-silences">Grouping, inhibition and silences</h2>
+<p>Group alerts by service so one outage creates one notification. Use inhibition so a cluster down alert suppresses node level alerts. Use silences with an expiry for planned work, and record who created them and why.</p>
+<h2 id="alert-quality">Alert quality</h2>
+<p>Review each page: was it actionable, urgent and real? Track pages per week per on-call person and the share that needed no action. Delete or fix alerts that fail that review.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">SLO alerting: burn rates and Alertmanager design</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">SLI query</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Burn rate rules</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Alertmanager</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-external" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">On-call</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, SLI query to Burn rate rules; 2, Burn rate rules to Alertmanager; 3, Alertmanager to On-call.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>SLI query <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Error ratio.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong denominator.</dd></div><div class="dg-item"><dt>Burn rate rules <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Fast and slow windows.</dd><dd><span class="dg-k">If it fails or is weak:</span> Single window.</dd></div><div class="dg-item"><dt>Alertmanager <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Groups and routes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Bad routing.</dd></div><div class="dg-item"><dt>On-call <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Acts on pages.</dd><dd><span class="dg-k">If it fails or is weak:</span> Alert fatigue.</dd></div></dl></figure>
+<h2 id="incident-two-hundred-pages-from-one-outage">Incident: Two hundred pages from one outage</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A database failure triggered a separate page for every dependent service.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>amtool alert query --active | <span class="hljs-built_in">wc</span> -l</span><span class="ln out">214</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>amtool config routes show | <span class="hljs-built_in">head</span> -4</span><span class="ln out">Routing tree:</span><span class="ln out"> receiver: pager</span><span class="ln out"> group_by: [alertname instance]</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Grouping by instance meant every pod produced its own notification. Grouping by service, adding an inhibition rule from the database alert to dependent alerts and moving most conditions to ticket routes reduced the next incident to three pages.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Paging on causes such as CPU instead of user impact</li>
+<li>Using one short window that flaps</li>
+<li>No runbook link in the alert</li>
+<li>Grouping by instance so one outage floods people</li>
+<li>Silences with no expiry or owner</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/obs-deep/slo-alerting-burn-rates-and-alertmanager-design">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/obs-deep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scaling-prometheus-ha-federation-and-long-term-storage/">Previous: Scaling Prometheus: HA, federation and long-term storage</a> <a href="../logs-at-scale-loki-labels-and-retention/">Next: Logs at scale: Loki, labels and retention</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

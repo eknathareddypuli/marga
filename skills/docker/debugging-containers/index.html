@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging containers that will not start or keep dying | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read exit codes, logs and events, inspect a container's config, and get a shell inside a failing or minimal image without guessing. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/debugging-containers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging containers that will not start or keep dying | Docker and containers">
+<meta property="og:description" content="Read exit codes, logs and events, inspect a container's config, and get a shell inside a failing or minimal image without guessing. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/debugging-containers/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging containers that will not start or keep dying | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/debugging-containers/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging containers that will not start or keep dying","description":"Read exit codes, logs and events, inspect a container's config, and get a shell inside a failing or minimal image without guessing.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Debugging containers that will not start or keep dying</h1><p class="lede">Read exit codes, logs and events, inspect a container's config, and get a shell inside a failing or minimal image without guessing.</p><p class="small">9 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A container that exits straight away, restarts in a loop, or behaves differently from your laptop frustrates people because it leaves little behind. In fact Docker keeps a lot of evidence: the exit code, the last logs, the configuration it actually used, and events. This lesson shows where each piece lives.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Reading exit codes (0, 1, 125-127, 137, 139, 143)</li>
+<li>Using <code>logs</code>, <code>inspect</code>, <code>events</code>, <code>stats</code> and <code>exec</code></li>
+<li>Debugging images with no shell</li>
+<li>The usual causes of crash loops</li>
+</ul>
+<h2 id="start-with-the-facts">Start with the facts</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker ps -a --format <span class="hljs-string">&#x27;table {{.Names}}\t{{.Status}}&#x27;</span></span><span class="ln out">NAMES    STATUS</span><span class="ln out">shop     Restarting (137) 12 seconds ago</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker logs --<span class="hljs-built_in">tail</span> 50 --timestamps shop</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect shop --format <span class="hljs-string">&#x27;{{.State.ExitCode}} {{.State.OOMKilled}} {{.HostConfig.Memory}}&#x27;</span></span><span class="ln out">137 true 268435456</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Exit code</th>
+<th>Usual meaning</th>
+</tr>
+</thead><tbody><tr>
+<td>0</td>
+<td>Process finished normally</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Application error</td>
+</tr>
+<tr>
+<td>125</td>
+<td>Docker itself failed to run the command</td>
+</tr>
+<tr>
+<td>126, 127</td>
+<td>Command not executable, or not found</td>
+</tr>
+<tr>
+<td>137</td>
+<td>Killed (SIGKILL), often out of memory</td>
+</tr>
+<tr>
+<td>139</td>
+<td>Segmentation fault</td>
+</tr>
+<tr>
+<td>143</td>
+<td>Stopped by SIGTERM</td>
+</tr>
+</tbody></table></div>
+<p>Here 137 together with <code>OOMKilled true</code> and a 256 MB limit says the process used more memory than allowed.</p>
+<h2 id="get-inside">Get inside</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker <span class="hljs-built_in">exec</span> -it shop sh                       <span class="hljs-comment"># shell in a running container</span>
+docker run --<span class="hljs-built_in">rm</span> -it --entrypoint sh shop:1.4  <span class="hljs-comment"># shell in the image, skipping the failing entrypoint</span>
+docker <span class="hljs-built_in">cp</span> shop:/app/config.yml .              <span class="hljs-comment"># copy a file out to read it</span>
+docker diff shop                              <span class="hljs-comment"># what changed in the filesystem</span>
+docker stats --no-stream                      <span class="hljs-comment"># CPU and memory now</span>
+docker events --since 10m                     <span class="hljs-comment"># starts, dies, OOM and health events</span></code></pre></div>
+<p>For minimal images with no shell, attach a debug container that shares the target&#39;s namespaces:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker run --<span class="hljs-built_in">rm</span> -it --pid=container:shop --net=container:shop nicolaka/netshoot</code></pre></div>
+<h2 id="usual-causes-of-a-crash-loop">Usual causes of a crash loop</h2>
+<ul>
+<li>The main process exits (a script that ends, or a service that daemonises itself)</li>
+<li>A missing environment variable or config file</li>
+<li>A port already in use, or binding to <code>127.0.0.1</code> so published ports do not work</li>
+<li>The wrong user, so the app cannot write to a volume</li>
+<li>A health check that is too strict, so the orchestrator keeps killing a working container</li>
+</ul>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A container prints &quot;exec format error&quot; on start. What is the likely cause?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The image was built for a different CPU architecture, such as arm64 on an amd64 host.</p><p>Build with the matching platform or use a multi-architecture image (docker buildx build --platform linux/amd64,linux/arm64).</p></div></div>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">From a dead container to a cause</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="12.5" y1="50.0" x2="37.5" y2="83.3"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Exit code and state</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Logs</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Effective config</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Shell inside</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Fix the image or run options</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Exit code and state to Logs; 2, Exit code and state to Effective config; 3, Logs to Shell inside; 4, Effective config to Shell inside; 5, Shell inside to Fix the image or run options.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Exit code and state <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> docker ps -a and inspect give the code and whether it was OOM killed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looking only at the restart count hides why it exits.</dd></div><div class="dg-item"><dt>Logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> docker logs shows the last output with timestamps.</dd><dd><span class="dg-k">If it fails or is weak:</span> Applications that log to files inside the container leave nothing here.</dd></div><div class="dg-item"><dt>Effective config <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> inspect shows env, mounts, user, limits and command.</dd><dd><span class="dg-k">If it fails or is weak:</span> Assuming the image defaults still apply misses overrides.</dd></div><div class="dg-item"><dt>Shell inside <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> exec or run --entrypoint sh lets you test files and commands.</dd><dd><span class="dg-k">If it fails or is weak:</span> Minimal images lack a shell; use a debug container.</dd></div><div class="dg-item"><dt>Fix the image or run options <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Change the cause, rebuild, and re-run with the same flags.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixing only in a running container is lost on the next start.</dd></div></dl></figure>
+<h2 id="incident-the-container-that-restarted-every-minute">Incident: the container that restarted every minute</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new image is released and the service restarts about once a minute. Logs show nothing unusual before each restart.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker inspect api --format <span class="hljs-string">&#x27;{{.State.OOMKilled}} {{.HostConfig.Memory}}&#x27;</span></span><span class="ln out">true 536870912</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker stats --no-stream api</span><span class="ln out">NAME   CPU %   MEM USAGE / LIMIT</span><span class="ln out">api    3.1%    508MiB / 512MiB</span></code></pre></div>
+<p>A new cache library kept results without a size limit. Memory grew until the 512 MB limit killed the process with code 137. The team bounded the cache, raised the limit with measured headroom, and added a memory alert.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running <code>docker logs</code> once, seeing nothing, and giving up (check the exit code and events)</li>
+<li>Debugging in a running container and forgetting to put the fix into the image</li>
+<li>Using <code>latest</code> tags, so nobody knows which image is running</li>
+<li>Treating a restart policy as a fix</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/debugging-containers">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../running-containers-in-production/">Previous: Running containers in production</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

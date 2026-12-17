@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuildKit, build caching and multi-architecture images | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Make image builds fast and repeatable with layer ordering, BuildKit cache mounts, secrets that do not leak into layers, remote caches and images that run on both amd64 and arm64. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/buildkit-caching-and-multi-arch/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="BuildKit, build caching and multi-architecture images | Docker and containers">
+<meta property="og:description" content="Make image builds fast and repeatable with layer ordering, BuildKit cache mounts, secrets that do not leak into layers, remote caches and images that run on both amd64 and arm64. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/buildkit-caching-and-multi-arch/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"BuildKit, build caching and multi-architecture images | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/buildkit-caching-and-multi-arch/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"BuildKit, build caching and multi-architecture images","description":"Make image builds fast and repeatable with layer ordering, BuildKit cache mounts, secrets that do not leak into layers, remote caches and images that run on both amd64 and arm64.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>BuildKit, build caching and multi-architecture images</h1><p class="lede">Make image builds fast and repeatable with layer ordering, BuildKit cache mounts, secrets that do not leak into layers, remote caches and images that run on both amd64 and arm64.</p><p class="small">12 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A slow image build slows every developer and every pipeline run. A careless one leaks secrets into layers or produces an image that cannot run on the machine where it is deployed. BuildKit, the modern build engine, gives you precise control over caching, secrets and target platforms.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How layer caching works and how to order instructions</li>
+<li>Cache mounts for package managers</li>
+<li>Build secrets and SSH forwarding without leaking into layers</li>
+<li>Sharing cache between pipeline runs</li>
+<li>Building for amd64 and arm64 with <code>buildx</code></li>
+</ul>
+<h2 id="how-the-cache-works">How the cache works</h2>
+<p>Each instruction in a Dockerfile creates a layer. If the instruction and everything before it are unchanged, the layer comes from cache. As soon as one layer changes, all following layers are rebuilt. So order instructions from least to most frequently changing:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># syntax=docker/dockerfile:1</span>
+<span class="hljs-keyword">FROM</span> python:<span class="hljs-number">3.12</span>-slim AS build
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /app</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> requirements.txt .                      <span class="hljs-comment"># changes rarely</span></span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> --mount=<span class="hljs-built_in">type</span>=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir -r requirements.txt</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> . .                                      <span class="hljs-comment"># changes on every commit</span></span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> python -m compileall .</span></code></pre></div>
+<p>Copying the dependency list first means a code change does not reinstall the dependencies. A <code>.dockerignore</code> file keeps unrelated changes (test output, local files) from invalidating the <code>COPY . .</code> layer.</p>
+<h2 id="cache-mounts">Cache mounts</h2>
+<p><code>RUN --mount=type=cache</code> keeps a directory (pip, npm, apt, Go build cache) between builds without storing it in the image. Builds become much faster, and the image stays small.</p>
+<h2 id="secrets">Secrets</h2>
+<p>Never use <code>ARG</code> or <code>ENV</code> for a secret, or <code>COPY</code> a credentials file: they stay in image layers and history. Use a build secret, which is mounted only during one <code>RUN</code>:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">FROM</span> node:<span class="hljs-number">24</span>-slim
+<span class="hljs-keyword">RUN</span><span class="language-bash"> --mount=<span class="hljs-built_in">type</span>=secret,<span class="hljs-built_in">id</span>=npmrc,target=/root/.npmrc npm ci</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker build --secret <span class="hljs-built_in">id</span>=npmrc,src=<span class="hljs-variable">$HOME</span>/.npmrc -t shop:1.0 .
+docker <span class="hljs-built_in">history</span> --no-trunc shop:1.0 | grep -i npmrc || <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;not in history&quot;</span></code></pre></div>
+<p>For private repositories use <code>--mount=type=ssh</code> and <code>--ssh default</code> so the key never enters the image.</p>
+<h2 id="cache-in-pipelines">Cache in pipelines</h2>
+<p>Pipeline runners start clean, so local layer cache is empty. Export and import the cache:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker buildx build \
+  --cache-from <span class="hljs-built_in">type</span>=registry,ref=registry.example.com/shop:buildcache \
+  --cache-to   <span class="hljs-built_in">type</span>=registry,ref=registry.example.com/shop:buildcache,mode=max \
+  -t registry.example.com/shop:1.4.2 --push .</code></pre></div>
+<h2 id="multi-architecture-images">Multi-architecture images</h2>
+<p>Teams now run on both amd64 servers and arm64 machines (developer laptops, cloud processors that cost less). An image built for one fails on the other with &quot;exec format error&quot;. Build a manifest list covering both:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker buildx create --use
+docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/shop:1.4.2 --push .
+docker buildx imagetools inspect registry.example.com/shop:1.4.2   <span class="hljs-comment"># shows each platform</span></code></pre></div>
+<p>Compile inside the build for the target (for example <code>GOARCH=$TARGETARCH</code>), and test the arm64 image, not only that it builds. Emulation with QEMU works but is slow, so use native builders when you can.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You move `COPY . .` above `RUN pip install -r requirements.txt`. What happens to build times?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Every code change invalidates the cache before the install step, so dependencies are reinstalled on every build.</p><p>Put the files that change least first.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How BuildKit, build caching and multi-architecture... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">How the cache works</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cache mounts</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Secrets</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-queue" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cache in pipelines</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Multi-architecture images</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, How the cache works to Cache mounts; 2, Cache mounts to Secrets; 3, Secrets to Cache in pipelines; 4, Cache in pipelines to Multi-architecture images.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>How the cache works <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Each instruction in a Dockerfile creates a layer.</dd><dd><span class="dg-k">If it fails or is weak:</span> COPY . . before dependency installation.</dd></div><div class="dg-item"><dt>Cache mounts <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> RUN --mount=type=cache keeps a directory (pip, npm, apt, Go build cache) between builds without storing it in the image.</dd><dd><span class="dg-k">If it fails or is weak:</span> Publishing a single-architecture image to mixed fleets.</dd></div><div class="dg-item"><dt>Secrets <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Never use ARG or ENV for a secret, or COPY a credentials file: they stay in image layers and history.</dd><dd><span class="dg-k">If it fails or is weak:</span> Secrets in ARG, ENV or files copied into layers.</dd></div><div class="dg-item"><dt>Cache in pipelines <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Pipeline runners start clean, so local layer cache is empty.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Multi-architecture images <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Teams now run on both amd64 servers and arm64 machines (developer laptops, cloud processors that cost less).</dd><dd><span class="dg-k">If it fails or is weak:</span> An image built for one fails on the other with &quot;exec format error&quot;.</dd></div></dl></figure>
+<h2 id="incident-the-token-in-the-layer">Incident: the token in the layer</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A security scan finds a package registry token in a public image, though the Dockerfile&#39;s last line removes the file.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker <span class="hljs-built_in">history</span> --no-trunc shop:0.9 | grep -i NPM_TOKEN</span><span class="ln out"> ARG NPM_TOKEN=npm_xxxxxxxxxxxxxxxxxxxxxxxxxxxx</span></code></pre></div>
+<p>The token was passed as a build argument and a <code>RUN rm</code> in a later layer does not remove earlier layers. The team revoked the token, rebuilt with a build secret, scanned the history in CI, and added a rule against <code>ARG</code> names that contain TOKEN or KEY.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><code>COPY . .</code> before dependency installation</li>
+<li>Secrets in <code>ARG</code>, <code>ENV</code> or files copied into layers</li>
+<li>No <code>.dockerignore</code></li>
+<li>Publishing a single-architecture image to mixed fleets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/buildkit-caching-and-multi-arch">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../security-and-troubleshooting/">Previous: Container security and troubleshooting</a> <a href="../container-logging-and-resource-limits/">Next: Container logging, health checks and resource limits</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

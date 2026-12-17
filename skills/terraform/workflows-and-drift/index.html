@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team workflows, drift and testing | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Run Terraform safely in a pipeline with reviewed plans, detect and resolve drift, and add automated checks before apply. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/workflows-and-drift/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Team workflows, drift and testing | Terraform and infrastructure as code">
+<meta property="og:description" content="Run Terraform safely in a pipeline with reviewed plans, detect and resolve drift, and add automated checks before apply. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/workflows-and-drift/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Team workflows, drift and testing | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/workflows-and-drift/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Team workflows, drift and testing","description":"Run Terraform safely in a pipeline with reviewed plans, detect and resolve drift, and add automated checks before apply.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Team workflows, drift and testing</h1><p class="lede">Run Terraform safely in a pipeline with reviewed plans, detect and resolve drift, and add automated checks before apply.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Running <code>terraform apply</code> from a laptop works until the second engineer joins. Then you need a shared workflow: changes reviewed before they run, one place where applies happen, and a way to notice when reality has wandered away from the code.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A pipeline pattern for plan and apply</li>
+<li>Detecting and handling drift</li>
+<li>Static checks and tests before apply</li>
+<li>Safe handling of destructive changes</li>
+</ul>
+<h2 id="the-pipeline-pattern">The pipeline pattern</h2>
+<ol>
+<li>A change is proposed and a pipeline runs <code>fmt -check</code>, <code>validate</code> and security checks.</li>
+<li>The pipeline runs <code>plan</code> and posts the result for review.</li>
+<li>A human approves the plan and the code together.</li>
+<li>After approval, the pipeline runs <code>apply</code> with the <strong>saved</strong> plan, from a single controlled environment.</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">terraform <span class="hljs-built_in">fmt</span> -check -recursive
+terraform init -input=<span class="hljs-literal">false</span>
+terraform validate
+terraform plan -input=<span class="hljs-literal">false</span> -out=tfplan
+<span class="hljs-comment"># review step happens here</span>
+terraform apply -input=<span class="hljs-literal">false</span> tfplan</code></pre></div>
+<p>The pipeline should authenticate with short-lived credentials (a role assumed through the CI system&#39;s identity federation) and not long-lived keys stored as variables. Give plan jobs read-only permission and apply jobs the write permission, so a plan on an untrusted change cannot modify anything.</p>
+<h2 id="drift">Drift</h2>
+<p><strong>Drift</strong> means the real infrastructure no longer matches the code. It happens when someone changes something in the console, when another tool modifies a resource, or when a cloud service changes a default.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform plan -detailed-exitcode</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> $?</span><span class="ln out">2</span></code></pre></div>
+<p>With <code>-detailed-exitcode</code>, the exit status is <code>0</code> for no changes, <code>1</code> for an error, and <code>2</code> when changes are present. Run this on a schedule for each environment and alert on <code>2</code> where nothing was supposed to change. When you find drift, decide which side is right:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Situation</th>
+<th>Action</th>
+</tr>
+</thead><tbody><tr>
+<td>The manual change was a mistake</td>
+<td><code>apply</code> to put the real resource back to the code</td>
+</tr>
+<tr>
+<td>The manual change was needed</td>
+<td>Update the code to match, then confirm <code>plan</code> is clean</td>
+</tr>
+<tr>
+<td>The attribute is managed elsewhere (an autoscaler changes the count)</td>
+<td>Add <code>lifecycle { ignore_changes = [...] }</code> for that field only</td>
+</tr>
+</tbody></table></div>
+<p><code>terraform apply -refresh-only</code> updates state to match reality without changing infrastructure, useful when you want to record a change that is already correct.</p>
+<h2 id="checks-before-apply">Checks before apply</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Check</th>
+<th>Catches</th>
+</tr>
+</thead><tbody><tr>
+<td><code>terraform fmt -check</code></td>
+<td>Style inconsistencies</td>
+</tr>
+<tr>
+<td><code>terraform validate</code></td>
+<td>Syntax and reference errors</td>
+</tr>
+<tr>
+<td><code>tflint</code></td>
+<td>Provider-specific mistakes such as invalid instance types</td>
+</tr>
+<tr>
+<td><code>trivy config .</code> or <code>checkov</code></td>
+<td>Insecure settings such as open security groups and unencrypted storage</td>
+</tr>
+<tr>
+<td><code>terraform test</code></td>
+<td>Behaviour of modules against assertions you write</td>
+</tr>
+<tr>
+<td>Policy checks (for example OPA)</td>
+<td>Organization rules, such as required tags</td>
+</tr>
+</tbody></table></div>
+<p>A minimal native test file:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># tests/bucket.tftest.hcl</span>
+run <span class="hljs-string">&quot;bucket_is_private&quot;</span> {
+<span class="hljs-attr">  command</span> = plan
+
+  variables {
+<span class="hljs-attr">    name</span> = <span class="hljs-string">&quot;test-site&quot;</span>
+  }
+
+  assert {
+<span class="hljs-attr">    condition</span>     = aws_s3_bucket_public_access_block.site.block_public_acls == <span class="hljs-literal">true</span>
+<span class="hljs-attr">    error_message</span> = <span class="hljs-string">&quot;Public ACLs must be blocked.&quot;</span>
+  }
+}</code></pre></div>
+<h2 id="destructive-changes">Destructive changes</h2>
+<p>Treat these as separate, deliberate changes: replacing databases, deleting storage, and changing network ranges. Use <code>prevent_destroy</code>, take backups or snapshots first, apply in a quiet period, and confirm the plan lists exactly the resources you expect. For zero-downtime replacement of stateless resources, <code>create_before_destroy</code> builds the new one first.</p>
+<h2 id="incident-scheduled-plan-shows-unexpected-changes">Incident: scheduled plan shows unexpected changes</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Your nightly drift check exits with <code>2</code> and the plan wants to remove a security group rule that nobody in the team touched.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">  # aws_security_group.web will be updated in-place</span><span class="ln out">  ~ resource &quot;aws_security_group&quot; &quot;web&quot; {</span><span class="ln out">      ~ ingress = [</span><span class="ln out">          - {</span><span class="ln out">              - cidr_blocks = [&quot;203.0.113.10/32&quot;]</span><span class="ln out">              - description = &quot;temp debug access&quot;</span><span class="ln out">              - from_port   = 22</span></code></pre></div>
+<p>Someone added an SSH rule in the console during an investigation. The drift check found it. Do not just apply and move on. Ask who added it and why, since an incident may still be in progress. If the access is no longer needed, apply to remove it, which restores the intended state and closes an unreviewed hole. If it is needed, add it to the code through a reviewed change. Then reduce future console edits: restrict write permission in the console to a break-glass role, and make that role&#39;s use alert the team.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A safe infrastructure change</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="87.5" y1="50.0" x2="62.5" y2="83.3"/><line x1="62.5" y1="83.3" x2="12.5" y2="50.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pull request</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Plan</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Review</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Apply</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Drift check</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Pull request to Plan; 2, Plan to Review; 3, Review to Apply; 4, Apply to Drift check; 5, Drift check to Pull request.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pull request <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Code change and a plan comment.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without a plan, reviewers guess.</dd></div><div class="dg-item"><dt>Plan <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Shows adds, changes and destroys.</dd><dd><span class="dg-k">If it fails or is weak:</span> A destroy of a database must stop everything.</dd></div><div class="dg-item"><dt>Review <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A person checks the plan, not only the code.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rubber-stamping misses surprises.</dd></div><div class="dg-item"><dt>Apply <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Applies the saved plan from the pipeline.</dd><dd><span class="dg-k">If it fails or is weak:</span> Applying from a laptop skips audit and locking.</dd></div><div class="dg-item"><dt>Drift check <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A scheduled plan finds manual changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unnoticed drift makes the next apply risky.</dd></div></dl></figure>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> Production drifted from the code; run apply to fix it now.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>terraform apply -auto-approve</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>Apply complete! Resources: 3 added, 2 changed, 4 destroyed.</code></pre><p class="wp-why"><strong>Why it fails.</strong> Auto-approve skips the review of the plan. Four resources were destroyed, and nobody checked whether they held data. Drift may also have been a deliberate emergency change.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>terraform plan -out=tf.plan
+terraform show tf.plan | less
+# review destroy lines, then
+terraform apply tf.plan</code></pre><p>Always read the plan, apply the saved plan, and decide for each drift whether to change the code or revert the resource.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Applying a fresh plan that differs from the one reviewed</li>
+<li>Long-lived cloud keys stored in CI</li>
+<li>Never checking for drift</li>
+<li>Disabling a failing security check instead of fixing the finding</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/workflows-and-drift">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../aws-and-azure-end-to-end/">Previous: End to end: a web stack on AWS and on Azure</a> <a href="../testing-terraform/">Next: Testing Terraform code</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

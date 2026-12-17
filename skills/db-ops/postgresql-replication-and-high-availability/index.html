@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PostgreSQL replication and high availability | Database operations in production | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand streaming replication, synchronous and asynchronous trade-offs, failover tools such as Patroni, and how to avoid split brain and data loss. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/db-ops/postgresql-replication-and-high-availability/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="PostgreSQL replication and high availability | Database operations in production">
+<meta property="og:description" content="Understand streaming replication, synchronous and asynchronous trade-offs, failover tools such as Patroni, and how to avoid split brain and data loss. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/db-ops/postgresql-replication-and-high-availability/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"PostgreSQL replication and high availability | Database operations in production","item":"https://marga.eknathalabs.com/skills/db-ops/postgresql-replication-and-high-availability/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"PostgreSQL replication and high availability","description":"Understand streaming replication, synchronous and asynchronous trade-offs, failover tools such as Patroni, and how to avoid split brain and data loss.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Database operations in production","url":"https://marga.eknathalabs.com/skills/db-ops/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Database operations in production</a></p><h1>PostgreSQL replication and high availability</h1><p class="lede">Understand streaming replication, synchronous and asynchronous trade-offs, failover tools such as Patroni, and how to avoid split brain and data loss.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A single database server is a single point of failure. Replication keeps copies, and a failover process promotes one when the primary dies. The hard part is doing it without losing data or ending up with two primaries.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Write ahead log and streaming replication</li>
+<li>Asynchronous versus synchronous replication</li>
+<li>Replication lag and what it means for reads</li>
+<li>Automatic failover with Patroni and a consensus store</li>
+<li>Split brain, fencing and promotion safety</li>
+</ul>
+<h2 id="wal-and-streaming">WAL and streaming</h2>
+<p>PostgreSQL writes every change to the write ahead log first. A standby connects to the primary and replays that log continuously. The standby is a read only copy that can serve queries and take over. Replication slots keep the log until each standby has received it, but a stuck standby can fill the primary disk with retained log.</p>
+<h2 id="asynchronous-or-synchronous">Asynchronous or synchronous</h2>
+<p>In asynchronous replication the primary commits without waiting, so it is fast but a crash can lose the last few transactions. Synchronous replication waits for at least one standby, which avoids loss but adds latency and can block writes if the standby is gone. Quorum settings such as <code>ANY 1 (s1, s2)</code> give a compromise.</p>
+<h2 id="lag">Lag</h2>
+<p>Replication lag is the delay between the primary and a standby. Measure it in bytes and in seconds. Reads from a lagging standby can return old data, so route read your writes queries to the primary or wait for a log position. Alert on lag before it becomes minutes.</p>
+<h2 id="automatic-failover">Automatic failover</h2>
+<p>Patroni runs next to each PostgreSQL instance and keeps a leader key in a consensus store such as etcd. If the leader key expires, the healthiest standby is promoted and the others follow it. Applications connect through a proxy or a virtual address that points to the current leader.</p>
+<h2 id="split-brain-and-fencing">Split brain and fencing</h2>
+<p>Split brain means two nodes both accept writes. Prevent it with a consensus store, a watchdog that restarts a node that cannot reach it and a proxy that checks the role. After a failover, the old primary must not rejoin as primary: it needs to be rewound or rebuilt from the new one.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">PostgreSQL replication and high availability</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-external" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Application</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-store" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Primary</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-store" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Standby</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Consensus store</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Application to Primary; 2, Primary to Standby; 3, Standby to Consensus store.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Application <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Writes and reads.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hard coded host.</dd></div><div class="dg-item"><dt>Primary <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Accepts writes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Crash.</dd></div><div class="dg-item"><dt>Standby <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Replays WAL.</dd><dd><span class="dg-k">If it fails or is weak:</span> Lag.</dd></div><div class="dg-item"><dt>Consensus store <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Holds the leader key.</dd><dd><span class="dg-k">If it fails or is weak:</span> Quorum lost.</dd></div></dl></figure>
+<h2 id="incident-a-primary-that-filled-its-disk-with-retained-logs">Incident: A primary that filled its disk with retained logs</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A forgotten replica made the primary retain WAL until the disk was full.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>psql -c <span class="hljs-string">&quot;select slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) as retained from pg_replication_slots&quot;</span></span><span class="ln out"> slot_name | active | retained</span><span class="ln out"> old_rep_2 | f      | 412 GB</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>A standby decommissioned weeks earlier still had a replication slot, so the primary kept every log segment since then. Dropping the slot freed the space, and the team added an alert on retained WAL per slot and a step in the decommission checklist.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Forgotten replication slots</li>
+<li>Synchronous replication with a single standby</li>
+<li>No fencing of the old primary</li>
+<li>Reading from standbys without considering lag</li>
+<li>Failover never tested</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/db-ops/postgresql-replication-and-high-availability">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/db-ops">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../backups-pitr-and-restore-testing/">Next: Backups, point in time recovery and restore testing</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

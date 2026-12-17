@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Containers and images | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand what a container really is, how image layers work, and why pinning image versions prevents &quot;it works on my machine&quot;. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/containers-and-images/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Containers and images | Docker and containers">
+<meta property="og:description" content="Understand what a container really is, how image layers work, and why pinning image versions prevents &quot;it works on my machine&quot;. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/containers-and-images/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Containers and images | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/containers-and-images/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Containers and images","description":"Understand what a container really is, how image layers work, and why pinning image versions prevents \"it works on my machine\".","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Containers and images</h1><p class="lede">Understand what a container really is, how image layers work, and why pinning image versions prevents &quot;it works on my machine&quot;.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A feature works on a developer&#39;s laptop, passes staging, and breaks in production. The code is identical. The difference is the environment: a different library version, a different base operating system, a different setting. Containers exist to remove that difference by shipping the application together with everything it needs.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What a container is and how it differs from a virtual machine</li>
+<li>How images are built from layers</li>
+<li>The everyday <code>docker</code> commands</li>
+<li>Why floating tags such as <code>latest</code> cause surprises</li>
+</ul>
+<h2 id="a-container-is-an-isolated-process">A container is an isolated process</h2>
+<p>A container is <strong>not</strong> a small virtual machine. It is an ordinary Linux process that the kernel has isolated using two features:</p>
+<ul>
+<li><strong>Namespaces</strong> give the process its own view of processes, network, mounts and hostname.</li>
+<li><strong>cgroups</strong> limit how much CPU, memory and I/O it can use.</li>
+</ul>
+<p>Because containers share the host&#39;s kernel, they start in well under a second and use far less memory than a VM, which runs a full operating system on virtual hardware. The trade-off is weaker isolation: a kernel flaw can affect every container on the host, so security settings matter (see the last lesson in this module).</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th></th>
+<th>Virtual machine</th>
+<th>Container</th>
+</tr>
+</thead><tbody><tr>
+<td>Includes</td>
+<td>Guest operating system and kernel</td>
+<td>Application and its libraries</td>
+</tr>
+<tr>
+<td>Start time</td>
+<td>Seconds to minutes</td>
+<td>Milliseconds to seconds</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>Strong, hardware level</td>
+<td>Process level, shared kernel</td>
+</tr>
+<tr>
+<td>Typical size</td>
+<td>Gigabytes</td>
+<td>Megabytes to a few hundred megabytes</td>
+</tr>
+</tbody></table></div>
+<h2 id="images-and-layers">Images and layers</h2>
+<p>An <strong>image</strong> is a read-only template. It is built from <strong>layers</strong>, where each instruction in a Dockerfile adds a layer on top of the last. A running <strong>container</strong> is an image plus a thin writable layer. When the container is removed, that writable layer disappears.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker pull nginx:1.27</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker <span class="hljs-built_in">history</span> nginx:1.27 | <span class="hljs-built_in">head</span> -4</span><span class="ln out">IMAGE          CREATED       CREATED BY                                      SIZE</span><span class="ln out">a1b2c3d4e5f6   2 weeks ago   CMD [&quot;nginx&quot; &quot;-g&quot; &quot;daemon off;&quot;]                0B</span><span class="ln out">&lt;missing&gt;      2 weeks ago   EXPOSE map[80/tcp:{}]                           0B</span><span class="ln out">&lt;missing&gt;      2 weeks ago   COPY docker-entrypoint.sh / # buildkit          4.62kB</span></code></pre></div>
+<p>This is sample output; IDs and dates will differ. Layers are cached and shared. If ten images start from the same base, the base is stored once on disk, which is why pulls are fast after the first.</p>
+<h2 id="everyday-commands">Everyday commands</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name web -p 8080:80 nginx:1.27</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker ps</span><span class="ln out">CONTAINER ID   IMAGE        COMMAND                  STATUS         PORTS                  NAMES</span><span class="ln out">7f3a9c1b2d4e   nginx:1.27   &quot;/docker-entrypoint.…&quot;   Up 5 seconds   0.0.0.0:8080-&gt;80/tcp   web</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI http://localhost:8080 | <span class="hljs-built_in">head</span> -1</span><span class="ln out">HTTP/1.1 200 OK</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker logs --<span class="hljs-built_in">tail</span> 3 web</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker <span class="hljs-built_in">exec</span> -it web sh</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker stop web &amp;&amp; docker <span class="hljs-built_in">rm</span> web</span></code></pre></div>
+<p><code>-d</code> runs in the background, <code>--name</code> gives the container a readable name, and <code>-p 8080:80</code> publishes container port 80 on host port 8080. <code>docker exec</code> starts an extra process <strong>inside</strong> a running container, which is your debugging shell. <code>docker rm</code> deletes the container and its writable layer. Add <code>--rm</code> to <code>docker run</code> for throwaway containers that clean up after themselves.</p>
+<h2 id="tags-are-labels-not-versions">Tags are labels, not versions</h2>
+<p>An image reference has a repository, a <strong>tag</strong> and optionally a <strong>digest</strong>: <code>nginx:1.27</code> or <code>nginx@sha256:...</code>. A tag is a movable label. The publisher can point <code>latest</code> or even <code>1.27</code> at a new image at any time. A digest identifies exact content and never changes.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Reference</th>
+<th>Behaviour</th>
+</tr>
+</thead><tbody><tr>
+<td><code>myapp:latest</code></td>
+<td>Whatever was pushed most recently, which can differ per host</td>
+</tr>
+<tr>
+<td><code>myapp:1.8.2</code></td>
+<td>A specific release, usually stable but still movable</td>
+</tr>
+<tr>
+<td><code>myapp@sha256:9b2...</code></td>
+<td>Exact bytes, immutable</td>
+</tr>
+</tbody></table></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Containers and images fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A container is an isolated process</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Images and layers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Everyday commands</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Tags are labels, not versions</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A container is an isolated process to Images and layers; 2, Images and layers to Everyday commands; 3, Everyday commands to Tags are labels, not versions.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A container is an isolated process <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A container is not a small virtual machine.</dd><dd><span class="dg-k">If it fails or is weak:</span> Storing important data in the container's writable layer, which is lost on docker rm.</dd></div><div class="dg-item"><dt>Images and layers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An image is a read-only template. It is built from layers, where each instruction in a Dockerfile adds a layer on top of the last.</dd><dd><span class="dg-k">If it fails or is weak:</span> Treating a container like a VM: logging in to change things by hand instead of rebuilding the image.</dd></div><div class="dg-item"><dt>Everyday commands <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> -d runs in the background, --name gives the container a readable name, and -p 8080:80 publishes container port 80 on host port 8080.</dd><dd><span class="dg-k">If it fails or is weak:</span> Publishing ports you do not need to the whole network.</dd></div><div class="dg-item"><dt>Tags are labels, not versions <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An image reference has a repository, a tag and optionally a digest: nginx:1.27 or nginx@sha256:....</dd><dd><span class="dg-k">If it fails or is weak:</span> Using latest in production.</dd></div></dl></figure>
+<h2 id="incident-two-servers-run-different-code-from-the-same-tag">Incident: two servers run different code from the same tag</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Production runs <code>myapp:latest</code> on three hosts. After a release, one host serves the new behaviour and two serve the old, and nobody changed the deploy command.</p>
+</aside>
+<p><code>latest</code> was moved by a build on Monday. <code>docker run</code> and <code>docker compose up</code> reuse an image already stored on the host and only pull when it is missing. Hosts that had pulled <code>latest</code> before Monday kept the old image. Compare what each host actually runs:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker image inspect myapp:latest --format <span class="hljs-string">&#x27;{{.Id}} {{index .RepoDigests 0}}&#x27;</span></span><span class="ln out">sha256:3c1e... myapp@sha256:8f2a...</span></code></pre></div>
+<p>The digests differ between hosts, which proves it. The cure is to deploy by an immutable reference:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">docker pull registry.example.com/myapp:1.8.2
+docker run -d --name myapp registry.example.com/myapp:1.8.2</code></pre></div>
+<p>Have your pipeline tag each build with a version or commit identifier, deploy by that tag (or digest), and treat <code>latest</code> as a convenience for local experiments only. Rollback becomes trivial: run the previous tag.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using <code>latest</code> in production</li>
+<li>Storing important data in the container&#39;s writable layer, which is lost on <code>docker rm</code></li>
+<li>Treating a container like a VM: logging in to change things by hand instead of rebuilding the image</li>
+<li>Publishing ports you do not need to the whole network</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/containers-and-images">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../writing-dockerfiles/">Next: Writing good Dockerfiles</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

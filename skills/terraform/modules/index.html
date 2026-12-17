@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modules and project structure | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Package reusable infrastructure as modules with clear inputs and outputs, version them, and lay out environments so changes stay isolated. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/modules/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Modules and project structure | Terraform and infrastructure as code">
+<meta property="og:description" content="Package reusable infrastructure as modules with clear inputs and outputs, version them, and lay out environments so changes stay isolated. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/modules/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Modules and project structure | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/modules/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Modules and project structure","description":"Package reusable infrastructure as modules with clear inputs and outputs, version them, and lay out environments so changes stay isolated.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Modules and project structure</h1><p class="lede">Package reusable infrastructure as modules with clear inputs and outputs, version them, and lay out environments so changes stay isolated.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>By the third environment you are copying the same hundred lines of network code and fixing the same bug in three places. A <strong>module</strong> is a folder of Terraform files used as a single building block. Every configuration is already a module (the &quot;root&quot; module). The skill is deciding what to extract and how to keep it clean.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How to write and call a module</li>
+<li>Good interfaces: inputs, outputs and sensible defaults</li>
+<li>Versioning and sourcing modules</li>
+<li>A directory layout for several environments</li>
+</ul>
+<h2 id="a-module">A module</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">modules/
+  static-site/
+    main.tf
+    variables.tf
+    outputs.tf</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># modules/static-site/variables.tf</span>
+<span class="hljs-keyword">variable</span> <span class="hljs-string">&quot;name&quot;</span> {
+<span class="hljs-attr">  type</span>        = string
+<span class="hljs-attr">  description</span> = <span class="hljs-string">&quot;Prefix for all resource names&quot;</span>
+}
+
+<span class="hljs-keyword">variable</span> <span class="hljs-string">&quot;tags&quot;</span> {
+<span class="hljs-attr">  type</span>    = map(string)
+<span class="hljs-attr">  default</span> = {}
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># modules/static-site/main.tf</span>
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_s3_bucket&quot;</span> <span class="hljs-string">&quot;site&quot;</span> {
+<span class="hljs-attr">  bucket</span> = <span class="hljs-string">&quot;${var.name}-site&quot;</span>
+<span class="hljs-attr">  tags</span>   = <span class="hljs-built_in">var</span>.tags
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_s3_bucket_public_access_block&quot;</span> <span class="hljs-string">&quot;site&quot;</span> {
+<span class="hljs-attr">  bucket</span>                  = aws_s3_bucket.site.id
+<span class="hljs-attr">  block_public_acls</span>       = <span class="hljs-literal">true</span>
+<span class="hljs-attr">  block_public_policy</span>     = <span class="hljs-literal">true</span>
+<span class="hljs-attr">  ignore_public_acls</span>      = <span class="hljs-literal">true</span>
+<span class="hljs-attr">  restrict_public_buckets</span> = <span class="hljs-literal">true</span>
+}</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># modules/static-site/outputs.tf</span>
+<span class="hljs-keyword">output</span> <span class="hljs-string">&quot;bucket_name&quot;</span> {
+<span class="hljs-attr">  value</span> = aws_s3_bucket.site.bucket
+}</code></pre></div>
+<p>Calling it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">module</span> <span class="hljs-string">&quot;marketing&quot;</span> {
+<span class="hljs-attr">  source</span> = <span class="hljs-string">&quot;../../modules/static-site&quot;</span>
+<span class="hljs-attr">
+  name</span> = <span class="hljs-string">&quot;marketing-prod&quot;</span>
+<span class="hljs-attr">  tags</span> = { Owner = <span class="hljs-string">&quot;web&quot;</span> }
+}
+
+<span class="hljs-keyword">output</span> <span class="hljs-string">&quot;marketing_bucket&quot;</span> {
+<span class="hljs-attr">  value</span> = <span class="hljs-keyword">module</span>.marketing.bucket_name
+}</code></pre></div>
+<p>After adding a module call, run <code>terraform init</code> again so Terraform can load it. A module can only be read through its <strong>outputs</strong>; callers cannot reach resources inside it directly.</p>
+<h2 id="designing-a-good-module">Designing a good module</h2>
+<ul>
+<li><strong>Small, clear purpose.</strong> &quot;A VPC with subnets&quot; is a module. &quot;Everything for our company&quot; is not.</li>
+<li><strong>Few required inputs, safe defaults.</strong> The secure choice should be the default.</li>
+<li><strong>Typed and described variables.</strong> The interface is the documentation.</li>
+<li><strong>Useful outputs.</strong> Return IDs and names that callers need to connect other things.</li>
+<li><strong>No provider configuration inside.</strong> Let the caller configure providers, so the module works in any account or region.</li>
+<li><strong>Do not wrap a single resource without adding value.</strong> A module that just renames one resource&#39;s arguments adds complexity only.</li>
+</ul>
+<h2 id="versions-and-sources">Versions and sources</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Source</th>
+<th>Example</th>
+<th>Use</th>
+</tr>
+</thead><tbody><tr>
+<td>Local path</td>
+<td><code>source = &quot;../../modules/vpc&quot;</code></td>
+<td>Same repository, changes together</td>
+</tr>
+<tr>
+<td>Registry</td>
+<td><code>source = &quot;terraform-aws-modules/vpc/aws&quot;</code> with <code>version = &quot;~&gt; 5.0&quot;</code></td>
+<td>Well-maintained community modules</td>
+</tr>
+<tr>
+<td>Internal registry or archive</td>
+<td>A versioned release your team publishes</td>
+<td>Shared across many teams</td>
+</tr>
+</tbody></table></div>
+<p>Always <strong>pin versions</strong> of modules you do not control, and read what a community module does before depending on it. An unpinned module can change under you on the next <code>init -upgrade</code>.</p>
+<h2 id="layout-for-environments">Layout for environments</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">infra/
+  modules/
+    network/
+    app/
+  envs/
+    dev/
+      main.tf
+      backend.tf
+      dev.tfvars
+    prod/
+      main.tf
+      backend.tf
+      prod.tfvars</code></pre></div>
+<p>Each environment is its own root module with its <strong>own state</strong>. They call the same modules with different inputs. A change to dev cannot touch production, and you promote a module change by updating the version or path in each environment in turn. Avoid using one set of files with <code>terraform workspace</code> to separate production from development. Workspaces share code and backend configuration, which makes it easy to run a command against the wrong one.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Modules and project structure fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A module</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Designing a good module</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Versions and sources</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Layout for environments</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A module to Designing a good module; 2, Designing a good module to Versions and sources; 3, Versions and sources to Layout for environments.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A module <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Calling it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renaming resources inside a module without a moved block.</dd></div><div class="dg-item"><dt>Designing a good module <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Small, clear purpose. &quot;A VPC with subnets&quot; is a module.</dd><dd><span class="dg-k">If it fails or is weak:</span> Giant modules that do everything.</dd></div><div class="dg-item"><dt>Versions and sources <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Always pin versions of modules you do not control, and read what a community module does before depending on it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unpinned remote modules.</dd></div><div class="dg-item"><dt>Layout for environments <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Each environment is its own root module with its own state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Environments that share one state.</dd></div></dl></figure>
+<h2 id="incident-a-module-change-breaks-every-environment-at-once">Incident: a module change breaks every environment at once</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A fix to the shared <code>network</code> module is merged. The next scheduled run in production proposes to replace the subnets.</p>
+</aside>
+<p>The environments referenced the module by local path, so they all picked up the change immediately, and the new code renamed an internal resource. The plan flagged it before any damage:</p>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">  # module.network.aws_subnet.private[0] must be replaced</span><span class="ln out">Plan: 3 to add, 0 to change, 3 to destroy.</span></code></pre></div>
+<p>Do not apply. Revert or correct the module change, and for a rename add a <code>moved</code> block inside the module so existing resources keep their identity. To avoid the class of problem, publish modules as <strong>versioned releases</strong> and let each environment upgrade deliberately: dev first, then staging, then production, reading the plan at each step.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Giant modules that do everything</li>
+<li>Unpinned remote modules</li>
+<li>Environments that share one state</li>
+<li>Provider blocks inside reusable modules</li>
+<li>Renaming resources inside a module without a <code>moved</code> block</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/modules">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../state/">Previous: State, backends and locking</a> <a href="../secrets-and-sensitive-data/">Next: Secrets and sensitive data in Terraform</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

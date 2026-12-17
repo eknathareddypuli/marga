@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaling Prometheus: HA, federation and long-term storage | Observability in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="Run Prometheus reliably at scale with replicas, sharding and remote write, and choose between Thanos, Mimir and federation for long retention. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/obs-deep/scaling-prometheus-ha-federation-and-long-term-storage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Scaling Prometheus: HA, federation and long-term storage | Observability in depth">
+<meta property="og:description" content="Run Prometheus reliably at scale with replicas, sharding and remote write, and choose between Thanos, Mimir and federation for long retention. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/obs-deep/scaling-prometheus-ha-federation-and-long-term-storage/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Scaling Prometheus: HA, federation and long-term storage | Observability in depth","item":"https://marga.eknathalabs.com/skills/obs-deep/scaling-prometheus-ha-federation-and-long-term-storage/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scaling Prometheus: HA, federation and long-term storage","description":"Run Prometheus reliably at scale with replicas, sharding and remote write, and choose between Thanos, Mimir and federation for long retention.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Observability in depth","url":"https://marga.eknathalabs.com/skills/obs-deep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability in depth</a></p><h1>Scaling Prometheus: HA, federation and long-term storage</h1><p class="lede">Run Prometheus reliably at scale with replicas, sharding and remote write, and choose between Thanos, Mimir and federation for long retention.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A single Prometheus is easy to start and hard to keep happy as series counts grow. Scaling means choosing how to make it highly available, how to split the load and where to keep long-term data.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What limits a single Prometheus: series, scrape load and memory</li>
+<li>High availability with replicas and deduplication</li>
+<li>Sharding and federation, and when each fits</li>
+<li>Remote write and long-term storage with Thanos or Mimir</li>
+<li>Capacity signals to watch</li>
+</ul>
+<h2 id="what-limits-one-server">What limits one server</h2>
+<p>Memory use is driven mostly by active series, and each series costs a few kilobytes. Query load and the write ahead log also matter. A server with a few million active series needs tens of gigabytes. Watch <code>prometheus_tsdb_head_series</code> and scrape duration to see headroom before it runs out.</p>
+<h2 id="high-availability">High availability</h2>
+<p>Run two identical replicas that scrape the same targets. Each has its own data, so a failure of one does not lose recent metrics. Alertmanager deduplicates alerts from both. Queries use a proxy such as Thanos Query that merges and deduplicates the replicas.</p>
+<h2 id="sharding-and-federation">Sharding and federation</h2>
+<p>When one server cannot hold all series, shard targets across servers by a hash or by team. Federation lets a global server scrape selected aggregated series from others, which suits a summary view. It does not replace long-term storage, and federating raw series defeats the purpose.</p>
+<h2 id="long-term-storage">Long-term storage</h2>
+<p>Thanos sidecars upload blocks to object storage and a store gateway serves them back for queries. Mimir and similar systems accept remote write and store data centrally with horizontal scaling. Both give months of retention at lower cost, and both need downsampling and compaction settings you must understand.</p>
+<h2 id="capacity-signals">Capacity signals</h2>
+<p>Alert on head series growth, WAL replay time, rejected samples and slow rule evaluations. A cardinality explosion from a new label is the most common cause of sudden trouble, so keep a dashboard of the top series by metric name.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Scaling Prometheus: HA, federation and long-term storage</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="87.5" y2="75.0"/><line x1="87.5" y1="75.0" x2="62.5" y2="75.0"/></svg><button type="button" class="dg-node k-service" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Targets</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Prometheus replicas</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Query layer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Object storage</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Targets to Prometheus replicas; 2, Prometheus replicas to Query layer; 3, Prometheus replicas to Object storage; 4, Object storage to Query layer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Targets <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Expose metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cardinality growth.</dd></div><div class="dg-item"><dt>Prometheus replicas <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Scrape and store.</dd><dd><span class="dg-k">If it fails or is weak:</span> Out of memory.</dd></div><div class="dg-item"><dt>Query layer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Merges and deduplicates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Slow fan out.</dd></div><div class="dg-item"><dt>Object storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Long term blocks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing blocks.</dd></div></dl></figure>
+<h2 id="incident-the-label-that-added-ten-million-series">Incident: The label that added ten million series</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A deployment added a per-request id as a label and Prometheus ran out of memory in an hour.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:9090/api/v1/status/tsdb | <span class="hljs-built_in">head</span> -c 220</span><span class="ln out">{&quot;status&quot;:&quot;success&quot;,&quot;data&quot;:{&quot;headStats&quot;:{&quot;numSeries&quot;:11800000,&quot;numLabelPairs&quot;:15900000},&quot;seriesCountByMetricName&quot;:[{&quot;name&quot;:&quot;http_requests_total&quot;,&quot;value&quot;:10400000}]}}</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The request id label created a new series for every request. The label was dropped with a relabel rule, the server was restarted from its last good state and a limit on samples per scrape was added so one target cannot do this again.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running one server with no replica for critical alerts</li>
+<li>Federating raw series instead of aggregates</li>
+<li>Ignoring series growth until memory runs out</li>
+<li>Keeping long retention on local disk only</li>
+<li>Adding labels with unbounded values</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/obs-deep/scaling-prometheus-ha-federation-and-long-term-storage">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/obs-deep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../promql-in-depth-rates-aggregation-and-recording-rules/">Previous: PromQL in depth: rates, aggregation and recording rules</a> <a href="../slo-alerting-burn-rates-and-alertmanager-design/">Next: SLO alerting: burn rates and Alertmanager design</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

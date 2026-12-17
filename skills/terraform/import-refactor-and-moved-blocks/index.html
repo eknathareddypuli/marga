@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importing resources and refactoring safely | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Bring existing infrastructure under Terraform, rename and reorganize resources without destroying them, and use plan to prove it. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/import-refactor-and-moved-blocks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Importing resources and refactoring safely | Terraform and infrastructure as code">
+<meta property="og:description" content="Bring existing infrastructure under Terraform, rename and reorganize resources without destroying them, and use plan to prove it. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/import-refactor-and-moved-blocks/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Importing resources and refactoring safely | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/import-refactor-and-moved-blocks/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Importing resources and refactoring safely","description":"Bring existing infrastructure under Terraform, rename and reorganize resources without destroying them, and use plan to prove it.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>Importing resources and refactoring safely</h1><p class="lede">Bring existing infrastructure under Terraform, rename and reorganize resources without destroying them, and use plan to prove it.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Half of your infrastructure was created by hand in the console, and the other half sits in Terraform code that you now want to reorganize into modules. Both jobs have the same danger: Terraform decides what to destroy by comparing addresses in state with addresses in code. If those do not line up, the plan wants to delete real things.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Import existing resources with the import block</li>
+<li>Rename and move resources with moved blocks</li>
+<li>Remove a resource from management without destroying it</li>
+<li>Always read the plan: zero destroys is the goal</li>
+</ul>
+<h2 id="import-existing-resources">Import existing resources</h2>
+<p>An <code>import</code> block tells Terraform that a resource in the cloud already exists and should be tracked at a given address. It is code, so it can be reviewed, unlike an ad hoc command.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> {
+<span class="hljs-attr">  to</span> = aws_s3_bucket.assets
+<span class="hljs-attr">  id</span> = <span class="hljs-string">&quot;acme-assets-prod&quot;</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_s3_bucket&quot;</span> <span class="hljs-string">&quot;assets&quot;</span> {
+<span class="hljs-attr">  bucket</span> = <span class="hljs-string">&quot;acme-assets-prod&quot;</span>
+}</code></pre></div>
+<p>Run <code>terraform plan</code> and the plan shows the import. Then add attributes to the resource until the plan shows no changes for it, because Terraform compares your code to the real settings. <code>terraform plan -generate-config-out=generated.tf</code> can write a first draft of the resource for you to clean up. Imports update state only; they never change the real resource until you apply a change.</p>
+<h2 id="rename-and-move-with-moved-blocks">Rename and move with moved blocks</h2>
+<p>If you rename <code>aws_instance.web</code> to <code>aws_instance.app</code>, Terraform sees one resource to destroy and a new one to create. A <code>moved</code> block says it is the same object.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">moved</span> {
+<span class="hljs-attr">  from</span> = aws_instance.web
+<span class="hljs-attr">  to</span>   = aws_instance.app
+}</code></pre></div>
+<p>The same works when you move a resource into a module: <code>from = aws_instance.app</code> and <code>to = module.compute.aws_instance.app</code>. The plan then reports &quot;has moved&quot; and no destroy. Keep moved blocks in the code until every environment has applied them, because each state needs to see the move once. Compared with <code>terraform state mv</code>, a moved block is reviewed, repeatable, and works the same for every environment.</p>
+<h2 id="stop-managing-without-destroying">Stop managing without destroying</h2>
+<p>To hand a resource to another team or tool, remove it from state without touching the real object. The <code>removed</code> block does this in code:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">removed {
+<span class="hljs-attr">  from</span> = aws_s3_bucket.legacy
+  <span class="hljs-keyword">lifecycle</span> {
+<span class="hljs-attr">    destroy</span> = <span class="hljs-literal">false</span>
+  }
+}</code></pre></div>
+<p>Without <code>destroy = false</code>, deleting the resource block would plan a destroy. Protect critical resources with <code>prevent_destroy = true</code> in <code>lifecycle</code>, so that an accidental removal fails at plan time.</p>
+<h2 id="prove-the-refactor">Prove the refactor</h2>
+<p>The proof is the plan. Before and after a refactor, run <code>terraform plan</code> and read the summary line. A pure refactor should say <code>0 to add, 0 to change, 0 to destroy</code>, with only &quot;moved&quot; or &quot;import&quot; notes. Do it first on a non-production environment with the same code, then in production through the normal pipeline, with the plan attached to the review. If anything is to be destroyed that you did not intend, stop and fix the addressing before applying.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> You move a resource into a module and the plan shows 1 to destroy and 1 to add. What do you add?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A moved block from the old address to the new address inside the module.</p><p>The plan sees different addresses; moved tells Terraform they are the same object.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Importing resources and refactoring safely fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Import existing resources</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Rename and move with moved blocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stop managing without destroying</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Prove the refactor</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Import existing resources to Rename and move with moved blocks; 2, Rename and move with moved blocks to Stop managing without destroying; 3, Stop managing without destroying to Prove the refactor.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Import existing resources <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> An import block tells Terraform that a resource in the cloud already exists and should be tracked at a given address.</dd><dd><span class="dg-k">If it fails or is weak:</span> Importing a resource and applying before the plan shows no changes.</dd></div><div class="dg-item"><dt>Rename and move with moved blocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If you rename aws_instance.web to aws_instance.app, Terraform sees one resource to destroy and a new one to create.</dd><dd><span class="dg-k">If it fails or is weak:</span> Removing the moved block before every environment has applied it.</dd></div><div class="dg-item"><dt>Stop managing without destroying <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> To hand a resource to another team or tool, remove it from state without touching the real object.</dd><dd><span class="dg-k">If it fails or is weak:</span> Renaming resources without a moved block.</dd></div><div class="dg-item"><dt>Prove the refactor <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The proof is the plan. Before and after a refactor, run terraform plan and read the summary line.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting prevent_destroy on databases and networks.</dd></div></dl></figure>
+<h2 id="incident-the-plan-that-wanted-to-delete-production">Incident: The plan that wanted to delete production</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cleanup moved all network resources into a module, and the pipeline plan showed 38 resources to destroy, including the production VPC.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform plan | <span class="hljs-built_in">tail</span> -4</span><span class="ln out">Plan: 38 to add, 0 to change, 38 to destroy.</span><span class="ln out">  # aws_vpc.main will be destroyed</span><span class="ln out">  # module.network.aws_vpc.main will be created</span></code></pre></div>
+<p>The engineer had tested only in a scratch account that had no state. Reviewers noticed the destroy lines, the change was stopped, and moved blocks were added for each resource. The plan then read &quot;38 moved&quot; with no destroys. The team added a pipeline rule that fails when a plan destroys resources tagged <code>tier=production</code>, unless a reviewer adds an explicit approval label.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Renaming resources without a moved block</li>
+<li>Removing the moved block before every environment has applied it</li>
+<li>Importing a resource and applying before the plan shows no changes</li>
+<li>Forgetting prevent_destroy on databases and networks</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/import-refactor-and-moved-blocks">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../environments-and-team-workflows/">Previous: Environments, repository layout and team workflows</a> <a href="../large-configurations-and-performance/">Next: Large configurations: structure, speed and blast radius</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logs at scale: Loki, labels and retention | Observability in depth | MARGA by EknathaLabs</title>
+<meta name="description" content="Design a log pipeline that stays affordable, using low cardinality labels, structured fields, sensible retention and queries that filter early. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/obs-deep/logs-at-scale-loki-labels-and-retention/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Logs at scale: Loki, labels and retention | Observability in depth">
+<meta property="og:description" content="Design a log pipeline that stays affordable, using low cardinality labels, structured fields, sensible retention and queries that filter early. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/obs-deep/logs-at-scale-loki-labels-and-retention/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Logs at scale: Loki, labels and retention | Observability in depth","item":"https://marga.eknathalabs.com/skills/obs-deep/logs-at-scale-loki-labels-and-retention/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Logs at scale: Loki, labels and retention","description":"Design a log pipeline that stays affordable, using low cardinality labels, structured fields, sensible retention and queries that filter early.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT6M","isPartOf":{"@type":"Course","name":"Observability in depth","url":"https://marga.eknathalabs.com/skills/obs-deep/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability in depth</a></p><h1>Logs at scale: Loki, labels and retention</h1><p class="lede">Design a log pipeline that stays affordable, using low cardinality labels, structured fields, sensible retention and queries that filter early.</p><p class="small">6 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Logs are the most expensive signal to keep and the one people search under stress. A cost aware design uses a few stable labels, structured content and tiered retention.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How Loki indexes labels and stores log lines</li>
+<li>Choosing labels: few and stable</li>
+<li>LogQL basics and filtering early</li>
+<li>Retention, tiers and sampling</li>
+<li>Linking logs to traces and metrics</li>
+</ul>
+<h2 id="index-labels-not-content">Index labels, not content</h2>
+<p>Loki indexes only labels such as namespace, app and level, and stores the log text compressed in chunks. This keeps cost low but means every query narrows by labels first and then filters the text. A good label has a small set of values that does not change per request.</p>
+<h2 id="labels-to-avoid">Labels to avoid</h2>
+<p>Do not use user ids, request ids or pod names with churn as labels. Each unique combination creates a new stream, and thousands of tiny streams make ingestion slow and queries costly. Put such values in the log line as structured fields and filter them at query time.</p>
+<h2 id="logql-basics">LogQL basics</h2>
+<p>A query starts with a stream selector such as <code>{app=&quot;api&quot;, env=&quot;prod&quot;}</code>, then filters with <code>|= &quot;error&quot;</code> or parses with <code>| json</code>. Filter lines first and parse later, because parsing every line is expensive. Metrics from logs, such as <code>rate({app=&quot;api&quot;} |= &quot;error&quot; [5m])</code>, support alerts where no counter exists.</p>
+<h2 id="retention-and-tiers">Retention and tiers</h2>
+<p>Keep recent logs on fast storage and older logs in cheap object storage with a retention period per tenant or stream. Audit and security logs may need a longer period, while debug logs may need a day. Sample or drop noisy health check lines at the agent.</p>
+<h2 id="correlation">Correlation</h2>
+<p>Add a trace id to each log line and configure the data source to link it to the trace view. From a spike in a metric you can then jump to logs of that service and onward to a single slow trace.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">Logs at scale: Loki, labels and retention</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Log agent</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Distributor</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Ingester and index</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Object storage</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Log agent to Distributor; 2, Distributor to Ingester and index; 3, Ingester and index to Object storage.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Log agent <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Adds labels, ships lines.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too many labels.</dd></div><div class="dg-item"><dt>Distributor <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Validates and routes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Rate limited.</dd></div><div class="dg-item"><dt>Ingester and index <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Builds chunks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stream explosion.</dd></div><div class="dg-item"><dt>Object storage <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Chunks and retention.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cost growth.</dd></div></dl></figure>
+<h2 id="incident-logs-rejected-for-too-many-streams">Incident: Logs rejected for too many streams</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A new label caused Loki to reject writes and logs went missing during an outage.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>logcli series <span class="hljs-string">&#x27;{app=&quot;api&quot;}&#x27;</span> --analyze-labels | <span class="hljs-built_in">head</span> -4</span><span class="ln out">Label Name  Unique Values  Found In Streams</span><span class="ln out">pod_uid     48211          48211</span><span class="ln out">env         3              48211</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The agent added the pod uid as a label, so every restart created a new stream and the limit on active streams was hit. Removing that label and keeping app, env and namespace restored ingestion.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using request or user ids as labels</li>
+<li>Keeping all logs at the same retention</li>
+<li>Parsing every line before filtering</li>
+<li>Logging unstructured text that is hard to query</li>
+<li>No link between logs and traces</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/obs-deep/logs-at-scale-loki-labels-and-retention">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/obs-deep">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../slo-alerting-burn-rates-and-alertmanager-design/">Previous: SLO alerting: burn rates and Alertmanager design</a> <a href="../distributed-tracing-sampling-and-correlation/">Next: Distributed tracing: sampling and correlation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

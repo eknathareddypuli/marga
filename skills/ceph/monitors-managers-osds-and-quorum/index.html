@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitors, managers, OSDs and quorum | Ceph and software-defined storage | MARGA by EknathaLabs</title>
+<meta name="description" content="Learn how monitors reach quorum, what managers and OSDs do, how BlueStore stores data, and how to read daemon status. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/ceph/monitors-managers-osds-and-quorum/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Monitors, managers, OSDs and quorum | Ceph and software-defined storage">
+<meta property="og:description" content="Learn how monitors reach quorum, what managers and OSDs do, how BlueStore stores data, and how to read daemon status. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/ceph/monitors-managers-osds-and-quorum/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Monitors, managers, OSDs and quorum | Ceph and software-defined storage","item":"https://marga.eknathalabs.com/skills/ceph/monitors-managers-osds-and-quorum/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Monitors, managers, OSDs and quorum","description":"Learn how monitors reach quorum, what managers and OSDs do, how BlueStore stores data, and how to read daemon status.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Ceph and software-defined storage","url":"https://marga.eknathalabs.com/skills/ceph/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Ceph and software-defined storage</a></p><h1>Monitors, managers, OSDs and quorum</h1><p class="lede">Learn how monitors reach quorum, what managers and OSDs do, how BlueStore stores data, and how to read daemon status.</p><p class="small">7 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Four words explain most Ceph status output: quorum, up, down and in. Learn what each one means and what BlueStore does under an OSD.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Quorum and why monitors come in odd numbers</li>
+<li>Manager and its modules</li>
+<li>OSD states: up, down, in and out</li>
+<li>BlueStore, the DB and WAL devices</li>
+</ul>
+<h2 id="quorum">Quorum</h2>
+<p>Monitors keep the authoritative cluster map: who the monitors and OSDs are, where they are, and how data is placed. They agree on changes by majority vote. With three monitors you can lose one; with five you can lose two. Two monitors tolerate nothing, since losing one leaves no majority. Without quorum clients can no longer find data.</p>
+<h2 id="managers">Managers</h2>
+<p>The <strong>manager</strong> daemon collects metrics, runs the dashboard and Prometheus exporter, and hosts modules such as the PG autoscaler and the orchestrator. Run at least two: one active, one standby.</p>
+<h2 id="osd-states">OSD states</h2>
+<p>An OSD has two independent states. <strong>Up or down</strong> says whether the daemon is running and talking. <strong>In or out</strong> says whether it takes part in data placement. A crashed OSD becomes down; after a timeout (10 minutes by default) it is marked out, and the cluster starts re-creating its data elsewhere.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">What happens when an OSD fails</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="25.0"/><line x1="37.5" y1="25.0" x2="12.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">OSD up and in</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">OSD down</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">OSD out</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Recovery and backfill</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, OSD up and in to OSD down; 2, OSD down to OSD out; 3, OSD out to Recovery and backfill; 4, OSD down to OSD up and in.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>OSD up and in <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Serves reads and writes for its placement groups.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hardware errors may appear before it fails.</dd></div><div class="dg-item"><dt>OSD down <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The daemon stopped answering; data is still on the disk.</dd><dd><span class="dg-k">If it fails or is weak:</span> Short outages heal quickly when it returns.</dd></div><div class="dg-item"><dt>OSD out <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> After the timeout the cluster stops waiting for it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Recovery now copies data to other OSDs.</dd></div><div class="dg-item"><dt>Recovery and backfill <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Other OSDs rebuild the missing copies.</dd><dd><span class="dg-k">If it fails or is weak:</span> Heavy recovery traffic can slow clients.</dd></div></dl></figure>
+<h2 id="bluestore">BlueStore</h2>
+<p>BlueStore manages the raw device itself. Object data goes to the main device; metadata goes to RocksDB; a write-ahead log makes writes safe. For hard drives, place the DB and WAL on an SSD or NVMe to speed up metadata and small writes. Size the DB at roughly 1 to 4 percent of the data device.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ceph -s
+ceph osd tree
+ceph osd <span class="hljs-built_in">stat</span>
+ceph mon <span class="hljs-built_in">stat</span></code></pre></div>
+<h2 id="incident-lost-quorum-in-one-rack">Incident: Lost quorum in one rack</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A power cut stopped all storage IO.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ceph -s</span><span class="ln out">  cluster:</span><span class="ln out">    health: HEALTH_ERR</span><span class="ln out">            1/3 mons down, quorum a</span><span class="ln out">  services:</span><span class="ln out">    mon: 3 daemons, quorum a (age 4m)</span></code></pre></div>
+<p>When the power dropped, two monitors failed together because they shared a rack. The one survivor could not form a majority. After power returned, the team spread monitors across three racks.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running an even number of monitors</li>
+<li>Placing all monitors in one failure domain</li>
+<li>Confusing down with out</li>
+<li>Putting DB and WAL for many OSDs on one small SSD</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/ceph/monitors-managers-osds-and-quorum">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/ceph">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../what-ceph-is-rados-and-the-architecture/">Previous: What Ceph is: RADOS and the architecture</a> <a href="../crush-pools-and-placement-groups/">Next: CRUSH, pools and placement groups</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

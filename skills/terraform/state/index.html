@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State, backends and locking | Terraform and infrastructure as code | MARGA by EknathaLabs</title>
+<meta name="description" content="Understand what Terraform state is, store it remotely with locking, and use import and state commands without breaking things. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/terraform/state/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="State, backends and locking | Terraform and infrastructure as code">
+<meta property="og:description" content="Understand what Terraform state is, store it remotely with locking, and use import and state commands without breaking things. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/terraform/state/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"State, backends and locking | Terraform and infrastructure as code","item":"https://marga.eknathalabs.com/skills/terraform/state/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"State, backends and locking","description":"Understand what Terraform state is, store it remotely with locking, and use import and state commands without breaking things.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT14M","isPartOf":{"@type":"Course","name":"Terraform and infrastructure as code","url":"https://marga.eknathalabs.com/skills/terraform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Terraform and infrastructure as code</a></p><h1>State, backends and locking</h1><p class="lede">Understand what Terraform state is, store it remotely with locking, and use import and state commands without breaking things.</p><p class="small">14 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Terraform has to remember which real resources belong to which blocks in your code. That memory is the <strong>state</strong>. It is the most important and most dangerous file in the system: lose it and Terraform forgets what it created, corrupt it and plans become nonsense, expose it and you leak secrets.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What state contains and why it matters</li>
+<li>Remote backends and state locking</li>
+<li>Importing existing resources</li>
+<li>Safe use of the <code>terraform state</code> commands</li>
+</ul>
+<h2 id="what-state-is">What state is</h2>
+<p>State maps each resource address (<code>aws_s3_bucket.logs</code>) to the real object&#39;s ID and records its attributes. During <code>plan</code>, Terraform refreshes state from the real world, compares it with your code, and computes the difference.</p>
+<p>State also contains <strong>every attribute</strong>, including passwords and keys that you marked sensitive. Treat it as a secret.</p>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Never edit the state file by hand and never share it over chat or email. Keep it out of any repository, and restrict who can read the storage that holds it.</p>
+</aside>
+<h2 id="remote-backends-and-locking">Remote backends and locking</h2>
+<p>A local <code>terraform.tfstate</code> file works for experiments. On a team it fails quickly: two people run <code>apply</code> at once, or one person&#39;s copy is out of date. A <strong>remote backend</strong> stores state centrally, and <strong>locking</strong> stops two runs from changing it simultaneously.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">terraform</span> {
+  <span class="hljs-keyword">backend</span> <span class="hljs-string">&quot;s3&quot;</span> {
+<span class="hljs-attr">    bucket</span>       = <span class="hljs-string">&quot;acme-terraform-state&quot;</span>
+<span class="hljs-attr">    key</span>          = <span class="hljs-string">&quot;shop/prod/terraform.tfstate&quot;</span>
+<span class="hljs-attr">    region</span>       = <span class="hljs-string">&quot;eu-west-1&quot;</span>
+<span class="hljs-attr">    encrypt</span>      = <span class="hljs-literal">true</span>
+<span class="hljs-attr">    use_lockfile</span> = <span class="hljs-literal">true</span>
+  }
+}</code></pre></div>
+<p>This stores state in an S3 bucket with encryption and uses S3&#39;s own lock file support (recent Terraform releases). Older setups use a DynamoDB table for locks, and you will still see <code>dynamodb_table</code> in existing code. For the storage itself, enable bucket <strong>versioning</strong> so you can recover a previous state, block public access, and allow only the pipeline and a small group to read it. Azure Storage and Terraform Cloud-style services provide the same ideas.</p>
+<p>Use a separate <code>key</code> (or a separate bucket or account) per environment, so a mistake in dev can never touch production state.</p>
+<h2 id="importing-existing-resources">Importing existing resources</h2>
+<p>When something already exists in the cloud, bring it under management instead of recreating it. With current Terraform, write the target in code and add an <code>import</code> block:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> {
+<span class="hljs-attr">  to</span> = aws_s3_bucket.legacy
+<span class="hljs-attr">  id</span> = <span class="hljs-string">&quot;acme-legacy-reports&quot;</span>
+}
+
+<span class="hljs-keyword">resource</span> <span class="hljs-string">&quot;aws_s3_bucket&quot;</span> <span class="hljs-string">&quot;legacy&quot;</span> {
+<span class="hljs-attr">  bucket</span> = <span class="hljs-string">&quot;acme-legacy-reports&quot;</span>
+}</code></pre></div>
+<p>Run <code>terraform plan</code>, which shows the import, and <code>apply</code> to record it. Then keep running <code>plan</code> and adjust the code until it reports no changes. The older command form is <code>terraform import aws_s3_bucket.legacy acme-legacy-reports</code>.</p>
+<h2 id="state-commands">State commands</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state list</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state show aws_s3_bucket.logs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state <span class="hljs-built_in">mv</span> aws_s3_bucket.logs aws_s3_bucket.audit_logs</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform state <span class="hljs-built_in">rm</span> aws_s3_bucket.legacy</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Command</th>
+<th>Effect</th>
+</tr>
+</thead><tbody><tr>
+<td><code>state list</code> / <code>show</code></td>
+<td>Read-only inspection</td>
+</tr>
+<tr>
+<td><code>state mv</code></td>
+<td>Renames the address in state only (prefer a <code>moved</code> block, which is reviewable)</td>
+</tr>
+<tr>
+<td><code>state rm</code></td>
+<td>Makes Terraform forget a resource <strong>without</strong> deleting it in the cloud</td>
+</tr>
+<tr>
+<td><code>force-unlock ID</code></td>
+<td>Releases a stuck lock. Use only if you are certain no run is active</td>
+</tr>
+</tbody></table></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How State, backends and locking fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What state is</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Remote backends and locking</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Importing existing resources</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">State commands</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, What state is to Remote backends and locking; 2, Remote backends and locking to Importing existing resources; 3, Importing existing resources to State commands.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>What state is <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> State maps each resource address (aws_s3_bucket.logs) to the real object's ID and records its attributes.</dd><dd><span class="dg-k">If it fails or is weak:</span> One giant state for everything, so every plan is slow and a mistake can touch anything.</dd></div><div class="dg-item"><dt>Remote backends and locking <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A local terraform.tfstate file works for experiments.</dd><dd><span class="dg-k">If it fails or is weak:</span> No encryption, versioning or access control on the state bucket.</dd></div><div class="dg-item"><dt>Importing existing resources <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> When something already exists in the cloud, bring it under management instead of recreating it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running force-unlock without checking for an active run.</dd></div><div class="dg-item"><dt>State commands <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> .</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping state in a repository or on a laptop.</dd></div></dl></figure>
+<h2 id="incident-error-acquiring-the-state-lock">Incident: &quot;Error acquiring the state lock&quot;</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A pipeline run fails immediately with <code>Error: Error acquiring the state lock</code>, and the message shows a lock held by another run.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">Error: Error acquiring the state lock</span><span class="ln out">Lock Info:</span><span class="ln out">  ID:        3f6c0a1e-...</span><span class="ln out">  Operation: OperationTypeApply</span><span class="ln out">  Who:       ci-runner@build-17</span><span class="ln out">  Created:   2026-10-24 02:14:09 UTC</span></code></pre></div>
+<p>First find out whether that run is genuinely still going. Look at your CI system for job <code>build-17</code>. If it is still applying, <strong>wait</strong>: unlocking during an apply is how state gets corrupted. If the job crashed or was cancelled and clearly is not running, release the lock deliberately:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>terraform force-unlock 3f6c0a1e-...</span></code></pre></div>
+<p>Then run <code>terraform plan</code> to check that state and reality agree. Prevent recurrences by allowing one run per environment at a time in the pipeline, and by never killing an apply mid-way.</p>
+<h2 id="predict-the-plan">Predict the plan</h2>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Someone deletes a resource by hand in the console. You run terraform plan. What does it show?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> It shows the resource will be created again.</p><p>Plan compares code and state with reality after a refresh. Missing in reality means create.</p></div></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two engineers run apply at the same time against a remote state without locking. What can happen?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> State can be overwritten or corrupted, losing track of resources.</p><p>Use a backend with locking so a second apply waits or fails.</p></div></div>
+<section class="wp" aria-label="Worked example with a wrong path"><h4 class="wp-h">Worked example: a tempting wrong path</h4><p class="wp-goal"><strong>Goal.</strong> The state file is out of date, so edit it by hand.</p><div class="wp-step wp-bad"><p class="wp-tag">The tempting way</p><pre tabindex="0"><code>vim terraform.tfstate</code></pre></div><details class="wp-more"><summary>See what goes wrong</summary><pre tabindex="0"><code>(saved)
+$ terraform plan
+Error: state snapshot was created by a different serial</code></pre><p class="wp-why"><strong>Why it fails.</strong> The state is a machine format with a serial number and checksums. Manual edits are easy to get wrong and are not locked, so a teammate may overwrite them.</p></details><details class="wp-more"><summary>See the way that works</summary><div class="wp-step wp-good"><p class="wp-tag">The way that works</p><pre tabindex="0"><code>terraform state list
+terraform state show aws_instance.web
+terraform import aws_instance.web i-0abc123
+terraform state mv aws_instance.old aws_instance.web</code></pre><p>Use the state commands, which lock and validate, and keep a backup of the state before any change.</p></div></details></section>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Keeping state in a repository or on a laptop</li>
+<li>No encryption, versioning or access control on the state bucket</li>
+<li>One giant state for everything, so every plan is slow and a mistake can touch anything</li>
+<li>Running <code>force-unlock</code> without checking for an active run</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/terraform/state">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/terraform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../expressions-and-dynamic-blocks/">Previous: Expressions, loops and dynamic blocks</a> <a href="../modules/">Next: Modules and project structure</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

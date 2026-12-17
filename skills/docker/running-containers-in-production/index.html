@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running containers in production | Docker and containers | MARGA by EknathaLabs</title>
+<meta name="description" content="Run containers with the settings production needs: non-root users, read-only filesystems, health checks, limits, restart policy and graceful shutdown. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/docker/running-containers-in-production/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Running containers in production | Docker and containers">
+<meta property="og:description" content="Run containers with the settings production needs: non-root users, read-only filesystems, health checks, limits, restart policy and graceful shutdown. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/docker/running-containers-in-production/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Running containers in production | Docker and containers","item":"https://marga.eknathalabs.com/skills/docker/running-containers-in-production/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Running containers in production","description":"Run containers with the settings production needs: non-root users, read-only filesystems, health checks, limits, restart policy and graceful shutdown.","learningResourceType":"lesson","educationalLevel":"Beginner","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Docker and containers","url":"https://marga.eknathalabs.com/skills/docker/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Docker and containers</a></p><h1>Running containers in production</h1><p class="lede">Run containers with the settings production needs: non-root users, read-only filesystems, health checks, limits, restart policy and graceful shutdown.</p><p class="small">10 minute lesson. Level: Beginner.</p></header>
+<article class="prose" id="prose"><p>A container that works on a laptop can still be a poor citizen in production. It runs as root, it ignores the stop signal and is killed after ten seconds mid-request, and it has no limits, so one bug takes the host down. A short checklist of run-time settings turns a working container into a dependable one.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Run as a non-root user with a read-only filesystem and dropped capabilities</li>
+<li>Handle SIGTERM for graceful shutdown</li>
+<li>Set resource limits, health checks and a restart policy</li>
+<li>Log to standard output and keep data in volumes</li>
+</ul>
+<h2 id="reduce-what-a-container-may-do">Reduce what a container may do</h2>
+<p>Containers share the host kernel, so you narrow their rights. Four settings do most of the work:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name shop \</span><span class="ln cmd cont">    --user 10001:10001 \</span><span class="ln cmd cont">    --read-only --tmpfs /tmp \</span><span class="ln cmd cont">    --cap-drop ALL \</span><span class="ln cmd cont">    --security-opt no-new-privileges \</span><span class="ln cmd cont">    shop:1.4</span></code></pre></div>
+<p><code>--user</code> avoids root inside the container, <code>--read-only</code> stops an attacker from changing the program, <code>--tmpfs /tmp</code> provides the one writable place most programs need, and <code>--cap-drop ALL</code> removes Linux capabilities that a web service never uses. Add back only what you must, for example <code>--cap-add NET_BIND_SERVICE</code> to bind a port below 1024.</p>
+<h2 id="stop-gracefully">Stop gracefully</h2>
+<p><code>docker stop</code> sends SIGTERM and waits ten seconds before SIGKILL. A service must catch SIGTERM, stop accepting new work, finish current requests and exit. In a Dockerfile, use the exec form so the program is process 1 and receives the signal:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">ENTRYPOINT [&quot;/app/server&quot;]        # good: the server gets SIGTERM
+# ENTRYPOINT /app/server           # shell form: a shell is PID 1 and may swallow it</code></pre></div>
+<p>If the program needs longer than ten seconds to drain, raise the timeout with <code>docker stop -t 30</code> or <code>stop_grace_period</code> in Compose. If it is a script, use <code>exec</code> at the end so the shell is replaced by the program, or use a tiny init such as <code>tini</code> (<code>docker run --init</code>).</p>
+<h2 id="limits-health-and-restarts">Limits, health and restarts</h2>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker run -d --name shop \</span><span class="ln cmd cont">    --memory 512m --cpus 1.0 --pids-limit 200 \</span><span class="ln cmd cont">    --restart unless-stopped \</span><span class="ln cmd cont">    --health-cmd <span class="hljs-string">&quot;curl -fsS http://localhost:8080/healthz || exit 1&quot;</span> \</span><span class="ln cmd cont">    --health-interval 15s --health-retries 3 \</span><span class="ln cmd cont">    shop:1.4</span></code></pre></div>
+<p>The memory limit makes the kernel kill only this container if it grows without bound. The pids limit stops a fork bomb. A restart policy brings the container back after a crash or reboot, and a health check lets the platform see that a running process is no longer serving. Health checks should test the application, not just the port.</p>
+<h2 id="logs-and-data">Logs and data</h2>
+<p>Write logs to standard output and standard error and let the runtime collect them; do not write log files inside the container. Set a log driver limit so the host disk cannot fill (<code>--log-opt max-size=10m --log-opt max-file=3</code>). Keep data that must survive in a <strong>volume</strong>, and treat the container filesystem as disposable. Pin image tags to a version or a digest, never <code>latest</code>, so a restart does not silently change the program.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A container takes exactly ten seconds to stop and logs &quot;Killed&quot;. What do you check first?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Whether the program is PID 1 and handles SIGTERM. The shell form of ENTRYPOINT or a wrapper script may hide the signal.</p><p>A process that ignores SIGTERM is killed by SIGKILL after the grace period.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Running containers in production fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reduce what a container may do</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Stop gracefully</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Limits, health and restarts</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Logs and data</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Reduce what a container may do to Stop gracefully; 2, Stop gracefully to Limits, health and restarts; 3, Limits, health and restarts to Logs and data.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Reduce what a container may do <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Containers share the host kernel, so you narrow their rights.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running as root with a writable filesystem.</dd></div><div class="dg-item"><dt>Stop gracefully <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> docker stop sends SIGTERM and waits ten seconds before SIGKILL.</dd><dd><span class="dg-k">If it fails or is weak:</span> Using the shell form of ENTRYPOINT or CMD.</dd></div><div class="dg-item"><dt>Limits, health and restarts <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The memory limit makes the kernel kill only this container if it grows without bound.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping resource limits and health checks.</dd></div><div class="dg-item"><dt>Logs and data <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Write logs to standard output and standard error and let the runtime collect them; do not write log files inside the container.</dd><dd><span class="dg-k">If it fails or is weak:</span> Writing logs and data inside the container filesystem.</dd></div></dl></figure>
+<h2 id="incident-requests-lost-on-every-deploy">Incident: Requests lost on every deploy</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Each rolling restart produced a burst of 502 errors for about ten seconds.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker stop shop; <span class="hljs-built_in">echo</span> $?</span><span class="ln out">137</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>docker logs shop | <span class="hljs-built_in">tail</span> -2</span><span class="ln out">listening on :8080</span><span class="ln out">(no shutdown message)</span></code></pre></div>
+<p>Exit status 137 means the container was killed. The Dockerfile used the shell form of <code>ENTRYPOINT</code>, so the application never received SIGTERM, and the in-flight requests were cut off. After switching to the exec form and adding a handler that stops accepting connections and drains for up to 20 seconds, the 502 bursts disappeared. The team also set a <code>stop_grace_period</code> of 30 seconds.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Running as root with a writable filesystem</li>
+<li>Using the shell form of ENTRYPOINT or CMD</li>
+<li>Skipping resource limits and health checks</li>
+<li>Writing logs and data inside the container filesystem</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/docker/running-containers-in-production">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/docker">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../slim-images-and-faster-builds/">Previous: Slim images: smaller, faster and safer</a> <a href="../debugging-containers/">Next: Debugging containers that will not start or keep dying</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
