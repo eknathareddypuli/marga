@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requests and what autoscalers measure | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter | MARGA by EknathaLabs</title>
+<meta name="description" content="See why resource requests drive scheduling, scaling and cost, and how the metrics pipeline feeds every autoscaler. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-autoscaling/requests-and-what-autoscalers-measure/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Requests and what autoscalers measure | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter">
+<meta property="og:description" content="See why resource requests drive scheduling, scaling and cost, and how the metrics pipeline feeds every autoscaler. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-autoscaling/requests-and-what-autoscalers-measure/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Requests and what autoscalers measure | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","item":"https://marga.eknathalabs.com/skills/k8s-autoscaling/requests-and-what-autoscalers-measure/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Requests and what autoscalers measure","description":"See why resource requests drive scheduling, scaling and cost, and how the metrics pipeline feeds every autoscaler.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","url":"https://marga.eknathalabs.com/skills/k8s-autoscaling/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter</a></p><h1>Requests and what autoscalers measure</h1><p class="lede">See why resource requests drive scheduling, scaling and cost, and how the metrics pipeline feeds every autoscaler.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Autoscaling looks like magic until you see the inputs. Every autoscaler in Kubernetes reads a number, compares it to a target and changes a count or a size. If the number is wrong, the scaling is wrong, and the most common wrong number is the resource request.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What requests and limits mean to the scheduler and the kernel</li>
+<li>Why utilization is measured against the request</li>
+<li>The layers of autoscaling: pods, pod size and nodes</li>
+<li>Where metrics come from</li>
+<li>How requests turn into your cloud bill</li>
+</ul>
+<h2 id="requests-and-limits">Requests and limits</h2>
+<p>A <strong>request</strong> is what the scheduler reserves for a container. A pod fits on a node only if the sum of requests fits in the node&#39;s allocatable capacity. A <strong>limit</strong> is a ceiling the kernel enforces: CPU above the limit is throttled, and memory above the limit gets the container killed. The scheduler never looks at actual usage when placing a pod, only at requests.</p>
+<h2 id="utilization-is-relative-to-the-request">Utilization is relative to the request</h2>
+<p>When the Horizontal Pod Autoscaler reports &quot;70 percent CPU&quot;, it means usage divided by the request, not by the node size. A pod that requests 100m and uses 70m is at 70 percent. If the request is 1000m for the same workload, it is at 7 percent and will never scale out, while the node reserves ten times the CPU you need. So wrong requests break both scaling and cost.</p>
+<h2 id="three-layers">Three layers</h2>
+<p>Pods can be added or removed, which is horizontal scaling, done by the HPA or KEDA. Pods can be made bigger or smaller, which is vertical scaling, advised by the VPA. Nodes can be added or removed to fit the pods, done by the Cluster Autoscaler or Karpenter. The layers work together: more pods need more nodes, and bigger pods change how many fit per node. Changing two layers at once with similar goals can cause oscillation, so give each a clear job.</p>
+<h2 id="where-the-numbers-come-from">Where the numbers come from</h2>
+<p>The kubelet reports container usage, and <strong>metrics-server</strong> aggregates it and serves the Metrics API that <code>kubectl top</code> and the HPA read. Without it, resource based autoscaling does nothing. For custom or external metrics, an adapter such as the Prometheus adapter or KEDA exposes them through the custom or external metrics APIs. Metrics are sampled every 15 seconds or so, so autoscaling is always a little behind demand.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl top pod -n shop</span><span class="ln out">NAME                   CPU(cores)   MEMORY(bytes)</span><span class="ln out">web-6d9c7b8f5d-2xk4q   74m          180Mi</span><span class="ln out">web-6d9c7b8f5d-9lq7z   81m          176Mi</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get pod web-6d9c7b8f5d-2xk4q -n shop -o jsonpath=<span class="hljs-string">&#x27;{.spec.containers[0].resources}&#x27;</span></span><span class="ln out">{&quot;limits&quot;:{&quot;memory&quot;:&quot;256Mi&quot;},&quot;requests&quot;:{&quot;cpu&quot;:&quot;100m&quot;,&quot;memory&quot;:&quot;192Mi&quot;}}</span></code></pre></div>
+<h2 id="requests-are-your-bill">Requests are your bill</h2>
+<p>On a cloud, you pay for nodes, and nodes are sized by the requests of the pods on them. If every pod requests twice what it uses, you pay for about twice the nodes. Look at the gap between requested and used CPU and memory per namespace. That gap is the cheapest saving available, and it needs no new tools, only measurement and honest requests.</p>
+<h2 id="a-practical-starting-rule">A practical starting rule</h2>
+<p>Set the memory request equal to the memory limit so a pod is not killed because a neighbour used the memory it was counting on. Set the CPU request near the typical usage and consider leaving the CPU limit off, since throttling can add latency even when the node is idle. Record the reasoning for any exception.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Requests and what autoscalers measure</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="16.7" y2="83.3"/><line x1="16.7" y1="83.3" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-service" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Kubelet</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-observe" style="left:16.7%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">metrics-server</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Autoscalers</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-store" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Nodes</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Kubelet to metrics-server; 2, metrics-server to Autoscalers; 3, Autoscalers to Nodes.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Kubelet <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Reports container usage.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale data.</dd></div><div class="dg-item"><dt>metrics-server <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Serves the Metrics API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not installed.</dd></div><div class="dg-item"><dt>Autoscalers <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compare usage to the request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong request.</dd></div><div class="dg-item"><dt>Nodes <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Sized by the sum of requests.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wasted capacity.</dd></div></dl></figure>
+<h2 id="incident-the-service-that-never-scaled">Incident: The service that never scaled</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An HPA targeting 70 percent CPU stayed at its 2 replica minimum during a traffic spike, and latency rose.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get hpa web -n shop</span><span class="ln out">NAME   REFERENCE        TARGETS   MINPODS   MAXPODS   REPLICAS</span><span class="ln out">web    Deployment/web   9%/70%    2         10        2</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The CPU request was 2 cores for a pod that used about 150 millicores, so utilization never reached the target. The request was lowered to 250m, the HPA began to react, and the saved capacity let two nodes be removed.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Copying requests from another service</li>
+<li>Treating limits as if they affect scheduling</li>
+<li>Running HPA without metrics-server</li>
+<li>Memory limit far above the request</li>
+<li>Changing HPA and VPA on the same metric</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-autoscaling/requests-and-what-autoscalers-measure">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-autoscaling">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"> <a href="../hpa-v2-metrics-behavior-and-tuning/">Next: HPA v2: metrics, behavior and tuning</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

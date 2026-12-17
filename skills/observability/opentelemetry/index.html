@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrumenting with OpenTelemetry | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Emit traces, metrics and logs with a vendor-neutral standard, add auto and manual instrumentation, route data through the Collector and keep context across services. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/opentelemetry/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Instrumenting with OpenTelemetry | Observability">
+<meta property="og:description" content="Emit traces, metrics and logs with a vendor-neutral standard, add auto and manual instrumentation, route data through the Collector and keep context across services. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/opentelemetry/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Instrumenting with OpenTelemetry | Observability","item":"https://marga.eknathalabs.com/skills/observability/opentelemetry/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Instrumenting with OpenTelemetry","description":"Emit traces, metrics and logs with a vendor-neutral standard, add auto and manual instrumentation, route data through the Collector and keep context across services.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT12M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Instrumenting with OpenTelemetry</h1><p class="lede">Emit traces, metrics and logs with a vendor-neutral standard, add auto and manual instrumentation, route data through the Collector and keep context across services.</p><p class="small">12 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Every monitoring vendor used to ship its own agents and libraries, and switching meant re-instrumenting every service. <strong>OpenTelemetry</strong> (OTel) is the open standard that fixed this. You instrument once, then send the data to any compatible backend: Prometheus, Jaeger, Tempo, Grafana, Datadog and many others.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The OTel building blocks: API, SDK, exporters and the Collector</li>
+<li>Automatic and manual instrumentation</li>
+<li>Context propagation across services</li>
+<li>Collector pipelines, sampling and resource attributes</li>
+</ul>
+<h2 id="building-blocks">Building blocks</h2>
+<ul>
+<li><strong>API and SDK</strong>: libraries in your language. The API is what code calls, and the SDK implements it</li>
+<li><strong>Signals</strong>: traces, metrics and logs share common naming and context</li>
+<li><strong>Exporter</strong>: sends data out, usually using the OTLP protocol</li>
+<li><strong>Collector</strong>: a separate service that receives, processes and forwards telemetry</li>
+<li><strong>Semantic conventions</strong>: standard attribute names such as <code>http.request.method</code> and <code>service.name</code></li>
+</ul>
+<p>Sending data to a Collector rather than directly to a vendor lets you change backends, add filtering and control cost without redeploying applications.</p>
+<h2 id="automatic-instrumentation">Automatic instrumentation</h2>
+<p>For common frameworks, auto-instrumentation wraps HTTP servers, clients and database drivers with no code change.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>python -m pip install opentelemetry-distro opentelemetry-exporter-otlp</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>opentelemetry-bootstrap -a install</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">export</span> OTEL_SERVICE_NAME=shop-api</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">export</span> OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=1.8.2</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">export</span> OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability:4317</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>opentelemetry-instrument python main.py</span></code></pre></div>
+<p>Within minutes you get a trace for each request with spans for the HTTP handler, outgoing calls and database queries. Always set <code>service.name</code>, <code>service.version</code> and <code>deployment.environment</code>: they are how you filter and compare across releases.</p>
+<h2 id="manual-instrumentation">Manual instrumentation</h2>
+<p>Add spans around business operations that frameworks cannot know about.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> opentelemetry <span class="hljs-keyword">import</span> trace
+
+tracer = trace.get_tracer(<span class="hljs-string">&quot;shop.checkout&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">place_order</span>(<span class="hljs-params">cart</span>):
+    <span class="hljs-keyword">with</span> tracer.start_as_current_span(<span class="hljs-string">&quot;place_order&quot;</span>) <span class="hljs-keyword">as</span> span:
+        span.set_attribute(<span class="hljs-string">&quot;cart.items&quot;</span>, <span class="hljs-built_in">len</span>(cart.items))
+        span.set_attribute(<span class="hljs-string">&quot;customer.tier&quot;</span>, cart.customer.tier)
+        <span class="hljs-keyword">try</span>:
+            charge(cart)
+        <span class="hljs-keyword">except</span> PaymentError <span class="hljs-keyword">as</span> exc:
+            span.record_exception(exc)
+            span.set_status(trace.Status(trace.StatusCode.ERROR))
+            <span class="hljs-keyword">raise</span>
+        reserve_stock(cart)</code></pre></div>
+<p>Attributes should help you answer questions during an incident. Avoid putting personal data or secrets in them, and avoid unbounded values (full URLs with IDs) as metric dimensions.</p>
+<h2 id="context-propagation">Context propagation</h2>
+<p>For a trace to cross services, each service passes the trace context to the next, normally in the W3C <code>traceparent</code> header.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+             ver  trace-id (32 hex)               parent span (16 hex) flags</code></pre></div>
+<p>HTTP clients and servers handle this automatically once instrumented. It breaks at queues, batch jobs and custom protocols unless you inject and extract the context yourself. A trace that stops at a message broker is the most common gap.</p>
+<h2 id="the-collector">The Collector</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">receivers:</span>
+  <span class="hljs-attr">otlp:</span>
+    <span class="hljs-attr">protocols:</span>
+      <span class="hljs-attr">grpc:</span>
+        <span class="hljs-attr">endpoint:</span> <span class="hljs-number">0.0</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">:4317</span>
+      <span class="hljs-attr">http:</span>
+        <span class="hljs-attr">endpoint:</span> <span class="hljs-number">0.0</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">:4318</span>
+
+<span class="hljs-attr">processors:</span>
+  <span class="hljs-attr">memory_limiter:</span>
+    <span class="hljs-attr">check_interval:</span> <span class="hljs-string">1s</span>
+    <span class="hljs-attr">limit_mib:</span> <span class="hljs-number">400</span>
+  <span class="hljs-attr">batch:</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">5s</span>
+  <span class="hljs-attr">attributes/redact:</span>
+    <span class="hljs-attr">actions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">http.request.header.authorization</span>
+        <span class="hljs-attr">action:</span> <span class="hljs-string">delete</span>
+  <span class="hljs-attr">probabilistic_sampler:</span>
+    <span class="hljs-attr">sampling_percentage:</span> <span class="hljs-number">10</span>
+
+<span class="hljs-attr">exporters:</span>
+  <span class="hljs-attr">otlp/tempo:</span>
+    <span class="hljs-attr">endpoint:</span> <span class="hljs-string">tempo.observability:4317</span>
+    <span class="hljs-attr">tls:</span>
+      <span class="hljs-attr">insecure:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">prometheusremotewrite:</span>
+    <span class="hljs-attr">endpoint:</span> <span class="hljs-string">http://mimir.observability/api/v1/push</span>
+
+<span class="hljs-attr">service:</span>
+  <span class="hljs-attr">pipelines:</span>
+    <span class="hljs-attr">traces:</span>
+      <span class="hljs-attr">receivers:</span> [<span class="hljs-string">otlp</span>]
+      <span class="hljs-attr">processors:</span> [<span class="hljs-string">memory_limiter</span>, <span class="hljs-string">attributes/redact</span>, <span class="hljs-string">probabilistic_sampler</span>, <span class="hljs-string">batch</span>]
+      <span class="hljs-attr">exporters:</span> [<span class="hljs-string">otlp/tempo</span>]
+    <span class="hljs-attr">metrics:</span>
+      <span class="hljs-attr">receivers:</span> [<span class="hljs-string">otlp</span>]
+      <span class="hljs-attr">processors:</span> [<span class="hljs-string">memory_limiter</span>, <span class="hljs-string">batch</span>]
+      <span class="hljs-attr">exporters:</span> [<span class="hljs-string">prometheusremotewrite</span>]</code></pre></div>
+<p>A pipeline connects receivers, processors and exporters. <code>memory_limiter</code> protects the Collector, <code>batch</code> improves efficiency and the redaction processor removes sensitive attributes. Run it as an agent on each node and as a gateway deployment for central processing.</p>
+<h2 id="sampling">Sampling</h2>
+<p>Storing every trace is expensive. <strong>Head sampling</strong> decides when the trace starts (simple, but may drop the interesting ones). <strong>Tail sampling</strong> decides after the trace completes, so you can keep every trace with an error or high latency and sample the rest.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/otel-collector -n observability --<span class="hljs-built_in">tail</span>=20</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:8888/metrics | grep -E <span class="hljs-string">&quot;otelcol_(receiver_accepted|exporter_sent|exporter_send_failed)&quot;</span></span></code></pre></div>
+<p>Monitor the Collector itself: dropped or failed exports mean you have blind spots.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Instrumenting with OpenTelemetry fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="25.0" x2="25.0" y2="75.0"/><line x1="25.0" y1="75.0" x2="41.7" y2="25.0"/><line x1="41.7" y1="25.0" x2="58.3" y2="75.0"/><line x1="58.3" y1="75.0" x2="75.0" y2="25.0"/><line x1="75.0" y1="25.0" x2="91.7" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:8.3%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Building blocks</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:25.0%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Automatic instrumentation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Manual instrumentation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Context propagation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:75.0%;top:25.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">The Collector</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:91.7%;top:75.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Sampling</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Building blocks to Automatic instrumentation; 2, Automatic instrumentation to Manual instrumentation; 3, Manual instrumentation to Context propagation; 4, Context propagation to The Collector; 5, The Collector to Sampling.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Building blocks <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> API and SDK: libraries in your language.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sending directly to a vendor from every application.</dd></div><div class="dg-item"><dt>Automatic instrumentation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> For common frameworks, auto-instrumentation wraps HTTP servers, clients and database drivers with no code change.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping service.name, so everything appears as &quot;unknown_service&quot;.</dd></div><div class="dg-item"><dt>Manual instrumentation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Add spans around business operations that frameworks cannot know about.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting personal data into span attributes.</dd></div><div class="dg-item"><dt>Context propagation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> For a trace to cross services, each service passes the trace context to the next, normally in the W3C traceparent header.</dd><dd><span class="dg-k">If it fails or is weak:</span> It breaks at queues, batch jobs and custom protocols unless you inject and extract the context yourself.</dd></div><div class="dg-item"><dt>The Collector <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A pipeline connects receivers, processors and exporters.</dd><dd><span class="dg-k">If it fails or is weak:</span> Sampling away error traces.</dd></div><div class="dg-item"><dt>Sampling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Storing every trace is expensive. Head sampling decides when the trace starts (simple, but may drop the interesting ones).</dd><dd><span class="dg-k">If it fails or is weak:</span> Not monitoring the Collector.</dd></div></dl></figure>
+<h2 id="incident-traces-stop-at-the-queue">Incident: traces stop at the queue</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Slow checkouts are reported. The trace for a slow order shows the API call taking 80 ms, then ends. The delay is somewhere afterwards, in a worker that processes the payment queue, but the trace has no spans from it.</p>
+</aside>
+<p>Context was lost at the message queue. The producer must inject the context into the message and the consumer must extract it.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> opentelemetry <span class="hljs-keyword">import</span> trace, propagate
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">publish</span>(<span class="hljs-params">queue, payload</span>):
+    headers = {}
+    propagate.inject(headers)
+    queue.send(payload, attributes=headers)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handle</span>(<span class="hljs-params">message</span>):
+    ctx = propagate.extract(message.attributes)
+    tracer = trace.get_tracer(<span class="hljs-string">&quot;shop.worker&quot;</span>)
+    <span class="hljs-keyword">with</span> tracer.start_as_current_span(<span class="hljs-string">&quot;process_payment&quot;</span>, context=ctx):
+        charge_card(message.body)</code></pre></div>
+<p>With propagation in place the worker&#39;s spans join the original trace, and the slow step (a 6 second call to the payment provider) is visible immediately. Add this pattern to your service template so every new queue consumer does it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Skipping <code>service.name</code>, so everything appears as &quot;unknown_service&quot;</li>
+<li>Sending directly to a vendor from every application</li>
+<li>Sampling away error traces</li>
+<li>Putting personal data into span attributes</li>
+<li>Not monitoring the Collector</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/opentelemetry">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../log-pipelines/">Previous: Log pipelines with Loki, Elasticsearch and Fluent Bit</a> <a href="../synthetic-and-blackbox-monitoring/">Next: Blackbox probes and synthetic monitoring</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging a misbehaving AIOps pipeline | AIOps in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="A step-by-step method to find out why an AIOps system flagged the wrong thing, missed an incident or acted badly, by walking back through data, detection, correlation and action. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/aiops-practice/debugging-a-misbehaving-aiops-pipeline/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging a misbehaving AIOps pipeline | AIOps in practice">
+<meta property="og:description" content="A step-by-step method to find out why an AIOps system flagged the wrong thing, missed an incident or acted badly, by walking back through data, detection, correlation and action. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/aiops-practice/debugging-a-misbehaving-aiops-pipeline/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging a misbehaving AIOps pipeline | AIOps in practice","item":"https://marga.eknathalabs.com/skills/aiops-practice/debugging-a-misbehaving-aiops-pipeline/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging a misbehaving AIOps pipeline","description":"A step-by-step method to find out why an AIOps system flagged the wrong thing, missed an incident or acted badly, by walking back through data, detection, correlation and action.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"AIOps in practice","url":"https://marga.eknathalabs.com/skills/aiops-practice/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AIOps in practice</a></p><h1>Debugging a misbehaving AIOps pipeline</h1><p class="lede">A step-by-step method to find out why an AIOps system flagged the wrong thing, missed an incident or acted badly, by walking back through data, detection, correlation and action.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>When an AIOps tool is wrong, the first reaction is often to tune the model. Most of the time the fault is earlier in the chain: missing data, a wrong label, a stale topology. A fixed order of checks finds it quickly.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A five-stage method: data, detection, correlation, explanation, action</li>
+<li>What to check at each stage</li>
+<li>How to reproduce a bad decision from the audit trail</li>
+<li>How to turn a fix into a test</li>
+</ul>
+<h2 id="start-from-the-decision-record">Start from the decision record</h2>
+<p>Pull the record for the bad decision: the inputs the tool saw, the version of the rule or model, the output and the time. If you cannot reconstruct what it saw at that moment, you cannot debug it. This is the strongest argument for the audit trail from earlier lessons. Reproduce the decision by replaying the same inputs through the same version.</p>
+<h2 id="stage-1-data">Stage 1: Data</h2>
+<p>Was the data present, fresh and correctly labelled? Check source freshness, missing series, duplicated series, label changes (a renamed service), unit changes and time zone problems. Many &quot;model failures&quot; are a metric that vanished for ten minutes or a label that changed after a deploy.</p>
+<h2 id="stage-2-detection">Stage 2: Detection</h2>
+<p>Given correct data, did the detector behave as designed? Replay the series and look at the baseline, the threshold, the minimum duration and the seasonality window. Check for a recent restart or deploy that shifted the baseline, a holiday not in the calendar, or a window too short for a weekly pattern.</p>
+<h2 id="stage-3-correlation">Stage 3: Correlation</h2>
+<p>Were events grouped and linked correctly? Check the fingerprint, the grouping keys and window, the topology edges used and the change feed. Common faults: a missing dependency edge, a change that was never recorded, two services merged because of a shared label.</p>
+<h2 id="stage-4-explanation">Stage 4: Explanation</h2>
+<p>If an assistant or ranker gave the wrong cause, check what it retrieved and which signals scored highest. Did retrieval return a deprecated runbook? Was the true cause outside the data it could see? Did a tool call fail and the model carry on with partial results? Read the tool transcript.</p>
+<h2 id="stage-5-action">Stage 5: Action</h2>
+<p>If an automation acted wrongly, check the trigger, preconditions, scope, rate limits and verification. Was a precondition missing? Did verification measure the right query? Did a guard exist? Look at the audit record for the approval and the evidence shown.</p>
+<h2 id="binary-search-the-pipeline">Binary search the pipeline</h2>
+<p>At each boundary ask: is the output correct for the input it was given? Work from the end backwards until you find the first stage whose output is wrong for a correct input. That stage owns the bug.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># Rebuild what the tool saw at the time of a bad decision</span>
+aiopsctl decision show dec-77120 --json &gt; /tmp/decision.json
+aiopsctl replay --decision dec-77120 --stage data       --diff
+aiopsctl replay --decision dec-77120 --stage detection  --diff
+aiopsctl replay --decision dec-77120 --stage correlation --diff
+aiopsctl replay --decision dec-77120 --stage action     --diff</code></pre></div>
+<p>Replaying each stage with the recorded input and comparing with the recorded output shows exactly where the answer first went wrong.</p>
+<h2 id="fix-then-protect">Fix, then protect</h2>
+<p>Fix the root cause, not just the symptom: restore the label, add the topology edge, add the change source, add the precondition. Then add the case to the regression suite so the same mistake is caught automatically. Record the finding in a short note in the tool&#39;s changelog.</p>
+<h2 id="communicate">Communicate</h2>
+<p>Tell the people who saw the wrong output what happened and what changed. Trust in these tools is built by honest explanations, not by silence.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Walking back through the pipeline</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="8.3" y1="50.0" x2="25.0" y2="16.7"/><line x1="25.0" y1="16.7" x2="41.7" y2="16.7"/><line x1="41.7" y1="16.7" x2="58.3" y2="16.7"/><line x1="58.3" y1="16.7" x2="58.3" y2="83.3"/><line x1="58.3" y1="83.3" x2="75.0" y2="50.0"/><line x1="75.0" y1="50.0" x2="91.7" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:8.3%;top:50.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Decision record</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:25.0%;top:16.7%;--w:14.7%" aria-pressed="false"><span class="dg-name">Data</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:41.7%;top:16.7%;--w:14.7%" aria-pressed="false"><span class="dg-name">Detection</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:58.3%;top:16.7%;--w:14.7%" aria-pressed="false"><span class="dg-name">Correlation</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:58.3%;top:83.3%;--w:14.7%" aria-pressed="false"><span class="dg-name">Explanation</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:75.0%;top:50.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Action</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-external" style="left:91.7%;top:50.0%;--w:14.7%" aria-pressed="false"><span class="dg-name">Fix and regression test</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Decision record to Data; 2, Data to Detection; 3, Detection to Correlation; 4, Correlation to Explanation; 5, Explanation to Action; 6, Action to Fix and regression test.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Decision record <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Inputs, version and output of the bad decision.</dd><dd><span class="dg-k">If it fails or is weak:</span> Nothing recorded to replay.</dd></div><div class="dg-item"><dt>Data <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Fresh, labelled, complete.</dd><dd><span class="dg-k">If it fails or is weak:</span> A renamed label after a deploy.</dd></div><div class="dg-item"><dt>Detection <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Baseline, threshold and window correct?</dd><dd><span class="dg-k">If it fails or is weak:</span> Seasonality window too short.</dd></div><div class="dg-item"><dt>Correlation <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Grouping, topology and changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> A missing dependency edge.</dd></div><div class="dg-item"><dt>Explanation <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Retrieval and tool results.</dd><dd><span class="dg-k">If it fails or is weak:</span> A failed tool call ignored.</dd></div><div class="dg-item"><dt>Action <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Trigger, preconditions and verification.</dd><dd><span class="dg-k">If it fails or is weak:</span> Verification checks the wrong query.</dd></div><div class="dg-item"><dt>Fix and regression test <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Repair the first wrong stage and keep a test.</dd><dd><span class="dg-k">If it fails or is weak:</span> A fix with no test.</dd></div></dl></figure>
+<h2 id="incident-the-wrong-team-paged">Incident: The wrong team paged</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An outage in the search service paged the payments team, who spent twenty minutes on a problem that was not theirs.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>aiopsctl replay --decision dec-77120 --stage correlation --diff</span><span class="ln out">input:  alert SearchLatencyHigh service=search</span><span class="ln out">output: routed_team = payments   expected = discovery</span><span class="ln out">cause:  catalog alias &quot;search&quot; -&gt; payments-search (stale)</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Data and detection were correct. The routing step used a catalog entry that still mapped the name <code>search</code> to a retired payments component. Fixing the catalog entry was the repair, and the team added a test that every routed team exists and owns the service.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Retuning the model before checking the data</li>
+<li>No decision record to replay</li>
+<li>Debugging the final stage first and stopping there</li>
+<li>Fixing without adding a regression case</li>
+<li>Not telling people what went wrong</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/aiops-practice/debugging-a-misbehaving-aiops-pipeline">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/aiops-practice">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../operating-aiops-ownership-on-call-and-lifecycle/">Previous: Operating AIOps: ownership, on-call and lifecycle</a> <a href="../capstone-a-mini-aiops-pipeline/">Next: Capstone: build a mini AIOps pipeline</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

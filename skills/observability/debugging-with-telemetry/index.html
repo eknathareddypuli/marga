@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging with metrics, logs and traces | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Use metrics to find that something is wrong, traces to find where, and logs to find why, and learn to debug the monitoring itself when data is missing. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/debugging-with-telemetry/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging with metrics, logs and traces | Observability">
+<meta property="og:description" content="Use metrics to find that something is wrong, traces to find where, and logs to find why, and learn to debug the monitoring itself when data is missing. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/debugging-with-telemetry/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging with metrics, logs and traces | Observability","item":"https://marga.eknathalabs.com/skills/observability/debugging-with-telemetry/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging with metrics, logs and traces","description":"Use metrics to find that something is wrong, traces to find where, and logs to find why, and learn to debug the monitoring itself when data is missing.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Debugging with metrics, logs and traces</h1><p class="lede">Use metrics to find that something is wrong, traces to find where, and logs to find why, and learn to debug the monitoring itself when data is missing.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Monitoring exists so you can find a cause faster. The three signals answer different questions: metrics tell you that something changed, traces show where time or errors accumulate, and logs explain what happened at that point. Used in this order they shorten an investigation from hours to minutes.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A path from alert to cause using all three signals</li>
+<li>Slicing metrics by labels to find the affected part</li>
+<li>Following a trace and jumping to the matching logs</li>
+<li>Debugging missing data, gaps and high cardinality</li>
+</ul>
+<h2 id="from-symptom-to-cause">From symptom to cause</h2>
+<ol>
+<li><strong>Metrics</strong>: which service, endpoint or region is affected? When did it start? Compare with a deploy marker.</li>
+<li><strong>Traces</strong>: pick a slow or failed request and see which span takes the time or returns the error.</li>
+<li><strong>Logs</strong>: open the logs for that trace id and read the message at the failing span.</li>
+</ol>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-built_in">sum</span> <span class="hljs-keyword">by</span> (route) (<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">status</span>=~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">5</span>m]))
+<span class="hljs-built_in">histogram_quantile</span>(<span class="hljs-number">0.99</span>, <span class="hljs-built_in">sum</span> <span class="hljs-keyword">by</span> (le, route) (<span class="hljs-built_in">rate</span>(http_request_duration_seconds_bucket[<span class="hljs-number">5</span>m])))
+<span class="hljs-built_in">sum</span> <span class="hljs-keyword">by</span> (version) (<span class="hljs-built_in">rate</span>(http_requests_total{<span class="hljs-attr">status</span>=~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">5</span>m]))</code></pre></div>
+<p>The last query splits errors by version and often shows that only the new release is failing.</p>
+<h2 id="link-signals-with-a-trace-id">Link signals with a trace id</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;ts&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;2026-10-12T09:14:03Z&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;4bf92f35&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;route&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;/checkout&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;msg&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;payment timeout&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;upstream&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;payments&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;ms&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">5003</span><span class="hljs-punctuation">}</span></code></pre></div>
+<p>A trace id in every log line lets you jump from a slow span to the exact log lines. Without it you search by time and guess.</p>
+<h2 id="when-the-data-itself-is-missing">When the data itself is missing</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Check</th>
+</tr>
+</thead><tbody><tr>
+<td>Gap in a graph</td>
+<td>Scrape failed or the target restarted</td>
+<td><code>up</code> metric, target page</td>
+</tr>
+<tr>
+<td>Flat line at zero</td>
+<td>Counter reset or the label changed</td>
+<td>Rename or relabel in the last release</td>
+</tr>
+<tr>
+<td>Dashboard empty</td>
+<td>Wrong time range, data source or variable</td>
+<td>Query in the explorer first</td>
+</tr>
+<tr>
+<td>Monitoring slow or expensive</td>
+<td>High-cardinality labels (user id, request id)</td>
+<td>Series count by metric</td>
+</tr>
+<tr>
+<td>No alert fired</td>
+<td>Rule never evaluated, or notification route missing</td>
+<td>Rule state, alert manager routing</td>
+</tr>
+</tbody></table></div>
+<p>Alert on the monitoring itself: the <code>up</code> metric, the age of the newest log line, and a regular test alert (a &quot;dead man&#39;s switch&quot;) that must always fire.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> The p99 latency of /checkout rises but the average does not. What does that tell you?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A small share of requests is very slow, so look at traces of the slowest requests rather than at averages.</p><p>Averages hide tails. Percentiles and traces of outliers show the cause, such as one slow dependency or a lock.</p></div></div>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">From alert to cause</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="75.0" x2="30.0" y2="25.0"/><line x1="30.0" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Alert fires</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:30.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Metrics: what and when</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Traces: where</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Logs: why</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Act and verify</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Alert fires to Metrics: what and when; 2, Metrics: what and when to Traces: where; 3, Traces: where to Logs: why; 4, Logs: why to Act and verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Alert fires <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> A symptom alert on errors or latency starts the investigation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cause-based alerts with no user impact waste attention.</dd></div><div class="dg-item"><dt>Metrics: what and when <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Split by route, version and region to find the affected slice.</dd><dd><span class="dg-k">If it fails or is weak:</span> Looking at overall averages hides small broken parts.</dd></div><div class="dg-item"><dt>Traces: where <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Find the slow or failing span in one request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing context propagation breaks traces at service borders.</dd></div><div class="dg-item"><dt>Logs: why <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The trace id leads to the log line with the error text.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logs without ids force time-based guessing.</dd></div><div class="dg-item"><dt>Act and verify <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Roll back or fix, and watch the same metric recover.</dd><dd><span class="dg-k">If it fails or is weak:</span> No verification leaves doubt that the issue is closed.</dd></div></dl></figure>
+<h2 id="incident-the-dashboard-that-said-everything-was-fine">Incident: the dashboard that said everything was fine</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Customers report failed checkouts for 40 minutes while every dashboard stays green.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s localhost:9090/api/v1/query --data-urlencode <span class="hljs-string">&#x27;query=up{job=&quot;checkout&quot;}&#x27;</span> | jq <span class="hljs-string">&#x27;.data.result | length&#x27;</span></span><span class="ln out">0</span></code></pre></div>
+<p>A relabelling change removed the <code>job=&quot;checkout&quot;</code> target, so the metrics stopped, and a rule based on &quot;error rate above 2 percent&quot; saw no data and stayed quiet. The team added an alert for missing data, an alert on the number of targets up, and a synthetic checkout probe from outside.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Alerting only on causes such as CPU</li>
+<li>Using averages for latency</li>
+<li>Putting user or request ids in metric labels</li>
+<li>Trusting an empty graph to mean &quot;no errors&quot;</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/debugging-with-telemetry">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../runbooks-and-dashboards-for-on-call/">Previous: Dashboards and runbooks for on-call</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

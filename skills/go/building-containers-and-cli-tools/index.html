@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building CLI tools and small container images | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Ship Go programs well: a clear command-line interface, version information, multi-stage builds and tiny, safe container images. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/building-containers-and-cli-tools/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Building CLI tools and small container images | Go for DevOps engineers">
+<meta property="og:description" content="Ship Go programs well: a clear command-line interface, version information, multi-stage builds and tiny, safe container images. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/building-containers-and-cli-tools/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Building CLI tools and small container images | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/building-containers-and-cli-tools/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Building CLI tools and small container images","description":"Ship Go programs well: a clear command-line interface, version information, multi-stage builds and tiny, safe container images.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>Building CLI tools and small container images</h1><p class="lede">Ship Go programs well: a clear command-line interface, version information, multi-stage builds and tiny, safe container images.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>You wrote the tool, and now other people must run it: on laptops, in pipelines and in containers. A clear command-line interface, a version flag that tells you which build is running, and a small image with no shell for an attacker are the finishing touches that make a Go tool operable. Go makes each of these unusually easy.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Parse flags and subcommands, and set exit codes</li>
+<li>Embed the version at build time with ldflags</li>
+<li>Write a multi-stage Dockerfile for a static binary</li>
+<li>Choose a base image: scratch, distroless or alpine</li>
+</ul>
+<h2 id="a-command-line-tool">A command-line tool</h2>
+<p>The standard <code>flag</code> package is enough for simple tools:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">main</span><span class="hljs-params">()</span></span> {
+    addr := flag.String(<span class="hljs-string">&quot;addr&quot;</span>, <span class="hljs-string">&quot;:8080&quot;</span>, <span class="hljs-string">&quot;listen address&quot;</span>)
+    verbose := flag.Bool(<span class="hljs-string">&quot;v&quot;</span>, <span class="hljs-literal">false</span>, <span class="hljs-string">&quot;verbose logging&quot;</span>)
+    showVersion := flag.Bool(<span class="hljs-string">&quot;version&quot;</span>, <span class="hljs-literal">false</span>, <span class="hljs-string">&quot;print version and exit&quot;</span>)
+    flag.Parse()
+
+    <span class="hljs-keyword">if</span> *showVersion {
+        fmt.Println(version)
+        <span class="hljs-keyword">return</span>
+    }
+    <span class="hljs-comment">// run the tool with *addr and *verbose</span>
+}</code></pre></div>
+<p>For tools with many subcommands (<code>tool get</code>, <code>tool apply</code>), libraries such as cobra are common. Whatever you use: print usage on <code>-h</code>, write results to standard output and diagnostics to standard error, and exit non-zero on failure so pipelines can react. Read secrets from environment variables or files, not from flags, because flags show in the process list.</p>
+<h2 id="embed-the-version">Embed the version</h2>
+<p>Put a variable in <code>main</code> and set it at build time:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">var</span> version = <span class="hljs-string">&quot;dev&quot;</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">go build -ldflags <span class="hljs-string">&quot;-s -w -X main.version=<span class="hljs-subst">$(git describe --tags --always)</span>&quot;</span> -o tool .
+./tool -version</code></pre></div>
+<p><code>-X</code> sets the string, and <code>-s -w</code> strips debug data to make the binary smaller. Every binary and container should report exactly what it is, which makes incident questions like &quot;which build is running?&quot; easy to answer. Go also records module and VCS information in the binary, readable with <code>go version -m ./tool</code>.</p>
+<h2 id="a-multi-stage-image">A multi-stage image</h2>
+<p>Compile in a full Go image and copy only the binary into a minimal one:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">FROM</span> golang:<span class="hljs-number">1.27</span> AS build
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /src</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> go.mod go.sum ./</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> go mod download</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> . .</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags <span class="hljs-string">&quot;-s -w&quot;</span> -o /out/tool .</span>
+
+<span class="hljs-keyword">FROM</span> gcr.io/distroless/static:nonroot
+<span class="hljs-keyword">COPY</span><span class="language-bash"> --from=build /out/tool /tool</span>
+<span class="hljs-keyword">USER</span> nonroot
+<span class="hljs-keyword">ENTRYPOINT</span><span class="language-bash"> [<span class="hljs-string">&quot;/tool&quot;</span>]</span></code></pre></div>
+<p>Copying <code>go.mod</code> and <code>go.sum</code> first lets the dependency download layer be cached when only code changes. The final image holds one static binary and nothing else, often under 15 MB, with no shell, no package manager and few vulnerabilities to scan. The image runs as a non-root user.</p>
+<h2 id="choosing-the-base">Choosing the base</h2>
+<p><code>scratch</code> is an empty image: smallest, but no CA certificates, time zone data or user accounts unless you copy them in. <strong>Distroless</strong> static images include certificates and a non-root user and nothing else, a good default. <strong>Alpine</strong> gives you a shell and package manager for debugging, at the cost of more surface and a different C library (not an issue for static Go builds). For debugging a distroless image in Kubernetes, use an ephemeral debug container instead of installing tools in production. Add a health check or rely on the orchestrator probes, and set resource limits, including <code>GOMEMLIMIT</code> so the Go runtime respects the container memory limit.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Your Go container needs HTTPS calls but the image is `scratch` and certificate errors appear. What are two fixes?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Copy the CA certificates into the image, or use a distroless static base which already includes them.</p><p>A bare image has no trust store.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Building CLI tools and small container images fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A command-line tool</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Embed the version</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A multi-stage image</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Choosing the base</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A command-line tool to Embed the version; 2, Embed the version to A multi-stage image; 3, A multi-stage image to Choosing the base.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A command-line tool <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The standard flag package is enough for simple tools.</dd><dd><span class="dg-k">If it fails or is weak:</span> Putting secrets in command-line flags.</dd></div><div class="dg-item"><dt>Embed the version <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Put a variable in main and set it at build time.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running as root in the container.</dd></div><div class="dg-item"><dt>A multi-stage image <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Compile in a full Go image and copy only the binary into a minimal one.</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Choosing the base <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> scratch is an empty image: smallest, but no CA certificates, time zone data or user accounts unless you copy them in.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting CA certificates in scratch images.</dd></div></dl></figure>
+<h2 id="incident-which-build-is-running">Incident: Which build is running?</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A bug fix did not seem to work, and nobody could say whether production had the new binary.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl <span class="hljs-built_in">exec</span> deploy/billing -- /billing -version</span><span class="ln out">OCI runtime exec failed: exec: &quot;/billing&quot;: stat /billing: no such file or directory</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get deploy billing -o jsonpath=<span class="hljs-string">&quot;{.spec.template.spec.containers[0].image}&quot;</span></span><span class="ln out">registry.example.com/billing:latest</span></code></pre></div>
+<p>The image used the latest tag and the binary had no version output, so nobody could confirm what ran. The team started tagging images with the commit hash, embedding the version with ldflags, exposing it at /version and in a metric, and recorded it in release notes. A debugging container showed the build info in seconds.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Using latest tags</li>
+<li>Running as root in the container</li>
+<li>Putting secrets in command-line flags</li>
+<li>Forgetting CA certificates in scratch images</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/building-containers-and-cli-tools">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../testing-benchmarks-and-tooling/">Previous: Testing, benchmarks and tooling</a> <a href="../debugging-go-programs/">Next: Debugging Go programs: panics, leaks, races and profiles</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

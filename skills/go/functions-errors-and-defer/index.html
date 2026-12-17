@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functions, errors and defer | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Handle errors the Go way: return them, wrap them with context, inspect them, and use defer for cleanup. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/functions-errors-and-defer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Functions, errors and defer | Go for DevOps engineers">
+<meta property="og:description" content="Handle errors the Go way: return them, wrap them with context, inspect them, and use defer for cleanup. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/functions-errors-and-defer/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Functions, errors and defer | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/functions-errors-and-defer/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Functions, errors and defer","description":"Handle errors the Go way: return them, wrap them with context, inspect them, and use defer for cleanup.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>Functions, errors and defer</h1><p class="lede">Handle errors the Go way: return them, wrap them with context, inspect them, and use defer for cleanup.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Go has no exceptions for ordinary failures. A function that can fail returns an error as its last value, and the caller decides what to do. This feels repetitive for a day and then becomes a strength: every failure path is visible in the code, which is exactly what you want in software that runs production. This lesson covers the habits that make that style readable: wrapping, inspecting, and cleaning up with defer.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Functions with multiple return values</li>
+<li>Return, wrap and inspect errors with %w, errors.Is and errors.As</li>
+<li>Use defer for cleanup and understand its order</li>
+<li>When panic and recover are appropriate</li>
+</ul>
+<h2 id="errors-are-values">Errors are values</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">readConfig</span><span class="hljs-params">(path <span class="hljs-type">string</span>)</span></span> (Config, <span class="hljs-type">error</span>) {
+    data, err := os.ReadFile(path)
+    <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+        <span class="hljs-keyword">return</span> Config{}, fmt.Errorf(<span class="hljs-string">&quot;read config %s: %w&quot;</span>, path, err)
+    }
+    <span class="hljs-keyword">var</span> cfg Config
+    <span class="hljs-keyword">if</span> err := json.Unmarshal(data, &amp;cfg); err != <span class="hljs-literal">nil</span> {
+        <span class="hljs-keyword">return</span> Config{}, fmt.Errorf(<span class="hljs-string">&quot;parse config %s: %w&quot;</span>, path, err)
+    }
+    <span class="hljs-keyword">return</span> cfg, <span class="hljs-literal">nil</span>
+}</code></pre></div>
+<p>Check <code>err != nil</code> right after the call and return early. Add context with <code>fmt.Errorf</code> so the final message tells a story: <code>read config /etc/app.json: open /etc/app.json: permission denied</code>. The verb <code>%w</code> wraps the original error so it can still be inspected. Never ignore an error with <code>_</code> unless you can explain why it cannot matter.</p>
+<h2 id="inspect-errors">Inspect errors</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">_, err := os.Open(<span class="hljs-string">&quot;/etc/app.json&quot;</span>)
+<span class="hljs-keyword">if</span> errors.Is(err, os.ErrNotExist) {
+    <span class="hljs-comment">// use defaults</span>
+} <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+    <span class="hljs-keyword">return</span> err
+}
+
+<span class="hljs-keyword">var</span> pe *fs.PathError
+<span class="hljs-keyword">if</span> errors.As(err, &amp;pe) {
+    fmt.Println(<span class="hljs-string">&quot;failed path:&quot;</span>, pe.Path)
+}</code></pre></div>
+<p><code>errors.Is</code> compares an error (and everything it wraps) with a known value. <code>errors.As</code> finds an error of a specific type in the chain. You can define your own sentinel error with <code>var ErrNoQuota = errors.New(&quot;no quota&quot;)</code> or your own type with an <code>Error() string</code> method. Do not compare error strings; they change.</p>
+<h2 id="defer">Defer</h2>
+<p><code>defer</code> schedules a call to run when the surrounding function returns, whatever the path.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">copyFile</span><span class="hljs-params">(src, dst <span class="hljs-type">string</span>)</span></span> <span class="hljs-type">error</span> {
+    in, err := os.Open(src)
+    <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+        <span class="hljs-keyword">return</span> err
+    }
+    <span class="hljs-keyword">defer</span> in.Close()
+
+    out, err := os.Create(dst)
+    <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+        <span class="hljs-keyword">return</span> err
+    }
+    <span class="hljs-keyword">defer</span> out.Close()
+
+    _, err = io.Copy(out, in)
+    <span class="hljs-keyword">return</span> err
+}</code></pre></div>
+<p>Deferred calls run in last-in, first-out order. Arguments are evaluated when the defer statement runs, not when the call happens. Avoid defer inside a long loop, because the calls pile up until the function ends; move the body into a function instead. Deferred calls are how you release locks, close files, and stop timers without leaking them.</p>
+<h2 id="panic-and-recover">Panic and recover</h2>
+<p><code>panic</code> stops normal flow and unwinds the stack. It is for programmer errors that should never happen (an impossible state, an index out of range) and not for &quot;file not found&quot;. A web server framework usually calls <code>recover</code> in middleware so that one bad request does not kill the process, and logs the stack trace. In your own code, prefer returning errors. At the top of <code>main</code>, print a clear message to standard error and exit with a non-zero code so scripts and orchestrators see the failure:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">if</span> err := run(); err != <span class="hljs-literal">nil</span> {
+    fmt.Fprintln(os.Stderr, <span class="hljs-string">&quot;error:&quot;</span>, err)
+    os.Exit(<span class="hljs-number">1</span>)
+}</code></pre></div>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A function returns `fmt.Errorf(&quot;open: %v&quot;, err)` instead of using %w. What do you lose?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> The wrapped error. Callers can no longer use errors.Is or errors.As to detect the original cause.</p><p>Use %w when the cause matters to callers.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Functions, errors and defer fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Errors are values</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Inspect errors</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Defer</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Panic and recover</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Errors are values to Inspect errors; 2, Inspect errors to Defer; 3, Defer to Panic and recover.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Errors are values <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Check err != nil right after the call and return early.</dd><dd><span class="dg-k">If it fails or is weak:</span> Ignoring errors with _.</dd></div><div class="dg-item"><dt>Inspect errors <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> errors.Is compares an error (and everything it wraps) with a known value.</dd><dd><span class="dg-k">If it fails or is weak:</span> Returning errors without context.</dd></div><div class="dg-item"><dt>Defer <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> defer schedules a call to run when the surrounding function returns, whatever the path.</dd><dd><span class="dg-k">If it fails or is weak:</span> Deferring in a loop and holding files open.</dd></div><div class="dg-item"><dt>Panic and recover <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> panic stops normal flow and unwinds the stack.</dd><dd><span class="dg-k">If it fails or is weak:</span> Comparing error text.</dd></div></dl></figure>
+<h2 id="incident-the-error-that-said-only-failed">Incident: The error that said only &quot;failed&quot;</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A nightly job logged one word and no one could tell what failed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln out">2026-01-05T02:00:07Z ERROR job failed</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -n <span class="hljs-string">&quot;return err&quot;</span> <span class="hljs-built_in">jobs</span>/sync.go | <span class="hljs-built_in">head</span> -3</span><span class="ln out">41:		return err</span><span class="ln out">58:		return err</span><span class="ln out">77:		return errors.New(&quot;failed&quot;)</span></code></pre></div>
+<p>The code returned bare errors or a constant message, so the log had no hint about which step or file failed. The team adopted a rule: wrap every returned error with what the function was doing and the key identifier, and log once at the top. The same failure now reads &quot;sync users: fetch page 14: context deadline exceeded&quot;, which points directly at the slow call.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Ignoring errors with _</li>
+<li>Returning errors without context</li>
+<li>Comparing error text</li>
+<li>Deferring in a loop and holding files open</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/functions-errors-and-defer">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../types-structs-slices-and-maps/">Previous: Types, structs, slices and maps</a> <a href="../interfaces-and-packages/">Next: Interfaces and packages</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structured logging and log design | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Write logs that are easy to search: structured fields, consistent names, correlation IDs, sensible levels and no secrets. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/structured-logging-and-log-design/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Structured logging and log design | Observability">
+<meta property="og:description" content="Write logs that are easy to search: structured fields, consistent names, correlation IDs, sensible levels and no secrets. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/structured-logging-and-log-design/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Structured logging and log design | Observability","item":"https://marga.eknathalabs.com/skills/observability/structured-logging-and-log-design/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Structured logging and log design","description":"Write logs that are easy to search: structured fields, consistent names, correlation IDs, sensible levels and no secrets.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Structured logging and log design</h1><p class="lede">Write logs that are easy to search: structured fields, consistent names, correlation IDs, sensible levels and no secrets.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>During an incident, you search for a customer ID and get nothing, because one service logs <code>customer=42</code>, another <code>cust_id: 42</code>, and a third writes a sentence. Logs are only useful if you can find the right lines quickly. Designing them takes an hour at the start and saves days later.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Structured logs as JSON with stable field names</li>
+<li>Correlation and trace IDs that tie lines across services</li>
+<li>What to log, what not to log, and which level to use</li>
+<li>Cost control: sampling and retention</li>
+</ul>
+<h2 id="from-sentences-to-fields">From sentences to fields</h2>
+<p>A log line is an event with fields. Compare:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">2026-01-05 10:02:11 payment failed for customer 42 after 3 tries</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;ts&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;2026-01-05T10:02:11Z&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;payments&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;payment_failed&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;customer_id&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">42</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;attempts&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">3</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;r-7f3a&quot;</span><span class="hljs-punctuation">}</span></code></pre></div>
+<p>The second can be filtered, counted and graphed without writing a pattern for each message. Use one name for one meaning across all services (<code>customer_id</code>, not three spellings), use consistent units (milliseconds, bytes) and ISO 8601 timestamps in UTC. Keep the human message short and put details in fields.</p>
+<h2 id="correlation-ids">Correlation IDs</h2>
+<p>A user request passes through several services. Generate a <strong>request ID</strong> at the edge (or use the trace ID from tracing), pass it in a header to every service, and add it to every log line. Then one search shows the whole journey of one request.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep r-7f3a gateway.log orders.log payments.log</span></code></pre></div>
+<p>In a log system, filter on the field. Make the ID part of your logging setup (for example a context variable that the logger reads), so developers do not need to pass it by hand.</p>
+<h2 id="what-to-log">What to log</h2>
+<p>Log decisions and boundaries: request received and finished (with duration and status), calls to other systems and their results, retries, state changes, and unexpected conditions. Use levels as a contract: <code>error</code> means someone may need to act, <code>warn</code> means unusual but handled, <code>info</code> means normal milestones, <code>debug</code> is off in production. Never log passwords, tokens, full card numbers or personal data that you do not need. Mask or hash identifiers when you can, and review logs when you add a new field.</p>
+<h2 id="cost-and-retention">Cost and retention</h2>
+<p>Logs are often the biggest observability cost. Keep recent logs (for example 14 days) searchable and move older ones to cheap storage with a longer retention for audit. Reduce volume at the source: sample repetitive debug lines, drop health check requests, and set rate limits on noisy loops. Track log volume per service and give owners a budget. A service that writes 5 GB a day of identical lines is a bug, not a feature.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Two services log the same customer as `cust` and `customer_id`. What goes wrong during an incident?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> A search on one name misses lines from the other service, so you see only part of the story.</p><p>Consistent field names are what make cross-service search work.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Structured logging and log design fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">From sentences to fields</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Correlation IDs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">What to log</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cost and retention</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, From sentences to fields to Correlation IDs; 2, Correlation IDs to What to log; 3, What to log to Cost and retention.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>From sentences to fields <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A log line is an event with fields.</dd><dd><span class="dg-k">If it fails or is weak:</span> Free-text sentences with data buried inside.</dd></div><div class="dg-item"><dt>Correlation IDs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A user request passes through several services.</dd><dd><span class="dg-k">If it fails or is weak:</span> Different names for the same field.</dd></div><div class="dg-item"><dt>What to log <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Log decisions and boundaries: request received and finished (with duration and status), calls to other systems and their results, retries, state changes, and unexpected...</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging secrets or personal data.</dd></div><div class="dg-item"><dt>Cost and retention <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Logs are often the biggest observability cost.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping all logs forever at full price.</dd></div></dl></figure>
+<h2 id="incident-searching-three-spellings-at-3-a-m">Incident: Searching three spellings at 3 a.m.</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A customer reported double charges, and the on-call engineer needed more than an hour to assemble what happened.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;cust=&quot;</span> payments.log orders.log gateway.log</span><span class="ln out">payments.log:4120</span><span class="ln out">orders.log:0</span><span class="ln out">gateway.log:0</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -c <span class="hljs-string">&quot;customer_id&quot;</span> orders.log</span><span class="ln out">8815</span></code></pre></div>
+<p>Each team had invented its own format. The payments service used <code>cust=</code>, orders used JSON with <code>customer_id</code>, and the gateway logged only paths. After the incident the company defined a short logging standard with required fields (timestamp, service, level, event, request_id), added a library that applies it, and made a check in review that rejects new free-text-only logs for request handling.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Free-text sentences with data buried inside</li>
+<li>Different names for the same field</li>
+<li>Logging secrets or personal data</li>
+<li>Keeping all logs forever at full price</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/structured-logging-and-log-design">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../telemetry-cost-and-cardinality/">Previous: Telemetry cost, cardinality and retention</a> <a href="../runbooks-and-dashboards-for-on-call/">Next: Dashboards and runbooks for on-call</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

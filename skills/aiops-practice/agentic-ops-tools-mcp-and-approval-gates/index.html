@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic ops: tools, MCP and approval gates | AIOps in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Give an LLM agent a small, typed set of operations tools, start read-only, and put human approval gates in front of anything that changes a system. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/aiops-practice/agentic-ops-tools-mcp-and-approval-gates/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Agentic ops: tools, MCP and approval gates | AIOps in practice">
+<meta property="og:description" content="Give an LLM agent a small, typed set of operations tools, start read-only, and put human approval gates in front of anything that changes a system. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/aiops-practice/agentic-ops-tools-mcp-and-approval-gates/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Agentic ops: tools, MCP and approval gates | AIOps in practice","item":"https://marga.eknathalabs.com/skills/aiops-practice/agentic-ops-tools-mcp-and-approval-gates/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Agentic ops: tools, MCP and approval gates","description":"Give an LLM agent a small, typed set of operations tools, start read-only, and put human approval gates in front of anything that changes a system.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"AIOps in practice","url":"https://marga.eknathalabs.com/skills/aiops-practice/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AIOps in practice</a></p><h1>Agentic ops: tools, MCP and approval gates</h1><p class="lede">Give an LLM agent a small, typed set of operations tools, start read-only, and put human approval gates in front of anything that changes a system.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An agent is a language model that can choose and call tools in a loop. In operations that means it can look at metrics, read logs, search runbooks and perhaps change things. The skill is to give it enough reach to be useful and little enough that a wrong step is harmless.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How an agent loop works and where it can go wrong</li>
+<li>How to design tools the model uses correctly</li>
+<li>How the Model Context Protocol (MCP) fits in</li>
+<li>How to stage autonomy from read-only to gated actions</li>
+</ul>
+<h2 id="the-loop">The loop</h2>
+<p>The model receives a goal and a list of tools. It replies with a tool call, the host runs the call, the result goes back to the model, and the loop repeats until the model answers or a limit is reached. The host, not the model, enforces the rules: which tools exist, what arguments are valid, what needs approval, and when to stop.</p>
+<h2 id="design-tools-for-models">Design tools for models</h2>
+<p>Make each tool do one thing and give it a clear name, a precise description and typed parameters with limits. <code>get_error_rate(service, window_minutes)</code> is better than <code>run_query(string)</code>. Return compact, structured results with units and time ranges, and include a short error message the model can act on. Never expose a generic shell or an unrestricted query tool, because the model&#39;s mistake then has no ceiling.</p>
+<h2 id="mcp">MCP</h2>
+<p>The Model Context Protocol gives agents a standard way to discover and call tools served by separate processes. An MCP server for operations might expose <code>list_alerts</code>, <code>get_deploys</code>, <code>get_runbook</code> and <code>query_metrics</code>. The host decides which servers a given agent can connect to and applies policy on each call. Treat an MCP server like any service: authenticate it, give it least privilege and log every call.</p>
+<h2 id="stage-the-autonomy">Stage the autonomy</h2>
+<ol>
+<li><strong>Read-only.</strong> Tools only gather evidence. The agent writes a summary and a suggested next step. This already saves time and cannot change anything.</li>
+<li><strong>Propose.</strong> The agent prepares an action as a structured proposal: what, on which target, why, with the evidence and a rollback.</li>
+<li><strong>Gate.</strong> A human approves or rejects. The approval message shows exactly what will run.</li>
+<li><strong>Bounded autonomy.</strong> Low-risk, reversible actions within limits run without approval, using the tiers and guardrails from earlier lessons.</li>
+</ol>
+<h2 id="gates-that-mean-something">Gates that mean something</h2>
+<p>An approval prompt that says &quot;run remediation?&quot; gets clicked through. Show the concrete command or API call, the target, the expected effect, and the evidence. Make the safe choice easy and make approval require a deliberate step for higher tiers. Record who approved and when.</p>
+<h2 id="limits-on-the-loop">Limits on the loop</h2>
+<p>Cap the number of steps, the time and the tokens. Detect loops where the agent repeats the same call. Make the final answer include the steps taken so a person can follow the reasoning. Keep a transcript of every tool call and result.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">tools:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">get_error_rate</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">Error</span> <span class="hljs-string">ratio</span> <span class="hljs-string">for</span> <span class="hljs-string">one</span> <span class="hljs-string">service</span> <span class="hljs-string">over</span> <span class="hljs-string">a</span> <span class="hljs-string">recent</span> <span class="hljs-string">window.</span>
+    <span class="hljs-attr">access:</span> <span class="hljs-string">read</span>
+    <span class="hljs-attr">params:</span>
+      <span class="hljs-attr">service:</span> {<span class="hljs-attr">type:</span> <span class="hljs-string">string</span>, <span class="hljs-attr">enum_from:</span> <span class="hljs-string">service_catalog</span>}
+      <span class="hljs-attr">window_minutes:</span> {<span class="hljs-attr">type:</span> <span class="hljs-string">integer</span>, <span class="hljs-attr">min:</span> <span class="hljs-number">1</span>, <span class="hljs-attr">max:</span> <span class="hljs-number">120</span>}
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">get_recent_changes</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">Deploys,</span> <span class="hljs-string">flags</span> <span class="hljs-string">and</span> <span class="hljs-string">config</span> <span class="hljs-string">changes</span> <span class="hljs-string">for</span> <span class="hljs-string">one</span> <span class="hljs-string">service.</span>
+    <span class="hljs-attr">access:</span> <span class="hljs-string">read</span>
+    <span class="hljs-attr">params:</span>
+      <span class="hljs-attr">service:</span> {<span class="hljs-attr">type:</span> <span class="hljs-string">string</span>, <span class="hljs-attr">enum_from:</span> <span class="hljs-string">service_catalog</span>}
+      <span class="hljs-attr">since_minutes:</span> {<span class="hljs-attr">type:</span> <span class="hljs-string">integer</span>, <span class="hljs-attr">min:</span> <span class="hljs-number">5</span>, <span class="hljs-attr">max:</span> <span class="hljs-number">360</span>}
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">propose_rollback</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">Prepare,</span> <span class="hljs-string">but</span> <span class="hljs-string">do</span> <span class="hljs-string">not</span> <span class="hljs-string">run,</span> <span class="hljs-string">a</span> <span class="hljs-string">rollback</span> <span class="hljs-string">to</span> <span class="hljs-string">the</span> <span class="hljs-string">previous</span> <span class="hljs-string">version.</span>
+    <span class="hljs-attr">access:</span> <span class="hljs-string">propose</span>
+    <span class="hljs-attr">params:</span>
+      <span class="hljs-attr">service:</span> {<span class="hljs-attr">type:</span> <span class="hljs-string">string</span>, <span class="hljs-attr">enum_from:</span> <span class="hljs-string">service_catalog</span>}
+<span class="hljs-attr">approval:</span>
+  <span class="hljs-attr">propose_rollback:</span> {<span class="hljs-attr">tier:</span> <span class="hljs-number">2</span>, <span class="hljs-attr">approvers:</span> [<span class="hljs-string">oncall-primary</span>, <span class="hljs-string">oncall-secondary</span>]}
+<span class="hljs-attr">limits:</span> {<span class="hljs-attr">max_steps:</span> <span class="hljs-number">12</span>, <span class="hljs-attr">max_seconds:</span> <span class="hljs-number">180</span>}</code></pre></div>
+<p>The agent can read data and prepare a rollback but cannot run it. A named on-call engineer must approve, and the run stops after 12 steps or three minutes.</p>
+<h2 id="evaluate-the-agent">Evaluate the agent</h2>
+<p>Replay past incidents with the tools in a sandbox that returns recorded data. Check whether the agent reached the right diagnosis, used sensible tools, avoided dangerous ones and stayed within limits. Run the same set after every prompt or model change.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">An agent with gates</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="30.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="83.3" x2="70.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="90.0" y2="50.0"/><line x1="70.0" y1="83.3" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-client" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Incident goal</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Agent loop</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-cache" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Read tools</span><span class="dg-kind">Cache</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Propose action</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Human gate</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Transcript and audit</span><span class="dg-kind">Data store</span></button></div><p class="sr">Flow in order: 1, Incident goal to Agent loop; 2, Agent loop to Read tools; 3, Agent loop to Propose action; 4, Propose action to Human gate; 5, Read tools to Transcript and audit; 6, Human gate to Transcript and audit.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-cache" aria-hidden="true"></i>Cache</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Incident goal <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Investigate high error rate on checkout.</dd><dd><span class="dg-k">If it fails or is weak:</span> Vague goals encourage wandering.</dd></div><div class="dg-item"><dt>Agent loop <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Model chooses a tool, host runs it, repeat.</dd><dd><span class="dg-k">If it fails or is weak:</span> No step or time limit.</dd></div><div class="dg-item"><dt>Read tools <span class="dg-kt">Cache</span></dt><dd><span class="dg-k">What it does:</span> Metrics, changes, runbooks, topology.</dd><dd><span class="dg-k">If it fails or is weak:</span> A generic query or shell tool.</dd></div><div class="dg-item"><dt>Propose action <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Structured plan with evidence and rollback.</dd><dd><span class="dg-k">If it fails or is weak:</span> A vague &quot;fix it&quot; button.</dd></div><div class="dg-item"><dt>Human gate <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Shows the exact command and target.</dd><dd><span class="dg-k">If it fails or is weak:</span> Approvals clicked through unread.</dd></div><div class="dg-item"><dt>Transcript and audit <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Every call, result and approval recorded.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logs the agent can alter.</dd></div></dl></figure>
+<h2 id="incident-the-helpful-query">Incident: The helpful query</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An agent with a free-form query tool ran an expensive log search many times and slowed the logging cluster during an outage.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>agentlog summary --run run-0932</span><span class="ln out">steps: 41  tool: run_query x 37  avg duration: 9.4s</span><span class="ln out">logging cluster cpu: 96%</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The tool accepted any query with no limit, so the agent kept widening its search. The team replaced it with typed tools with maximum windows, added a call budget and a step limit, and put rate limits on the logging API for automated callers.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Giving the agent a generic shell or query tool</li>
+<li>No step, time or token limit</li>
+<li>Approval prompts that hide what will run</li>
+<li>Skipping the read-only stage</li>
+<li>No transcript of tool calls</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/aiops-practice/agentic-ops-tools-mcp-and-approval-gates">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/aiops-practice">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../retrieval-over-runbooks-and-past-incidents/">Previous: Retrieval over runbooks and past incidents</a> <a href="../prompt-injection-and-over-permissioned-agents/">Next: Prompt injection and over-permissioned agents</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

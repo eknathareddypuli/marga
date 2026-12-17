@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing Kubernetes clients and controllers in Go | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Use client-go to list and watch resources, understand informers and work queues, and write a small, safe reconcile loop. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/writing-kubernetes-clients-and-controllers-in-go/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Writing Kubernetes clients and controllers in Go | Go for DevOps engineers">
+<meta property="og:description" content="Use client-go to list and watch resources, understand informers and work queues, and write a small, safe reconcile loop. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/writing-kubernetes-clients-and-controllers-in-go/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Writing Kubernetes clients and controllers in Go | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/writing-kubernetes-clients-and-controllers-in-go/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Writing Kubernetes clients and controllers in Go","description":"Use client-go to list and watch resources, understand informers and work queues, and write a small, safe reconcile loop.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>Writing Kubernetes clients and controllers in Go</h1><p class="lede">Use client-go to list and watch resources, understand informers and work queues, and write a small, safe reconcile loop.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Many Kubernetes extensions are small Go programs following one idea: watch objects, compare desired and actual state, and make a change. Understanding the pieces helps you write them and read the ones you operate.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>A client with client-go and in-cluster configuration</li>
+<li>Informers, caches and work queues</li>
+<li>A reconcile loop that is idempotent</li>
+<li>Operating controllers: leader election, RBAC and metrics</li>
+</ul>
+<h2 id="a-simple-client">A simple client</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">cfg, err := rest.InClusterConfig()
+<span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+    cfg, err = clientcmd.BuildConfigFromFlags(<span class="hljs-string">&quot;&quot;</span>, os.Getenv(<span class="hljs-string">&quot;KUBECONFIG&quot;</span>))
+}
+<span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+    log.Fatal(err)
+}
+cs := kubernetes.NewForConfigOrDie(cfg)
+
+pods, err := cs.CoreV1().Pods(<span class="hljs-string">&quot;shop&quot;</span>).List(ctx, metav1.ListOptions{LabelSelector: <span class="hljs-string">&quot;app=web&quot;</span>})</code></pre></div>
+<p>In a cluster the program uses the service account token automatically, so RBAC must allow exactly the verbs it needs.</p>
+<h2 id="informers-and-queues">Informers and queues</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">factory := informers.NewSharedInformerFactoryWithOptions(cs, <span class="hljs-number">10</span>*time.Minute, informers.WithNamespace(<span class="hljs-string">&quot;shop&quot;</span>))
+podInformer := factory.Core().V1().Pods()
+queue := workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[<span class="hljs-type">string</span>]())
+
+podInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+    AddFunc: <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">(obj <span class="hljs-keyword">interface</span>{})</span></span> {
+        <span class="hljs-keyword">if</span> key, err := cache.MetaNamespaceKeyFunc(obj); err == <span class="hljs-literal">nil</span> {
+            queue.Add(key)
+        }
+    },
+})
+factory.Start(stopCh)
+cache.WaitForCacheSync(stopCh, podInformer.Informer().HasSynced)</code></pre></div>
+<p>The <strong>informer</strong> keeps a local cache updated by one watch, so reads do not hit the API server. Events add object <strong>keys</strong> to a <strong>work queue</strong>, which removes duplicates and retries with backoff.</p>
+<h2 id="reconcile">Reconcile</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-params">(c *Controller)</span></span> reconcile(ctx context.Context, key <span class="hljs-type">string</span>) <span class="hljs-type">error</span> {
+    ns, name, _ := cache.SplitMetaNamespaceKey(key)
+    pod, err := c.podLister.Pods(ns).Get(name)
+    <span class="hljs-keyword">if</span> apierrors.IsNotFound(err) {
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">nil</span> <span class="hljs-comment">// already gone, nothing to do</span>
+    }
+    <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+        <span class="hljs-keyword">return</span> err
+    }
+    <span class="hljs-keyword">return</span> c.ensureDesiredState(ctx, pod) <span class="hljs-comment">// compare and fix; safe to run again</span>
+}</code></pre></div>
+<p>The function looks at the <strong>current</strong> state and makes it match the desired state. It must be safe to run repeatedly and in any order.</p>
+<h2 id="operate">Operate</h2>
+<p>Use <strong>controller-runtime</strong> or Kubebuilder for custom resources. Run two replicas with <strong>leader election</strong>, give the service account minimal RBAC, expose metrics for queue depth and reconcile errors, and set resource limits.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Writing Kubernetes clients and controllers in Go fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-client" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">A simple client</span><span class="dg-kind">Client</span></button><button type="button" class="dg-node k-queue" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Informers and queues</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Reconcile</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Operate</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, A simple client to Informers and queues; 2, Informers and queues to Reconcile; 3, Reconcile to Operate.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>A simple client <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> In a cluster the program uses the service account token automatically, so RBAC must allow exactly the verbs it needs.</dd><dd><span class="dg-k">If it fails or is weak:</span> Broad RBAC for controllers.</dd></div><div class="dg-item"><dt>Informers and queues <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> The informer keeps a local cache updated by one watch, so reads do not hit the API server.</dd><dd><span class="dg-k">If it fails or is weak:</span> Informers and queues The informer keeps a local cache updated by one watch, so reads do not hit the API server.</dd></div><div class="dg-item"><dt>Reconcile <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The function looks at the current state and makes it match the desired state.</dd><dd><span class="dg-k">If it fails or is weak:</span> Reconcile functions that are not idempotent.</dd></div><div class="dg-item"><dt>Operate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Use controller-runtime or Kubebuilder for custom resources.</dd><dd><span class="dg-k">If it fails or is weak:</span> Running a single controller replica without leader election.</dd></div></dl></figure>
+<h2 id="incident-polling-the-api-every-second">Incident: Polling the API every second</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A script listing all pods in a loop slowed the control plane.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">verb=LIST resource=pods user-agent=pod-watcher-script</span><span class="ln out">60 requests per minute from one client</span><span class="ln out">API p99 latency increased 4x</span></code></pre></div>
+<p>The script listed all pods every second across many clusters. Replacing it with an informer reduced requests to a single watch and made the program react faster. The team also added a review rule against polling in controllers.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Polling instead of watching</li>
+<li>Reconcile functions that are not idempotent</li>
+<li>Running a single controller replica without leader election</li>
+<li>Broad RBAC for controllers</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/writing-kubernetes-clients-and-controllers-in-go">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../configuration-logging-and-metrics-in-go-services/">Previous: Configuration, logging and metrics in Go services</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

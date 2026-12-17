@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrieval over runbooks and past incidents | AIOps in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Let an assistant find the right runbook and the closest past incident by searching your own documents, with careful chunking, metadata filters, citations and a plain &quot;I don't know&quot;. Free lesson with.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/aiops-practice/retrieval-over-runbooks-and-past-incidents/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Retrieval over runbooks and past incidents | AIOps in practice">
+<meta property="og:description" content="Let an assistant find the right runbook and the closest past incident by searching your own documents, with careful chunking, metadata filters, citations and a plain &quot;I don't know&quot;. Free lesson with.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/aiops-practice/retrieval-over-runbooks-and-past-incidents/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Retrieval over runbooks and past incidents | AIOps in practice","item":"https://marga.eknathalabs.com/skills/aiops-practice/retrieval-over-runbooks-and-past-incidents/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Retrieval over runbooks and past incidents","description":"Let an assistant find the right runbook and the closest past incident by searching your own documents, with careful chunking, metadata filters, citations and a plain \"I don't know\".","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"AIOps in practice","url":"https://marga.eknathalabs.com/skills/aiops-practice/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AIOps in practice</a></p><h1>Retrieval over runbooks and past incidents</h1><p class="lede">Let an assistant find the right runbook and the closest past incident by searching your own documents, with careful chunking, metadata filters, citations and a plain &quot;I don't know&quot;.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>An incident assistant that answers from its training alone will invent plausible but wrong commands. One that retrieves your runbooks, postmortems and tickets first, and quotes them, is far more useful and much easier to check. This lesson applies the retrieval ideas from the LLM tree to operations.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What to index and how to chunk operations documents</li>
+<li>How metadata filters keep answers relevant and current</li>
+<li>How to combine keyword and vector search</li>
+<li>How to cite sources and say &quot;not found&quot;</li>
+</ul>
+<h2 id="what-to-index">What to index</h2>
+<p>Runbooks, postmortems, incident timelines, architecture notes, service ownership pages, alert descriptions and resolved tickets. Add the structured context the assistant has during the incident: the failing service, its dependencies and the recent changes. Do not index secrets, customer data or raw logs without redaction.</p>
+<h2 id="chunking-operations-documents">Chunking operations documents</h2>
+<p>Split by meaning, not by character count. A runbook step with its command and its warning belongs together. Keep the document title and section heading in each chunk so a fragment such as &quot;restart the pod&quot; still knows which service it belongs to. For postmortems, chunk by section: summary, timeline, cause, fix, follow-ups. Chunks of a few hundred words with a small overlap work well.</p>
+<h2 id="metadata-filters">Metadata filters</h2>
+<p>Each chunk carries fields: service, environment, document type, owner, last reviewed date and status. Filter before ranking: for a checkout incident, search only checkout and its dependencies&#39; documents. Exclude deprecated runbooks and down-rank old ones. A confident answer from a runbook written for the previous platform is worse than no answer.</p>
+<h2 id="keyword-plus-vector">Keyword plus vector</h2>
+<p>Vector search finds meaning (&quot;pods keep restarting&quot; matches &quot;crash loop&quot;). Keyword search finds exact terms: error codes, hostnames, alert names. Combine them, then rerank the top results. For incident work, exact tokens such as <code>ORA-00257</code> or <code>ImagePullBackOff</code> often matter most, so do not drop keyword search.</p>
+<h2 id="cite-and-abstain">Cite and abstain</h2>
+<p>The assistant must show where each statement came from, with a link to the runbook section or incident. It should quote the command, not paraphrase it, and mark the date and owner. If retrieval returns nothing relevant or the top results score low, the answer is &quot;I did not find a runbook for this&quot;, plus the closest documents. That honest answer prevents confident nonsense.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">build_prompt</span>(<span class="hljs-params">question, chunks, min_score=<span class="hljs-number">0.35</span></span>):
+    usable = [c <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> chunks <span class="hljs-keyword">if</span> c[<span class="hljs-string">&quot;score&quot;</span>] &gt;= min_score <span class="hljs-keyword">and</span> c[<span class="hljs-string">&quot;status&quot;</span>] == <span class="hljs-string">&quot;active&quot;</span>]
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> usable:
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span>  <span class="hljs-comment"># caller shows &quot;no relevant runbook found&quot; and the nearest titles</span>
+    context = <span class="hljs-string">&quot;\n\n&quot;</span>.join(
+        <span class="hljs-string">f&quot;[<span class="hljs-subst">{i + <span class="hljs-number">1</span>}</span>] <span class="hljs-subst">{c[<span class="hljs-string">&#x27;title&#x27;</span>]}</span> (owner: <span class="hljs-subst">{c[<span class="hljs-string">&#x27;owner&#x27;</span>]}</span>, reviewed: <span class="hljs-subst">{c[<span class="hljs-string">&#x27;reviewed&#x27;</span>]}</span>)\n<span class="hljs-subst">{c[<span class="hljs-string">&#x27;text&#x27;</span>]}</span>&quot;</span>
+        <span class="hljs-keyword">for</span> i, c <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(usable[:<span class="hljs-number">5</span>])
+    )
+    <span class="hljs-keyword">return</span> (
+        <span class="hljs-string">&quot;Answer only from the numbered sources. Cite them like [1]. &quot;</span>
+        <span class="hljs-string">&quot;If they do not answer the question, say so.\n\n&quot;</span>
+        <span class="hljs-string">f&quot;Sources:\n<span class="hljs-subst">{context}</span>\n\nQuestion: <span class="hljs-subst">{question}</span>&quot;</span>
+    )
+
+chunks = [{<span class="hljs-string">&quot;score&quot;</span>: <span class="hljs-number">0.62</span>, <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;active&quot;</span>, <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;checkout: DB pool exhausted&quot;</span>,
+           <span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-string">&quot;payments&quot;</span>, <span class="hljs-string">&quot;reviewed&quot;</span>: <span class="hljs-string">&quot;2026-09-14&quot;</span>,
+           <span class="hljs-string">&quot;text&quot;</span>: <span class="hljs-string">&quot;1. Check db_connections_used. 2. Scale pool via helm value pool.max.&quot;</span>}]
+<span class="hljs-built_in">print</span>(build_prompt(<span class="hljs-string">&quot;checkout is timing out on the database&quot;</span>, chunks))</code></pre></div>
+<p>If every chunk scores low or is deprecated, the function returns nothing and the caller says so instead of calling the model with weak context.</p>
+<h2 id="evaluate-retrieval-separately">Evaluate retrieval separately</h2>
+<p>Build a small set of real questions with the document that should answer each. Measure whether the right document appears in the top five. Fix retrieval problems before you tune the prompt. Re-run the set when you change chunking, filters or the embedding model.</p>
+<h2 id="keep-it-fresh">Keep it fresh</h2>
+<p>Re-index on every change to a runbook. Show the review date and flag documents older than a limit. Add a &quot;this helped / this was wrong&quot; button and review the wrong ones, which usually point at a stale or missing runbook.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Retrieval for an incident assistant</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="16.7"/><line x1="37.5" y1="16.7" x2="62.5" y2="50.0"/><line x1="37.5" y1="83.3" x2="62.5" y2="50.0"/><line x1="62.5" y1="50.0" x2="87.5" y2="50.0"/></svg><button type="button" class="dg-node k-store" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Runbooks and postmortems</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Chunk and tag</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Incident context</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Filter, keyword and vector</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-external" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Cited answer</span><span class="dg-kind">Outside party</span></button></div><p class="sr">Flow in order: 1, Runbooks and postmortems to Chunk and tag; 2, Chunk and tag to Filter, keyword and vector; 3, Incident context to Filter, keyword and vector; 4, Filter, keyword and vector to Cited answer.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Runbooks and postmortems <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Documents with owners and review dates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Stale or deprecated pages indexed.</dd></div><div class="dg-item"><dt>Chunk and tag <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Split by meaning, tag by service and status.</dd><dd><span class="dg-k">If it fails or is weak:</span> Chunks with no heading or service.</dd></div><div class="dg-item"><dt>Incident context <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Failing service, dependencies, recent changes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Searching all documents regardless.</dd></div><div class="dg-item"><dt>Filter, keyword and vector <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Filter first, then combine both searches and rerank.</dd><dd><span class="dg-k">If it fails or is weak:</span> Dropping exact-term search.</dd></div><div class="dg-item"><dt>Cited answer <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Quotes steps with links, or says nothing was found.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fluent answers with no source.</dd></div></dl></figure>
+<h2 id="incident-the-runbook-for-the-old-platform">Incident: The runbook for the old platform</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An assistant told an engineer to restart a service with a command that no longer existed after a migration.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ragdebug show --query <span class="hljs-string">&quot;restart payments worker&quot;</span> --top 3</span><span class="ln out">1  payments/worker-restart-vm.md   status: deprecated  reviewed: 2023-02-01  score 0.71</span><span class="ln out">2  payments/worker-restart-k8s.md  status: active      reviewed: 2026-08-19  score 0.68</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The deprecated page outranked the current one by a small margin. The team added a status filter, down-ranked pages not reviewed in a year, and required the assistant to print the review date next to every command.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Indexing deprecated documents without a status</li>
+<li>Chunking by character count and losing context</li>
+<li>Dropping keyword search for error codes</li>
+<li>Answering without a citation</li>
+<li>Tuning the prompt before checking retrieval</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/aiops-practice/retrieval-over-runbooks-and-past-incidents">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/aiops-practice">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../chaos-testing-your-automation/">Previous: Chaos testing your automation</a> <a href="../agentic-ops-tools-mcp-and-approval-gates/">Next: Agentic ops: tools, MCP and approval gates</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

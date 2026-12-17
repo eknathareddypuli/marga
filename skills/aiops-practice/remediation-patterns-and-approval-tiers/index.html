@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remediation patterns and approval tiers | AIOps in practice | MARGA by EknathaLabs</title>
+<meta name="description" content="Catalogue the safe automatic fixes (restart, scale, roll back, fail over), sort them into approval tiers by risk, and write each as a small, bounded, reversible action. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/aiops-practice/remediation-patterns-and-approval-tiers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Remediation patterns and approval tiers | AIOps in practice">
+<meta property="og:description" content="Catalogue the safe automatic fixes (restart, scale, roll back, fail over), sort them into approval tiers by risk, and write each as a small, bounded, reversible action. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/aiops-practice/remediation-patterns-and-approval-tiers/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Remediation patterns and approval tiers | AIOps in practice","item":"https://marga.eknathalabs.com/skills/aiops-practice/remediation-patterns-and-approval-tiers/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Remediation patterns and approval tiers","description":"Catalogue the safe automatic fixes (restart, scale, roll back, fail over), sort them into approval tiers by risk, and write each as a small, bounded, reversible action.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"AIOps in practice","url":"https://marga.eknathalabs.com/skills/aiops-practice/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">AIOps in practice</a></p><h1>Remediation patterns and approval tiers</h1><p class="lede">Catalogue the safe automatic fixes (restart, scale, roll back, fail over), sort them into approval tiers by risk, and write each as a small, bounded, reversible action.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Automated remediation is where AIOps stops advising and starts acting, which is why it deserves the most care. The way to do it safely is not to avoid action but to classify actions by risk and match the approval to the risk.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The common remediation patterns and when each fits</li>
+<li>How to assign approval tiers by blast radius and reversibility</li>
+<li>How to write an action as a bounded, idempotent, reversible unit</li>
+<li>Why every action needs preconditions and a rate limit</li>
+</ul>
+<h2 id="common-patterns">Common patterns</h2>
+<p><strong>Restart</strong> a crashed or wedged process or pod. <strong>Scale out</strong> when saturation is the cause. <strong>Roll back</strong> a deploy or flag after a regression. <strong>Fail over</strong> to a replica or another region. <strong>Clear</strong> a full temp directory or rotate logs. <strong>Rotate</strong> a credential or certificate. <strong>Drain</strong> a bad node. Each has a typical trigger and a typical way to go wrong: restarting hides a leak, scaling out amplifies a database bottleneck, rolling back drops a needed migration.</p>
+<h2 id="approval-tiers">Approval tiers</h2>
+<p>Sort actions by two questions: how much can it affect, and can it be undone cleanly?</p>
+<ul>
+<li><strong>Tier 0, read only.</strong> Gather evidence, open a ticket, post a summary. Always automatic.</li>
+<li><strong>Tier 1, low risk and reversible.</strong> Restart one pod, scale a stateless service within a cap. Automatic with logging.</li>
+<li><strong>Tier 2, moderate.</strong> Roll back a deploy, drain a node, fail over a replica. Needs a human approval click, with the evidence shown.</li>
+<li><strong>Tier 3, high risk.</strong> Anything touching data, the whole fleet, or a customer-visible region. Human performs it, optionally guided by a runbook.</li>
+</ul>
+<p>Tiers should be written down, reviewed and stored beside the action, not decided in someone&#39;s head during an incident.</p>
+<h2 id="anatomy-of-a-safe-action">Anatomy of a safe action</h2>
+<p>Every action needs a name, an owner, <strong>preconditions</strong> (the checks that must be true before it runs), a <strong>bounded scope</strong> (one pod, not the deployment), a <strong>timeout</strong>, a <strong>rate limit</strong> and a <strong>rollback or undo</strong>. It must be <strong>idempotent</strong>: running it twice has the same effect as running it once. It must also refuse to run when the system state is not what it expected.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">action:</span> <span class="hljs-string">restart-pod</span>
+<span class="hljs-attr">owner:</span> <span class="hljs-string">platform-team</span>
+<span class="hljs-attr">tier:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">trigger:</span>
+  <span class="hljs-attr">alert:</span> <span class="hljs-string">PodCrashLooping</span>
+  <span class="hljs-attr">min_duration:</span> <span class="hljs-string">10m</span>
+<span class="hljs-attr">preconditions:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">target.restarts_last_hour</span> <span class="hljs-string">&gt;=</span> <span class="hljs-number">3</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">service.healthy_replicas</span> <span class="hljs-string">&gt;=</span> <span class="hljs-number">2</span>        <span class="hljs-comment"># never restart the last healthy pod</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">no_active_deploy:</span> <span class="hljs-literal">true</span>
+<span class="hljs-attr">scope:</span>
+  <span class="hljs-attr">max_pods_per_run:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">max_runs_per_hour:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">environments:</span> [<span class="hljs-string">production</span>, <span class="hljs-string">staging</span>]
+<span class="hljs-attr">timeout:</span> <span class="hljs-string">120s</span>
+<span class="hljs-attr">verify:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">pod.ready</span> <span class="hljs-string">within</span> <span class="hljs-string">90s</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">error_ratio</span> <span class="hljs-string">&lt;</span> <span class="hljs-number">0.02</span> <span class="hljs-string">for</span> <span class="hljs-string">5m</span>
+<span class="hljs-attr">on_failure:</span> <span class="hljs-string">page_oncall</span></code></pre></div>
+<p>The action refuses to act when it would remove the last healthy replica or during a deploy, caps how often it can run, and ends in a human page when verification fails.</p>
+<h2 id="rate-limits-and-circuit-breakers">Rate limits and circuit breakers</h2>
+<p>A looping automation can do more damage than the fault. Cap runs per hour and per target. If the same action fires repeatedly for the same target, stop and escalate: repeated restarts are a symptom, not a cure. Add a global breaker that disables all automatic actions if too many run within a short window.</p>
+<h2 id="start-with-suggestions">Start with suggestions</h2>
+<p>Introduce each action in stages: first only log what it would do, then show it as a suggested button, then run it automatically for a small set of services, and finally widen. Track outcomes at each stage.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Choosing how much autonomy an action gets</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="70.0" y2="16.7"/><line x1="50.0" y1="50.0" x2="70.0" y2="83.3"/><line x1="70.0" y1="16.7" x2="90.0" y2="50.0"/><line x1="70.0" y1="83.3" x2="90.0" y2="50.0"/></svg><button type="button" class="dg-node k-observe" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Trigger</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Preconditions</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Approval tier</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:70.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Bounded action</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-external" style="left:70.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Human approval</span><span class="dg-kind">Outside party</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Verify</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Trigger to Preconditions; 2, Preconditions to Approval tier; 3, Approval tier to Bounded action; 4, Approval tier to Human approval; 5, Bounded action to Verify; 6, Human approval to Verify.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-external" aria-hidden="true"></i>Outside party</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Trigger <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> An alert or a detector finding.</dd><dd><span class="dg-k">If it fails or is weak:</span> Acting on a single noisy signal.</dd></div><div class="dg-item"><dt>Preconditions <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Checks that must hold before acting.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping the check for the last healthy replica.</dd></div><div class="dg-item"><dt>Approval tier <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> 0 read, 1 auto, 2 human click, 3 human does it.</dd><dd><span class="dg-k">If it fails or is weak:</span> Tiers decided during the incident.</dd></div><div class="dg-item"><dt>Bounded action <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> One target, timeout, rate limit, idempotent.</dd><dd><span class="dg-k">If it fails or is weak:</span> Scope set to the whole deployment.</dd></div><div class="dg-item"><dt>Human approval <span class="dg-kt">Outside party</span></dt><dd><span class="dg-k">What it does:</span> Evidence shown, one click to proceed.</dd><dd><span class="dg-k">If it fails or is weak:</span> Approving without reading.</dd></div><div class="dg-item"><dt>Verify <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Did the symptom clear? Roll back if not.</dd><dd><span class="dg-k">If it fails or is weak:</span> No verification, so failure is silent.</dd></div></dl></figure>
+<h2 id="incident-the-restart-loop">Incident: The restart loop</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An auto-restart rule kept a leaking service alive for weeks and then restarted every pod at once during a traffic peak.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>autoremediate <span class="hljs-built_in">history</span> --action restart-pod --days 14</span><span class="ln out">service   runs  distinct-targets  peak-per-hour</span><span class="ln out">api       212   12               41</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The rule had no rate limit or precondition. When memory leaked faster than usual, it restarted all twelve pods within minutes. The team added a cap of three runs per hour, a minimum of two healthy replicas, and an alert whenever a service needs more than five automatic restarts a day.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No preconditions or scope limits</li>
+<li>Actions that are not idempotent</li>
+<li>Approval tiers decided at the moment of the incident</li>
+<li>No rate limit or circuit breaker</li>
+<li>Automating before logging what it would do</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/aiops-practice/remediation-patterns-and-approval-tiers">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/aiops-practice">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../data-sources-and-pipelines-for-aiops/">Previous: Data sources and pipelines for AIOps</a> <a href="../verifying-and-rolling-back-a-remediation/">Next: Verifying and rolling back a remediation</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

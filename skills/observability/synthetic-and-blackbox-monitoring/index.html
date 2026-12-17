@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackbox probes and synthetic monitoring | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Measure availability from the user's side with the Prometheus blackbox exporter and synthetic checks, probe HTTP, TCP, DNS and certificates, and alert on what users actually experience. Free lesson.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/synthetic-and-blackbox-monitoring/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Blackbox probes and synthetic monitoring | Observability">
+<meta property="og:description" content="Measure availability from the user's side with the Prometheus blackbox exporter and synthetic checks, probe HTTP, TCP, DNS and certificates, and alert on what users actually experience. Free lesson.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/synthetic-and-blackbox-monitoring/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Blackbox probes and synthetic monitoring | Observability","item":"https://marga.eknathalabs.com/skills/observability/synthetic-and-blackbox-monitoring/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Blackbox probes and synthetic monitoring","description":"Measure availability from the user's side with the Prometheus blackbox exporter and synthetic checks, probe HTTP, TCP, DNS and certificates, and alert on what users actually experience.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Blackbox probes and synthetic monitoring</h1><p class="lede">Measure availability from the user's side with the Prometheus blackbox exporter and synthetic checks, probe HTTP, TCP, DNS and certificates, and alert on what users actually experience.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Whitebox monitoring reads metrics that the system reports about itself. If the load balancer, DNS or certificate is broken, the application may report that everything is fine because no requests reach it. <strong>Blackbox monitoring</strong> tests from the outside, the way a user would, and catches failures that internal metrics cannot see.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Whitebox versus blackbox monitoring</li>
+<li>Running the Prometheus blackbox exporter with HTTP, TCP, DNS and ICMP probes</li>
+<li>Certificate expiry monitoring</li>
+<li>Multi-step synthetic checks and where to run probes from</li>
+</ul>
+<h2 id="two-viewpoints">Two viewpoints</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th></th>
+<th>Whitebox</th>
+<th>Blackbox</th>
+</tr>
+</thead><tbody><tr>
+<td>Source</td>
+<td>Metrics exposed by the app and its host</td>
+<td>A probe acting as a client</td>
+</tr>
+<tr>
+<td>Finds</td>
+<td>Saturation, internal errors, slow queries</td>
+<td>Outages, DNS and TLS problems, routing, CDN faults</td>
+</tr>
+<tr>
+<td>Misses</td>
+<td>Failures before the request reaches the app</td>
+<td>Why something failed internally</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Diagnosis</td>
+<td>Detection and availability SLIs</td>
+</tr>
+</tbody></table></div>
+<p>You need both. Blackbox tells you something is wrong right now; whitebox tells you why.</p>
+<h2 id="the-blackbox-exporter">The blackbox exporter</h2>
+<p>The exporter performs the probe on request. Prometheus passes the target as a parameter and scrapes the result.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">modules:</span>
+  <span class="hljs-attr">http_2xx:</span>
+    <span class="hljs-attr">prober:</span> <span class="hljs-string">http</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">5s</span>
+    <span class="hljs-attr">http:</span>
+      <span class="hljs-attr">method:</span> <span class="hljs-string">GET</span>
+      <span class="hljs-attr">valid_status_codes:</span> [<span class="hljs-number">200</span>]
+      <span class="hljs-attr">fail_if_not_ssl:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">preferred_ip_protocol:</span> <span class="hljs-string">ip4</span>
+  <span class="hljs-attr">http_json_ok:</span>
+    <span class="hljs-attr">prober:</span> <span class="hljs-string">http</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">5s</span>
+    <span class="hljs-attr">http:</span>
+      <span class="hljs-attr">fail_if_body_not_matches_regexp:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&#x27;&quot;status&quot;:\s*&quot;ok&quot;&#x27;</span>
+  <span class="hljs-attr">tcp_connect:</span>
+    <span class="hljs-attr">prober:</span> <span class="hljs-string">tcp</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">3s</span>
+  <span class="hljs-attr">dns_a:</span>
+    <span class="hljs-attr">prober:</span> <span class="hljs-string">dns</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">3s</span>
+    <span class="hljs-attr">dns:</span>
+      <span class="hljs-attr">query_name:</span> <span class="hljs-string">shop.example.com</span>
+      <span class="hljs-attr">query_type:</span> <span class="hljs-string">A</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">scrape_configs:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">job_name:</span> <span class="hljs-string">blackbox-http</span>
+    <span class="hljs-attr">metrics_path:</span> <span class="hljs-string">/probe</span>
+    <span class="hljs-attr">params:</span>
+      <span class="hljs-attr">module:</span> [<span class="hljs-string">http_2xx</span>]
+    <span class="hljs-attr">static_configs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">targets:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">https://shop.example.com/healthz</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">https://api.example.com/v1/status</span>
+    <span class="hljs-attr">relabel_configs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">source_labels:</span> [<span class="hljs-string">__address__</span>]
+        <span class="hljs-attr">target_label:</span> <span class="hljs-string">__param_target</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">source_labels:</span> [<span class="hljs-string">__param_target</span>]
+        <span class="hljs-attr">target_label:</span> <span class="hljs-string">instance</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">target_label:</span> <span class="hljs-string">__address__</span>
+        <span class="hljs-attr">replacement:</span> <span class="hljs-string">blackbox-exporter.observability:9115</span></code></pre></div>
+<p>Try a probe by hand to see the output:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s <span class="hljs-string">&#x27;http://localhost:9115/probe?target=https://shop.example.com/healthz&amp;module=http_2xx&#x27;</span> | grep -E <span class="hljs-string">&quot;^probe_(success|http_status_code|duration_seconds|ssl_earliest_cert_expiry)&quot;</span></span><span class="ln out">probe_success 1</span><span class="ln out">probe_http_status_code 200</span><span class="ln out">probe_duration_seconds 0.184</span><span class="ln out">probe_ssl_earliest_cert_expiry 1.7615e+09</span></code></pre></div>
+<h2 id="useful-alerts">Useful alerts</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-comment"># the endpoint is failing from the outside</span>
+probe_success{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;blackbox-http&quot;</span>} == <span class="hljs-number">0</span>
+
+<span class="hljs-comment"># slow responses</span>
+probe_duration_seconds{<span class="hljs-attr">job</span>=<span class="hljs-string">&quot;blackbox-http&quot;</span>} &gt; <span class="hljs-number">1.5</span>
+
+<span class="hljs-comment"># certificate expires within 21 days</span>
+(probe_ssl_earliest_cert_expiry - time()) / <span class="hljs-number">86400</span> &lt; <span class="hljs-number">21</span>
+
+<span class="hljs-comment"># availability over 30 days, a ready-made SLI</span>
+<span class="hljs-built_in">avg_over_time</span>(probe_success{<span class="hljs-attr">instance</span>=<span class="hljs-string">&quot;https://shop.example.com/healthz&quot;</span>}[<span class="hljs-number">30</span>d])</code></pre></div>
+<p>Use <code>for: 2m</code> so one failed probe does not page anyone. The certificate alert catches expiring certificates for any host, including those managed by systems you do not control. It would have prevented a large share of all famous outages.</p>
+<h2 id="synthetic-journeys">Synthetic journeys</h2>
+<p>A single GET shows the site responds. A <strong>synthetic transaction</strong> drives a real flow: log in, search, add to cart, check out in a test account. Tools such as Grafana k6, Playwright-based monitors and cloud services (CloudWatch Synthetics, Application Insights availability tests) run them on a schedule.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">import http from &#x27;k6/http&#x27;;
+import { check, sleep } from &#x27;k6&#x27;;
+
+export const options = { vus: 1, duration: &#x27;30s&#x27;, thresholds: { checks: [&#x27;rate&gt;0.99&#x27;] } };
+
+export default function () {
+  const r = http.get(&#x27;https://shop.example.com/api/products?limit=1&#x27;);
+  check(r, { &#x27;status is 200&#x27;: (res) =&gt; res.status === 200, &#x27;has items&#x27;: (res) =&gt; res.json(&#x27;items&#x27;).length &gt; 0 });
+  sleep(5);
+}</code></pre></div>
+<p>Use dedicated test accounts and mark the traffic so analytics and billing ignore it. Keep the journey short and stable, because a flaky synthetic check teaches the team to ignore alerts.</p>
+<h2 id="where-to-probe-from">Where to probe from</h2>
+<p>A probe running inside the same cluster as the service cannot see an ingress, DNS or internet-path failure. Run probes from <strong>outside</strong> the failure domain: a second region, another cloud, or a hosted probing service with many locations. Alert when a majority of locations fail, to avoid paging for a problem on the probe&#39;s own network.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Blackbox probes and synthetic monitoring fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="25.0" x2="30.0" y2="75.0"/><line x1="30.0" y1="75.0" x2="50.0" y2="25.0"/><line x1="50.0" y1="25.0" x2="70.0" y2="75.0"/><line x1="70.0" y1="75.0" x2="90.0" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Two viewpoints</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">The blackbox exporter</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Useful alerts</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:75.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Synthetic journeys</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:90.0%;top:25.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Where to probe from</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Two viewpoints to The blackbox exporter; 2, The blackbox exporter to Useful alerts; 3, Useful alerts to Synthetic journeys; 4, Synthetic journeys to Where to probe from.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Two viewpoints <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> You need both. Blackbox tells you something is wrong right now; whitebox tells you why.</dd><dd><span class="dg-k">If it fails or is weak:</span> Paging on a single failed probe.</dd></div><div class="dg-item"><dt>The blackbox exporter <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The exporter performs the probe on request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Forgetting certificate expiry alerts.</dd></div><div class="dg-item"><dt>Useful alerts <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Use for: 2m so one failed probe does not page anyone.</dd><dd><span class="dg-k">If it fails or is weak:</span> Probing only an internal health endpoint.</dd></div><div class="dg-item"><dt>Synthetic journeys <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A single GET shows the site responds. A synthetic transaction drives a real flow: log in, search, add to cart, check out in a test account.</dd><dd><span class="dg-k">If it fails or is weak:</span> Synthetic tests that use real customer data or are flaky.</dd></div><div class="dg-item"><dt>Where to probe from <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A probe running inside the same cluster as the service cannot see an ingress, DNS or internet-path failure.</dd><dd><span class="dg-k">If it fails or is weak:</span> Probes running in the same failure domain as the service.</dd></div></dl></figure>
+<h2 id="incident-green-dashboards-dead-website">Incident: green dashboards, dead website</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>At 14:05 a certificate renewal job fails silently and the certificate expires. Browsers show a full-page warning. Internal dashboards stay green because the application and the load balancer health checks use an internal plain-HTTP endpoint.</p>
+</aside>
+<p>Customers could not reach the site for 50 minutes. The blackbox probe would have flagged it in two:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span><span class="hljs-built_in">echo</span> | openssl s_client -connect shop.example.com:443 -servername shop.example.com 2&gt;/dev/null | openssl x509 -noout -enddate</span><span class="ln out">notAfter=Jun  2 14:00:00 2025 GMT</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sS -m 5 -o /dev/null -w <span class="hljs-string">&quot;%{http_code}\n&quot;</span> https://shop.example.com/</span><span class="ln out">curl: (60) SSL certificate problem: certificate has expired</span></code></pre></div>
+<p>Renew and deploy the certificate, then add the <code>probe_ssl_earliest_cert_expiry</code> alert, an external HTTPS probe on the public hostname and a warning 21 days before expiry.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Probing only an internal health endpoint</li>
+<li>Probes running in the same failure domain as the service</li>
+<li>Paging on a single failed probe</li>
+<li>Synthetic tests that use real customer data or are flaky</li>
+<li>Forgetting certificate expiry alerts</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/synthetic-and-blackbox-monitoring">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../opentelemetry/">Previous: Instrumenting with OpenTelemetry</a> <a href="../alerting-and-dashboards/">Next: Alerting and dashboards</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

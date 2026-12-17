@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HPA v2: metrics, behavior and tuning | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Configure the Horizontal Pod Autoscaler with resource and custom metrics, and tune scale up and scale down behavior to avoid flapping. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-autoscaling/hpa-v2-metrics-behavior-and-tuning/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="HPA v2: metrics, behavior and tuning | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter">
+<meta property="og:description" content="Configure the Horizontal Pod Autoscaler with resource and custom metrics, and tune scale up and scale down behavior to avoid flapping. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-autoscaling/hpa-v2-metrics-behavior-and-tuning/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"HPA v2: metrics, behavior and tuning | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","item":"https://marga.eknathalabs.com/skills/k8s-autoscaling/hpa-v2-metrics-behavior-and-tuning/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HPA v2: metrics, behavior and tuning","description":"Configure the Horizontal Pod Autoscaler with resource and custom metrics, and tune scale up and scale down behavior to avoid flapping.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","url":"https://marga.eknathalabs.com/skills/k8s-autoscaling/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter</a></p><h1>HPA v2: metrics, behavior and tuning</h1><p class="lede">Configure the Horizontal Pod Autoscaler with resource and custom metrics, and tune scale up and scale down behavior to avoid flapping.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The Horizontal Pod Autoscaler adds and removes replicas to keep a metric near a target. It is the first autoscaler most teams use, and its defaults are sensible, but traffic that spikes needs tuning.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>The scaling formula</li>
+<li>A v2 HPA with CPU and a custom metric</li>
+<li>Behavior policies and stabilization windows</li>
+<li>Readiness and startup effects</li>
+<li>Debugging an HPA that does not move</li>
+</ul>
+<h2 id="the-formula">The formula</h2>
+<p>The controller computes the desired replicas as the current replicas multiplied by the ratio of the current metric to the target, rounded up. Four pods at 90 percent CPU with a target of 60 percent gives four times 1.5, which is six. When there are several metrics, it computes a result for each and uses the largest. A tolerance of about ten percent avoids tiny changes.</p>
+<h2 id="an-hpa-with-two-metrics">An HPA with two metrics</h2>
+<p>CPU is a lagging signal for many services. Requests per second or queue length often tracks load better. This HPA scales on CPU and on a per pod custom metric, and limits how fast it removes pods.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">autoscaling/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">HorizontalPodAutoscaler</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">shop</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+  <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">30</span>
+  <span class="hljs-attr">metrics:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+      <span class="hljs-attr">resource:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">cpu</span>
+        <span class="hljs-attr">target:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+          <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">60</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Pods</span>
+      <span class="hljs-attr">pods:</span>
+        <span class="hljs-attr">metric:</span>
+          <span class="hljs-attr">name:</span> <span class="hljs-string">http_requests_per_second</span>
+        <span class="hljs-attr">target:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">AverageValue</span>
+          <span class="hljs-attr">averageValue:</span> <span class="hljs-string">&quot;50&quot;</span>
+  <span class="hljs-attr">behavior:</span>
+    <span class="hljs-attr">scaleUp:</span>
+      <span class="hljs-attr">stabilizationWindowSeconds:</span> <span class="hljs-number">0</span>
+      <span class="hljs-attr">policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Percent</span>
+          <span class="hljs-attr">value:</span> <span class="hljs-number">100</span>
+          <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">60</span>
+    <span class="hljs-attr">scaleDown:</span>
+      <span class="hljs-attr">stabilizationWindowSeconds:</span> <span class="hljs-number">300</span>
+      <span class="hljs-attr">policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Pods</span>
+          <span class="hljs-attr">value:</span> <span class="hljs-number">2</span>
+          <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">60</span></code></pre></div>
+<h2 id="behavior">Behavior</h2>
+<p>By default the HPA scales up quickly and scales down slowly, using a five minute stabilization window that picks the highest recommendation seen in that window. The <strong>behavior</strong> block lets you set both directions. For spiky traffic, allow scale up to double every minute. For stateful or warm cache workloads, limit scale down to a couple of pods a minute so you do not throw away capacity just before the next wave.</p>
+<h2 id="startup-effects">Startup effects</h2>
+<p>New pods take time to start and become ready. During that time they use a lot of CPU, which can trick the HPA into scaling further. Use readiness probes so a pod is not counted until it is ready, and tune the initial readiness delay of the controller if your startup spike is long. Make the application start fast, since scaling speed is limited by startup time more than by the HPA.</p>
+<h2 id="what-to-scale-on">What to scale on</h2>
+<p>Pick a metric that moves with load and drops when load drops. CPU suits compute bound services. Requests per second per pod suits web services with a known capacity per pod. Queue depth per worker suits consumers, and for that KEDA is often simpler. Memory is rarely a good signal for scaling out because many runtimes hold memory after the load ends.</p>
+<h2 id="debugging">Debugging</h2>
+<p>When an HPA does not move, read its conditions and events.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl describe hpa web -n shop | sed -n <span class="hljs-string">&#x27;1,30p&#x27;</span></span><span class="ln out">Conditions:</span><span class="ln out">  Type            Status  Reason              Message</span><span class="ln out">  AbleToScale     True    ReadyForNewScale    recommended size matches current size</span><span class="ln out">  ScalingActive   False   FailedGetResourceMetric   failed to get cpu utilization: missing request for cpu</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The most common causes are a missing CPU request, a missing metrics API, a target Deployment with a fixed replica count in Git that fights the HPA, and a maximum that is already reached. Do not set <code>replicas</code> in the Deployment manifest when an HPA manages it.</p>
+<h2 id="combining-with-other-layers">Combining with other layers</h2>
+<p>The HPA needs capacity to schedule new pods. If the cluster is full, new pods stay Pending until a node autoscaler adds nodes, which takes minutes. Keep a small buffer of spare capacity for sudden spikes, or accept the delay for non critical services. Set a PodDisruptionBudget so scale down and node drains do not remove too many pods at once.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">HPA v2: metrics, behavior and tuning</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="75.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="75.0"/><line x1="62.5" y1="75.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Metrics</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">HPA controller</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:62.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Deployment</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-queue" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pending pods</span><span class="dg-kind">Queue</span></button></div><p class="sr">Flow in order: 1, Metrics to HPA controller; 2, HPA controller to Deployment; 3, Deployment to Pending pods.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Metrics <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> CPU, per pod and external metrics.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing request.</dd></div><div class="dg-item"><dt>HPA controller <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Computes desired replicas.</dd><dd><span class="dg-k">If it fails or is weak:</span> Flapping.</dd></div><div class="dg-item"><dt>Deployment <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Runs the replicas.</dd><dd><span class="dg-k">If it fails or is weak:</span> Fixed replica count in Git.</dd></div><div class="dg-item"><dt>Pending pods <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Wait for node capacity.</dd><dd><span class="dg-k">If it fails or is weak:</span> No node autoscaler.</dd></div></dl></figure>
+<h2 id="incident-flapping-between-3-and-30-replicas">Incident: Flapping between 3 and 30 replicas</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>An HPA oscillated every few minutes, and the cache hit rate fell after each scale down.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get hpa web -n shop -w</span><span class="ln out">NAME   TARGETS    REPLICAS</span><span class="ln out">web    35%/60%    30</span><span class="ln out">web    88%/60%    30</span><span class="ln out">web    41%/60%    3</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>Scale down had no policy, so a quiet minute dropped replicas to the minimum. The team added a scale down limit of two pods a minute, raised the minimum to the daily low, and measured the cache hit rate during scale events.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No CPU request on the container</li>
+<li>Setting replicas in the manifest and also using an HPA</li>
+<li>Scaling on memory for runtimes that never release it</li>
+<li>Ignoring startup time</li>
+<li>No PodDisruptionBudget</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-autoscaling/hpa-v2-metrics-behavior-and-tuning">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-autoscaling">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../requests-and-what-autoscalers-measure/">Previous: Requests and what autoscalers measure</a> <a href="../vpa-and-right-sizing-requests/">Next: VPA and right sizing requests</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

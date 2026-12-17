@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alerting and dashboards | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Alert on symptoms that matter to users, write alert rules with Alertmanager routing, and design dashboards that answer questions quickly. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/alerting-and-dashboards/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Alerting and dashboards | Observability">
+<meta property="og:description" content="Alert on symptoms that matter to users, write alert rules with Alertmanager routing, and design dashboards that answer questions quickly. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/alerting-and-dashboards/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Alerting and dashboards | Observability","item":"https://marga.eknathalabs.com/skills/observability/alerting-and-dashboards/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Alerting and dashboards","description":"Alert on symptoms that matter to users, write alert rules with Alertmanager routing, and design dashboards that answer questions quickly.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT10M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Alerting and dashboards</h1><p class="lede">Alert on symptoms that matter to users, write alert rules with Alertmanager routing, and design dashboards that answer questions quickly.</p><p class="small">10 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A pager that rings at 3 a.m. for a problem nobody needs to fix trains people to ignore it. An alert that never fires during a real outage costs more. Good alerting is a product design problem: every alert must be urgent, actionable and clear about what is wrong.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What deserves a page versus a ticket</li>
+<li>Writing and routing Prometheus alerts</li>
+<li>Multi-window burn-rate alerts</li>
+<li>Dashboard design</li>
+</ul>
+<h2 id="what-deserves-an-alert">What deserves an alert</h2>
+<p>Ask three questions of every proposed alert:</p>
+<ol>
+<li><strong>Does a human need to act, right now?</strong> If not, it is a ticket or a dashboard, not a page.</li>
+<li><strong>Is it a symptom users feel?</strong> Prefer &quot;checkout error ratio above 2%&quot; over &quot;CPU above 80%&quot;. Causes can be investigated after a symptom fires.</li>
+<li><strong>Does the responder know what to do?</strong> Every page links to a runbook.</li>
+</ol>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Kind</th>
+<th>Delivered as</th>
+<th>Example</th>
+</tr>
+</thead><tbody><tr>
+<td>Urgent, user-impacting</td>
+<td>Page</td>
+<td>Error ratio high, SLO burning fast</td>
+</tr>
+<tr>
+<td>Needs action soon</td>
+<td>Ticket or chat message</td>
+<td>Disk will fill in 3 days, certificate expires in 14 days</td>
+</tr>
+<tr>
+<td>Informational</td>
+<td>Dashboard</td>
+<td>CPU trends, deployment markers</td>
+</tr>
+</tbody></table></div>
+<p>Alerts on causes still have a place when they predict a symptom, such as &quot;disk will fill in 4 hours&quot;, because they give you time to act before users are hurt.</p>
+<h2 id="writing-alert-rules">Writing alert rules</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">groups:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">shop-api.alerts</span>
+    <span class="hljs-attr">rules:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">alert:</span> <span class="hljs-string">ShopApiHighErrorRatio</span>
+        <span class="hljs-attr">expr:</span> <span class="hljs-string">|
+          sum(rate(http_requests_total{service=&quot;shop-api&quot;, status=~&quot;5..&quot;}[5m]))
+            /
+          sum(rate(http_requests_total{service=&quot;shop-api&quot;}[5m])) &gt; 0.02
+</span>        <span class="hljs-attr">for:</span> <span class="hljs-string">10m</span>
+        <span class="hljs-attr">labels:</span>
+          <span class="hljs-attr">severity:</span> <span class="hljs-string">page</span>
+          <span class="hljs-attr">team:</span> <span class="hljs-string">shop</span>
+        <span class="hljs-attr">annotations:</span>
+          <span class="hljs-attr">summary:</span> <span class="hljs-string">&quot;Shop API error ratio above 2% for 10 minutes&quot;</span>
+          <span class="hljs-attr">runbook:</span> <span class="hljs-string">&quot;https://runbooks.example.com/shop-api/high-errors&quot;</span>
+
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">alert:</span> <span class="hljs-string">InstanceDown</span>
+        <span class="hljs-attr">expr:</span> <span class="hljs-string">up{job=&quot;shop-api&quot;}</span> <span class="hljs-string">==</span> <span class="hljs-number">0</span>
+        <span class="hljs-attr">for:</span> <span class="hljs-string">5m</span>
+        <span class="hljs-attr">labels:</span>
+          <span class="hljs-attr">severity:</span> <span class="hljs-string">ticket</span>
+        <span class="hljs-attr">annotations:</span>
+          <span class="hljs-attr">summary:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ $labels.instance }}</span> has stopped reporting&quot;</span></code></pre></div>
+<p>The <code>for:</code> clause requires the condition to hold continuously, which filters brief spikes. Labels drive routing, and annotations explain the alert to the responder.</p>
+<h2 id="routing-with-alertmanager">Routing with Alertmanager</h2>
+<p>Prometheus evaluates rules; <strong>Alertmanager</strong> deduplicates, groups, silences and routes the resulting alerts.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">route:</span>
+  <span class="hljs-attr">receiver:</span> <span class="hljs-string">team-chat</span>
+  <span class="hljs-attr">group_by:</span> [<span class="hljs-string">alertname</span>, <span class="hljs-string">service</span>]
+  <span class="hljs-attr">group_wait:</span> <span class="hljs-string">30s</span>
+  <span class="hljs-attr">group_interval:</span> <span class="hljs-string">5m</span>
+  <span class="hljs-attr">repeat_interval:</span> <span class="hljs-string">4h</span>
+  <span class="hljs-attr">routes:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">matchers:</span> [<span class="hljs-string">&#x27;severity=&quot;page&quot;&#x27;</span>]
+      <span class="hljs-attr">receiver:</span> <span class="hljs-string">on-call-pager</span>
+
+<span class="hljs-attr">receivers:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">on-call-pager</span>
+    <span class="hljs-attr">pagerduty_configs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">routing_key_file:</span> <span class="hljs-string">/etc/alertmanager/secrets/pager-key</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">team-chat</span>
+    <span class="hljs-attr">slack_configs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">api_url_file:</span> <span class="hljs-string">/etc/alertmanager/secrets/slack-url</span>
+        <span class="hljs-attr">channel:</span> <span class="hljs-string">&quot;#shop-alerts&quot;</span></code></pre></div>
+<p>Grouping means fifty failing instances produce one notification instead of fifty. <strong>Inhibition rules</strong> can mute downstream alerts when a root cause alert is already firing (for example, mute service alerts when the whole cluster is unreachable).</p>
+<h2 id="alert-on-the-budget-not-the-blip">Alert on the budget, not the blip</h2>
+<p>With service level objectives (covered in the SRE module), the best alerts measure how fast you are consuming your <strong>error budget</strong>. A <strong>burn rate</strong> of 1 uses the budget exactly over the whole window; a burn rate of 14 would exhaust a 30-day budget in about two days. A common design pairs a short and a long window, so you are paged only for sustained, serious burning and not for a blip:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">      <span class="hljs-bullet">-</span> <span class="hljs-attr">alert:</span> <span class="hljs-string">ShopApiBudgetBurnFast</span>
+        <span class="hljs-attr">expr:</span> <span class="hljs-string">|
+          (
+            sum(rate(http_requests_total{service=&quot;shop-api&quot;,status=~&quot;5..&quot;}[5m]))
+              / sum(rate(http_requests_total{service=&quot;shop-api&quot;}[5m]))
+          ) &gt; (14 * 0.001)
+          and
+          (
+            sum(rate(http_requests_total{service=&quot;shop-api&quot;,status=~&quot;5..&quot;}[1h]))
+              / sum(rate(http_requests_total{service=&quot;shop-api&quot;}[1h]))
+          ) &gt; (14 * 0.001)
+</span>        <span class="hljs-attr">for:</span> <span class="hljs-string">2m</span>
+        <span class="hljs-attr">labels:</span>
+          <span class="hljs-attr">severity:</span> <span class="hljs-string">page</span></code></pre></div>
+<p>Here 0.001 is the error budget for a 99.9% objective. The long window proves it is not momentary and the short window makes the alert resolve quickly when the problem ends.</p>
+<h2 id="dashboards">Dashboards</h2>
+<p>A dashboard should answer a question in under ten seconds.</p>
+<ul>
+<li>Put the <strong>user-facing signals first</strong>: request rate, error ratio, latency percentiles. Resource graphs go below.</li>
+<li>One dashboard per service with a fixed layout, so people know where to look at 3 a.m.</li>
+<li>Show <strong>deployment and incident markers</strong> on graphs; many problems start at a release.</li>
+<li>Use consistent units and time ranges, and label axes.</li>
+<li>Link from an alert to the dashboard panel that shows the same query.</li>
+<li>Prefer a few meaningful panels to forty. Delete panels nobody looks at.</li>
+</ul>
+<h2 id="incident-alert-fatigue">Incident: alert fatigue</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>The on-call engineer received 214 pages last week. Most were closed without action, and a real database alert was acknowledged and then forgotten.</p>
+</aside>
+<p>Treat the alert set as something that is itself in need of maintenance. Pull the numbers:</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>amtool alert query --active -o json | jq -r <span class="hljs-string">&#x27;.[].labels.alertname&#x27;</span> | <span class="hljs-built_in">sort</span> | <span class="hljs-built_in">uniq</span> -c | <span class="hljs-built_in">sort</span> -rn | <span class="hljs-built_in">head</span></span></code></pre></div>
+<p>Three alerts account for 80% of the volume: a CPU alert with no impact, a flapping disk check, and a duplicate of the error-ratio alert. For each ask: was action required? If no, remove it, convert it to a ticket, or lengthen its <code>for:</code> period. Add a weekly review of every page: who was paged, was it actionable, what changed. Track pages per shift as a team metric. A healthy target is only a handful per shift, and each one meaningful.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">From a signal to a person</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="50.0" x2="37.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="16.7"/><line x1="62.5" y1="16.7" x2="87.5" y2="50.0"/><line x1="37.5" y1="50.0" x2="62.5" y2="83.3"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Metric</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Alert rule</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:16.7%;--w:22.0%" aria-pressed="false"><span class="dg-name">Alertmanager</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:50.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Pager or chat</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:62.5%;top:83.3%;--w:22.0%" aria-pressed="false"><span class="dg-name">Dashboard</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Metric to Alert rule; 2, Alert rule to Alertmanager; 3, Alertmanager to Pager or chat; 4, Alert rule to Dashboard.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Metric <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Prometheus evaluates a rule on the data.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong labels make the alert silent.</dd></div><div class="dg-item"><dt>Alert rule <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Fires after the condition holds for a duration.</dd><dd><span class="dg-k">If it fails or is weak:</span> A zero duration pages on every blip.</dd></div><div class="dg-item"><dt>Alertmanager <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Groups, deduplicates and routes alerts.</dd><dd><span class="dg-k">If it fails or is weak:</span> Wrong routing sends pages to nobody.</dd></div><div class="dg-item"><dt>Pager or chat <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The on-call person receives it with a runbook link.</dd><dd><span class="dg-k">If it fails or is weak:</span> Without a runbook the person starts from scratch.</dd></div><div class="dg-item"><dt>Dashboard <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Shows context for investigation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too many panels hide the one that matters.</dd></div></dl></figure>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Paging on causes with no user impact</li>
+<li>Alerts with no runbook</li>
+<li>No <code>for:</code> duration, so every spike pages</li>
+<li>Dashboards with no owner and no clear question</li>
+<li>Never reviewing alert quality</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/alerting-and-dashboards">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../synthetic-and-blackbox-monitoring/">Previous: Blackbox probes and synthetic monitoring</a> <a href="../red-use-and-golden-signals/">Next: RED, USE and the golden signals in practice</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

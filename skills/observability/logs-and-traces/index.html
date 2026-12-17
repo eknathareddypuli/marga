@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logs and distributed tracing | Observability | MARGA by EknathaLabs</title>
+<meta name="description" content="Write structured logs that can be queried, follow requests across services with traces, and keep telemetry volume and cost under control. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/observability/logs-and-traces/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Logs and distributed tracing | Observability">
+<meta property="og:description" content="Write structured logs that can be queried, follow requests across services with traces, and keep telemetry volume and cost under control. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/observability/logs-and-traces/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Logs and distributed tracing | Observability","item":"https://marga.eknathalabs.com/skills/observability/logs-and-traces/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Logs and distributed tracing","description":"Write structured logs that can be queried, follow requests across services with traces, and keep telemetry volume and cost under control.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Observability","url":"https://marga.eknathalabs.com/skills/observability/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Observability</a></p><h1>Logs and distributed tracing</h1><p class="lede">Write structured logs that can be queried, follow requests across services with traces, and keep telemetry volume and cost under control.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Metrics tell you that something is wrong. Logs and traces tell you what happened and where. Their value depends almost entirely on how they are produced: a clear structure and a shared request ID turn a pile of text into an investigation tool.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Structured logging and log levels</li>
+<li>What to log and what never to log</li>
+<li>How traces, spans and context propagation work</li>
+<li>Sampling and retention</li>
+</ul>
+<h2 id="structured-logs">Structured logs</h2>
+<p>Plain text logs are written for people and are hard for machines to search. <strong>Structured logs</strong> emit one JSON object per event, with fields you can filter on.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;ts&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;2026-10-24T03:12:01Z&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;shop-api&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;c7d1e2&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;route&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;/checkout&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;user_tier&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;premium&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;duration_ms&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">6402</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;timeout calling inventory&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;dependency&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;inventory&quot;</span><span class="hljs-punctuation">}</span></code></pre></div>
+<p>Now a log system can answer &quot;show errors for <code>/checkout</code> where <code>dependency</code> is <code>inventory</code>&quot; precisely. Good fields to include: timestamp in UTC, level, service name, version, request ID, and relevant business context.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Level</th>
+<th>Use</th>
+</tr>
+</thead><tbody><tr>
+<td><code>error</code></td>
+<td>A failure needing attention</td>
+</tr>
+<tr>
+<td><code>warn</code></td>
+<td>Unexpected but handled</td>
+</tr>
+<tr>
+<td><code>info</code></td>
+<td>Significant normal events (start-up, a request summary)</td>
+</tr>
+<tr>
+<td><code>debug</code></td>
+<td>Detail for diagnosis, off by default in production</td>
+</tr>
+</tbody></table></div>
+<p>Write logs to <strong>standard output</strong> and let the platform collect them. In containers, applications should not manage log files or rotation themselves.</p>
+<aside class="callout callout-warning"><div class="callout-title">Warning</div><p>Never log passwords, tokens, full card numbers, or personal data you do not need. Logs are copied to many systems, kept for long periods and read by many people. Mask or omit sensitive fields at the source.</p>
+</aside>
+<h2 id="searching-logs">Searching logs</h2>
+<p>Whatever the backend (Loki, Elasticsearch, a cloud log service), the workflow is the same: narrow by time, then service, then a field, then follow an ID.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/shop-api -n shop --since=15m | grep <span class="hljs-string">&#x27;&quot;level&quot;:&quot;error&quot;&#x27;</span> | <span class="hljs-built_in">head</span> -3</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/shop-api -n shop --since=15m | jq -c <span class="hljs-string">&#x27;select(.request_id==&quot;c7d1e2&quot;)&#x27;</span></span></code></pre></div>
+<p>In Loki&#39;s LogQL, a similar search over a time window is:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">{app=&quot;shop-api&quot;} | json | level=&quot;error&quot; | route=&quot;/checkout&quot;</code></pre></div>
+<h2 id="distributed-tracing">Distributed tracing</h2>
+<p>A <strong>trace</strong> is the full journey of a single request. It is made of <strong>spans</strong>, each representing one unit of work (a handler, a database query, an outgoing call) with a start time, duration and attributes. Spans form a tree: the root span is the incoming request and the children are the work it triggered.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">GET /checkout                              6.41 s
+  auth.verify                              0.02 s
+  inventory.reserve   (HTTP call)          6.20 s   &lt;- the problem
+    db.query  SELECT ... FROM stock        6.15 s
+  payment.charge                           0.15 s</code></pre></div>
+<p>This single picture would take an hour to reconstruct from logs. To work, services must pass <strong>trace context</strong> to each other, usually in the standard <code>traceparent</code> HTTP header, so spans from different services join into one trace. OpenTelemetry libraries do this for common frameworks automatically.</p>
+<p>Connect the signals: include the <strong>trace ID</strong> in every log line, and the log viewer can jump straight to the trace, and the trace to the logs.</p>
+<h2 id="sampling-and-cost">Sampling and cost</h2>
+<p>Storing every trace and every debug log is expensive and rarely useful.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Technique</th>
+<th>Idea</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Head sampling</strong></td>
+<td>Decide at the start of a request to keep, say, 5%</td>
+</tr>
+<tr>
+<td><strong>Tail sampling</strong></td>
+<td>Decide after the request ends; keep all traces with errors or high latency</td>
+</tr>
+<tr>
+<td><strong>Log level discipline</strong></td>
+<td><code>debug</code> off in production; turn on briefly for one service when needed</td>
+</tr>
+<tr>
+<td><strong>Retention tiers</strong></td>
+<td>Keep recent logs hot and searchable, older logs in cheap storage, delete after the required period</td>
+</tr>
+</tbody></table></div>
+<p>Tail sampling is the most useful for diagnosis: you keep exactly the slow and failing requests, which are the ones you will want to look at.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Logs and distributed tracing fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-observe" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Structured logs</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Searching logs</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Distributed tracing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Sampling and cost</span><span class="dg-kind">Step</span></button></div><p class="sr">Flow in order: 1, Structured logs to Searching logs; 2, Searching logs to Distributed tracing; 3, Distributed tracing to Sampling and cost.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Structured logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Plain text logs are written for people and are hard for machines to search.</dd><dd><span class="dg-k">If it fails or is weak:</span> Unstructured text logs that cannot be queried.</dd></div><div class="dg-item"><dt>Searching logs <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Whatever the backend (Loki, Elasticsearch, a cloud log service), the workflow is the same: narrow by time, then service, then a field, then follow an ID.</dd><dd><span class="dg-k">If it fails or is weak:</span> No request or trace ID in log lines.</dd></div><div class="dg-item"><dt>Distributed tracing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> A trace is the full journey of a single request.</dd><dd><span class="dg-k">If it fails or is weak:</span> Keeping every trace and debug log forever.</dd></div><div class="dg-item"><dt>Sampling and cost <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Storing every trace and every debug log is expensive and rarely useful.</dd><dd><span class="dg-k">If it fails or is weak:</span> A custom HTTP client that drops trace headers.</dd></div></dl></figure>
+<h2 id="incident-a-trace-is-missing-half-its-services">Incident: a trace is missing half its services</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Traces for checkout show the API and the payment service, but the inventory service never appears, even though logs prove it handled the request.</p>
+</aside>
+<p>The trace was broken at a boundary: a hop did not carry the trace context forward.</p>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -sI -H <span class="hljs-string">&#x27;traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01&#x27;</span> http://inventory/health</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/inventory -n shop --<span class="hljs-built_in">tail</span> 2</span><span class="ln out">{&quot;msg&quot;:&quot;request&quot;,&quot;request_id&quot;:&quot;c7d1e2&quot;,&quot;traceparent&quot;:null}</span></code></pre></div>
+<p><code>traceparent</code> is <code>null</code> on arrival, so inventory started a new trace. The API called it with a hand-written HTTP client that did not copy the headers. Use the instrumented client (or inject the context explicitly), redeploy and view a fresh trace to confirm inventory&#39;s spans now appear as children. A good test to keep: after any change to service-to-service calls, check that a test request produces one trace spanning all services.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Unstructured text logs that cannot be queried</li>
+<li>Logging sensitive data</li>
+<li>No request or trace ID in log lines</li>
+<li>Keeping every trace and debug log forever</li>
+<li>A custom HTTP client that drops trace headers</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/observability/logs-and-traces">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/observability">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../metrics-and-prometheus/">Previous: Metrics and Prometheus</a> <a href="../log-pipelines/">Next: Log pipelines with Loki, Elasticsearch and Fluent Bit</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

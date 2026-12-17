@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karpenter and node autoscaling for cost | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Provision nodes just in time with Karpenter, choose instance types and spot capacity with NodePools, and consolidate to cut the bill safely. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-autoscaling/karpenter-and-node-autoscaling-for-cost/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Karpenter and node autoscaling for cost | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter">
+<meta property="og:description" content="Provision nodes just in time with Karpenter, choose instance types and spot capacity with NodePools, and consolidate to cut the bill safely. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-autoscaling/karpenter-and-node-autoscaling-for-cost/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Karpenter and node autoscaling for cost | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","item":"https://marga.eknathalabs.com/skills/k8s-autoscaling/karpenter-and-node-autoscaling-for-cost/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Karpenter and node autoscaling for cost","description":"Provision nodes just in time with Karpenter, choose instance types and spot capacity with NodePools, and consolidate to cut the bill safely.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","url":"https://marga.eknathalabs.com/skills/k8s-autoscaling/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter</a></p><h1>Karpenter and node autoscaling for cost</h1><p class="lede">Provision nodes just in time with Karpenter, choose instance types and spot capacity with NodePools, and consolidate to cut the bill safely.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Pods are only half of autoscaling. Pending pods need nodes, and idle nodes cost money. Karpenter watches for pods that cannot be scheduled, launches nodes that fit them, and removes or replaces nodes that are empty or underused.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How Karpenter differs from the Cluster Autoscaler</li>
+<li>NodePool and node class objects</li>
+<li>Spot capacity and diversification</li>
+<li>Consolidation, disruption budgets and safety</li>
+<li>Cost controls and what to watch</li>
+</ul>
+<h2 id="cluster-autoscaler-versus-karpenter">Cluster Autoscaler versus Karpenter</h2>
+<p>The Cluster Autoscaler scales pre defined node groups up and down, so you choose instance types in advance and it picks a group. Karpenter has no groups. It reads the requests, selectors and constraints of the pending pods, and picks from the instance types you allow, launching a node that fits them well. It also looks for ways to repack workloads onto fewer or cheaper nodes. Karpenter was built for AWS, and providers for other clouds exist or are in progress, so check support for your platform.</p>
+<h2 id="nodepool-and-node-class">NodePool and node class</h2>
+<p>A <strong>NodePool</strong> says what kinds of nodes may be created: requirements on architecture, capacity type and instance family, a CPU limit for the pool, and how disruption works. A <strong>node class</strong> is cloud specific and says how to build the node, such as the image, subnets, security groups and role. On AWS this is an <strong>EC2NodeClass</strong>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">karpenter.sh/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NodePool</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">general</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">nodeClassRef:</span>
+        <span class="hljs-attr">group:</span> <span class="hljs-string">karpenter.k8s.aws</span>
+        <span class="hljs-attr">kind:</span> <span class="hljs-string">EC2NodeClass</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+      <span class="hljs-attr">requirements:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">karpenter.sh/capacity-type</span>
+          <span class="hljs-attr">operator:</span> <span class="hljs-string">In</span>
+          <span class="hljs-attr">values:</span> [<span class="hljs-string">&quot;spot&quot;</span>, <span class="hljs-string">&quot;on-demand&quot;</span>]
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">kubernetes.io/arch</span>
+          <span class="hljs-attr">operator:</span> <span class="hljs-string">In</span>
+          <span class="hljs-attr">values:</span> [<span class="hljs-string">&quot;amd64&quot;</span>, <span class="hljs-string">&quot;arm64&quot;</span>]
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">karpenter.k8s.aws/instance-category</span>
+          <span class="hljs-attr">operator:</span> <span class="hljs-string">In</span>
+          <span class="hljs-attr">values:</span> [<span class="hljs-string">&quot;c&quot;</span>, <span class="hljs-string">&quot;m&quot;</span>, <span class="hljs-string">&quot;r&quot;</span>]
+  <span class="hljs-attr">limits:</span>
+    <span class="hljs-attr">cpu:</span> <span class="hljs-string">&quot;1000&quot;</span>
+  <span class="hljs-attr">disruption:</span>
+    <span class="hljs-attr">consolidationPolicy:</span> <span class="hljs-string">WhenEmptyOrUnderutilized</span>
+    <span class="hljs-attr">consolidateAfter:</span> <span class="hljs-string">1m</span></code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">karpenter.k8s.aws/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">EC2NodeClass</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">role:</span> <span class="hljs-string">KarpenterNodeRole-demo</span>
+  <span class="hljs-attr">amiSelectorTerms:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">alias:</span> <span class="hljs-string">al2023@latest</span>
+  <span class="hljs-attr">subnetSelectorTerms:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">tags:</span>
+        <span class="hljs-attr">karpenter.sh/discovery:</span> <span class="hljs-string">demo</span>
+  <span class="hljs-attr">securityGroupSelectorTerms:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">tags:</span>
+        <span class="hljs-attr">karpenter.sh/discovery:</span> <span class="hljs-string">demo</span></code></pre></div>
+<p>Pinning the image alias to <code>latest</code> rolls nodes to new images automatically, which is convenient for development and risky for production. Pin a version and update it through review.</p>
+<h2 id="spot-capacity">Spot capacity</h2>
+<p>Spot instances cost much less than on demand and can be reclaimed with a short warning. They suit stateless, restart tolerant work. Allow many instance types and sizes so there is always capacity somewhere, and keep critical or stateful pods on on demand capacity using a node selector or a separate NodePool. Handle the interruption notice by letting Karpenter drain the node, and make sure pods have a termination grace period that is long enough to finish in flight work.</p>
+<h2 id="consolidation-and-disruption">Consolidation and disruption</h2>
+<p>Consolidation deletes empty nodes and replaces underused ones with fewer or cheaper nodes by moving pods. This saves money and also causes pod restarts. Control it with disruption <strong>budgets</strong> that limit how many nodes can be disrupted at once and at which times, and protect sensitive pods with the annotation <code>karpenter.sh/do-not-disrupt</code> and with PodDisruptionBudgets. A node expiry setting forces regular replacement, which keeps images fresh and finds pods that do not survive a move.</p>
+<h2 id="pod-settings-that-decide-the-result">Pod settings that decide the result</h2>
+<p>Karpenter can only pack well when pods describe themselves honestly. Accurate requests, topology spread constraints and sensible node selectors matter more than any Karpenter option. A pod with a huge request that fits only a big instance will force an expensive node. A workload without a PodDisruptionBudget can be moved all at once.</p>
+<h2 id="cost-controls">Cost controls</h2>
+<p>Set a CPU or memory limit on each NodePool so a runaway deployment cannot buy an unlimited fleet. Tag nodes with team and environment so the bill can be split. Watch the share of spot, the average node utilization and the number of consolidation events. Review them with your finance practice, since the saving is only real when it shows in the invoice.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">Karpenter and node autoscaling for cost</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="50.0" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="16.7"/><line x1="50.0" y1="50.0" x2="83.3" y2="83.3"/></svg><button type="button" class="dg-node k-queue" style="left:16.7%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Pending pods</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Karpenter</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Nodes</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:83.3%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">Consolidation</span><span class="dg-kind">Security</span></button></div><p class="sr">Flow in order: 1, Pending pods to Karpenter; 2, Karpenter to Nodes; 3, Karpenter to Consolidation.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Pending pods <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Requests and constraints.</dd><dd><span class="dg-k">If it fails or is weak:</span> Inflated requests.</dd></div><div class="dg-item"><dt>Karpenter <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Picks and launches nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Pool too narrow.</dd></div><div class="dg-item"><dt>Nodes <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Spot and on demand.</dd><dd><span class="dg-k">If it fails or is weak:</span> Spot reclaimed.</dd></div><div class="dg-item"><dt>Consolidation <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Repacks and removes nodes.</dd><dd><span class="dg-k">If it fails or is weak:</span> Disrupts unprotected pods.</dd></div></dl></figure>
+<h2 id="incident-consolidation-during-the-nightly-batch">Incident: Consolidation during the nightly batch</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Consolidation replaced nodes while a long batch ran, and the job restarted from the beginning.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get events -A --field-selector reason=DisruptionTerminating | <span class="hljs-built_in">tail</span> -1</span><span class="ln out">default   2m   Normal   DisruptionTerminating   node/ip-10-0-3-17   Disrupting Node: Underutilized</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The batch pods had no disruption protection. The team added the do not disrupt annotation to long jobs, a disruption budget that blocks consolidation during the batch window, and checkpointing so a restart resumes instead of starting over.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Allowing only one instance type for spot</li>
+<li>Running stateful pods on spot without a plan</li>
+<li>No limit on the NodePool</li>
+<li>Image alias set to latest in production</li>
+<li>Consolidation without disruption budgets</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-autoscaling/karpenter-and-node-autoscaling-for-cost">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-autoscaling">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../keda-event-driven-and-scale-to-zero/">Previous: KEDA, event driven scaling and scale to zero</a> <a href="../why-scale-up-is-slow-and-scale-down-never-happens/">Next: Why scale up is slow and scale down never happens</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

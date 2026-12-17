@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Environments, ephemeral previews and multi-tenancy | Platform engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Give teams isolated places to build and test without a cluster each: namespaces and quotas, per-change preview environments, clear promotion rules and cleanup that actually runs. Free lesson with a.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/platform/environments-ephemeral-previews-and-multi-tenancy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Environments, ephemeral previews and multi-tenancy | Platform engineering">
+<meta property="og:description" content="Give teams isolated places to build and test without a cluster each: namespaces and quotas, per-change preview environments, clear promotion rules and cleanup that actually runs. Free lesson with a.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/platform/environments-ephemeral-previews-and-multi-tenancy/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Environments, ephemeral previews and multi-tenancy | Platform engineering","item":"https://marga.eknathalabs.com/skills/platform/environments-ephemeral-previews-and-multi-tenancy/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Environments, ephemeral previews and multi-tenancy","description":"Give teams isolated places to build and test without a cluster each: namespaces and quotas, per-change preview environments, clear promotion rules and cleanup that actually runs.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Platform engineering","url":"https://marga.eknathalabs.com/skills/platform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Platform engineering</a></p><h1>Environments, ephemeral previews and multi-tenancy</h1><p class="lede">Give teams isolated places to build and test without a cluster each: namespaces and quotas, per-change preview environments, clear promotion rules and cleanup that actually runs.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>Teams need somewhere to run their code before production. Too few environments and people step on each other. Too many and the cloud bill and the maintenance work balloon. A platform decides how environments are shared, how isolated they are and how they are created and removed.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Choices for sharing clusters between teams</li>
+<li>How namespaces, quotas and policies create soft isolation</li>
+<li>Ephemeral preview environments for each change</li>
+<li>Promotion paths and cleanup</li>
+</ul>
+<h2 id="shared-or-separate">Shared or separate</h2>
+<p>The main choices, from cheapest to most isolated, are:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>
+<th>Model</th>
+<th>Isolation</th>
+<th>Cost and effort</th>
+</tr>
+</thead><tbody><tr>
+<td>Namespace per team on a shared cluster</td>
+<td>Soft, enforced by policy</td>
+<td>Lowest</td>
+</tr>
+<tr>
+<td>Virtual clusters per team</td>
+<td>Separate API server, shared nodes</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>Cluster per team or per environment</td>
+<td>Hard, separate control planes</td>
+<td>Highest</td>
+</tr>
+</tbody></table></div>
+<p>Most platforms start with namespaces and move teams to stronger isolation when risk or scale demands it, for example for regulated workloads. The Kubernetes documentation on multi-tenancy describes the control plane and data plane concerns for each model.</p>
+<h2 id="making-namespaces-behave-like-tenants">Making namespaces behave like tenants</h2>
+<p>A namespace by itself is only a naming boundary. To make it a tenant, add:</p>
+<ul>
+<li><strong>RBAC</strong> so a team can manage only its own namespaces</li>
+<li><strong>Resource quotas and limit ranges</strong> so one team cannot consume the whole cluster</li>
+<li><strong>Network policies</strong> with default deny between namespaces, and explicit allows</li>
+<li><strong>Pod security standards</strong> to restrict dangerous pod settings</li>
+<li><strong>Default labels</strong> for owner and cost allocation</li>
+</ul>
+<p>The platform should create all of this when a team onboards, from one definition, so every tenant starts identical.</p>
+<h2 id="ephemeral-preview-environments">Ephemeral preview environments</h2>
+<p>A preview environment is a short-lived copy of the application created for a pull request, reachable on its own URL, and deleted when the pull request closes. Reviewers and testers see the change running. Compared with a shared staging environment, previews remove the queue for &quot;who is using staging&quot; and catch integration problems earlier.</p>
+<p>To make previews practical:</p>
+<ul>
+<li>Keep them small: use reduced replicas and small databases, or seed data</li>
+<li>Create them from the same manifests as other environments, with parameters</li>
+<li>Give them a time limit and delete them automatically</li>
+<li>Isolate their data, and never copy production data without masking</li>
+<li>Tag every resource with the pull request and owner so cost and cleanup are traceable</li>
+</ul>
+<h2 id="promotion-paths">Promotion paths</h2>
+<p>Define how a change moves from development to production: the stages, the checks at each, and what is different. Avoid environment-specific code. Differences should be configuration, not branches. A change should be the same artifact at every stage, so what you tested is what you ship.</p>
+<h2 id="cleanup-is-a-feature">Cleanup is a feature</h2>
+<p>Forgotten environments are one of the largest sources of wasted spend and a security risk, because old environments are rarely patched. Run an automatic job that finds environments past their expiry or without an owner and removes them, with a warning first.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">from</span> datetime <span class="hljs-keyword">import</span> date, timedelta
+
+today = date(<span class="hljs-number">2026</span>, <span class="hljs-number">11</span>, <span class="hljs-number">14</span>)
+envs = [
+    {<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;pr-412&quot;</span>, <span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-string">&quot;team-search&quot;</span>, <span class="hljs-string">&quot;expires&quot;</span>: date(<span class="hljs-number">2026</span>, <span class="hljs-number">11</span>, <span class="hljs-number">16</span>)},
+    {<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;pr-377&quot;</span>, <span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-string">&quot;team-search&quot;</span>, <span class="hljs-string">&quot;expires&quot;</span>: date(<span class="hljs-number">2026</span>, <span class="hljs-number">10</span>, <span class="hljs-number">30</span>)},
+    {<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;demo-old&quot;</span>, <span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-literal">None</span>, <span class="hljs-string">&quot;expires&quot;</span>: <span class="hljs-literal">None</span>},
+]
+
+<span class="hljs-keyword">for</span> e <span class="hljs-keyword">in</span> envs:
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> e[<span class="hljs-string">&quot;owner&quot;</span>] <span class="hljs-keyword">or</span> <span class="hljs-keyword">not</span> e[<span class="hljs-string">&quot;expires&quot;</span>]:
+        <span class="hljs-built_in">print</span>(e[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;no owner or expiry: warn and schedule removal&quot;</span>)
+    <span class="hljs-keyword">elif</span> e[<span class="hljs-string">&quot;expires&quot;</span>] &lt; today:
+        <span class="hljs-built_in">print</span>(e[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;expired&quot;</span>, (today - e[<span class="hljs-string">&quot;expires&quot;</span>]).days, <span class="hljs-string">&quot;days ago: delete&quot;</span>)
+    <span class="hljs-keyword">elif</span> e[<span class="hljs-string">&quot;expires&quot;</span>] - today &lt; timedelta(days=<span class="hljs-number">3</span>):
+        <span class="hljs-built_in">print</span>(e[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;expires soon: notify owner&quot;</span>)
+    <span class="hljs-keyword">else</span>:
+        <span class="hljs-built_in">print</span>(e[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;ok&quot;</span>)</code></pre></div>
+<h2 id="when-soft-isolation-is-not-enough">When soft isolation is not enough</h2>
+<p>Namespaces share a kernel, nodes and often a control plane. If tenants are untrusted, handle sensitive data or must meet strict compliance, use stronger isolation: separate node pools, sandboxed runtimes, virtual clusters or separate clusters. Decide this from a threat model, not from convenience.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">A tenant and its environments</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="50.0"/><line x1="30.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="30.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="16.7" x2="70.0" y2="50.0"/><line x1="50.0" y1="83.3" x2="70.0" y2="50.0"/><line x1="90.0" y1="50.0" x2="50.0" y2="16.7"/><line x1="90.0" y1="50.0" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-process" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Team onboarding</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:30.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Namespaces and quotas</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Preview environments</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Shared staging</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-store" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Production</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cleanup job</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Team onboarding to Namespaces and quotas; 2, Namespaces and quotas to Preview environments; 3, Namespaces and quotas to Shared staging; 4, Preview environments to Production; 5, Shared staging to Production; 6, Cleanup job to Preview environments; 7, Cleanup job to Shared staging.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Team onboarding <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> One definition creates the tenant.</dd><dd><span class="dg-k">If it fails or is weak:</span> Manual setup that differs per team.</dd></div><div class="dg-item"><dt>Namespaces and quotas <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Isolation, limits and default labels.</dd><dd><span class="dg-k">If it fails or is weak:</span> Missing network policy.</dd></div><div class="dg-item"><dt>Preview environments <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> One per pull request, deleted on close.</dd><dd><span class="dg-k">If it fails or is weak:</span> Never cleaned up.</dd></div><div class="dg-item"><dt>Shared staging <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Integration tests before release.</dd><dd><span class="dg-k">If it fails or is weak:</span> Everyone fights for it.</dd></div><div class="dg-item"><dt>Production <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Same artifact, different configuration.</dd><dd><span class="dg-k">If it fails or is weak:</span> Environment-specific code.</dd></div><div class="dg-item"><dt>Cleanup job <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Removes expired or ownerless environments.</dd><dd><span class="dg-k">If it fails or is weak:</span> Not running, or too gentle.</dd></div></dl></figure>
+<h2 id="incident-the-preview-that-outlived-the-pull-request">Incident: The preview that outlived the pull request</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A cloud bill jumped by 18 percent over two months. The cause was hundreds of preview environments that nobody deleted.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>platformctl envs --older-than 14d --count</span><span class="ln out">preview environments older than 14d: 312</span><span class="ln out">estimated monthly cost: 9,400</span><span class="ln out">owners missing: 41</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The preview workflow created environments on pull request open but relied on a webhook to delete them on close, and the webhook silently failed for merged branches. The team added a time-to-live label to every preview, a nightly sweep that deleted anything expired, and a weekly report of the count and cost, so the next leak would show up in days.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Treating a namespace as a security boundary without quotas, policies and RBAC</li>
+<li>Creating environments by hand with different settings</li>
+<li>Allowing previews with no expiry</li>
+<li>Copying unmasked production data into test environments</li>
+<li>Using code branches instead of configuration to handle environment differences</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/platform/environments-ephemeral-previews-and-multi-tenancy">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/platform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../guardrails-policy-as-code-and-secure-defaults/">Previous: Guardrails, policy as code and secure defaults</a> <a href="../cost-allocation-showback-and-unit-economics/">Next: Cost allocation, showback and unit economics</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

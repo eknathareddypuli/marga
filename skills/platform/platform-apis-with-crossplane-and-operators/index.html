@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform APIs with Crossplane and operators | Platform engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Use the Kubernetes control plane pattern to offer your own infrastructure APIs: a developer files a small resource, a controller reconciles it into cloud resources, and the platform keeps it correct.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/platform/platform-apis-with-crossplane-and-operators/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Platform APIs with Crossplane and operators | Platform engineering">
+<meta property="og:description" content="Use the Kubernetes control plane pattern to offer your own infrastructure APIs: a developer files a small resource, a controller reconciles it into cloud resources, and the platform keeps it correct.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/platform/platform-apis-with-crossplane-and-operators/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Platform APIs with Crossplane and operators | Platform engineering","item":"https://marga.eknathalabs.com/skills/platform/platform-apis-with-crossplane-and-operators/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Platform APIs with Crossplane and operators","description":"Use the Kubernetes control plane pattern to offer your own infrastructure APIs: a developer files a small resource, a controller reconciles it into cloud resources, and the platform keeps it correct over time.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Platform engineering","url":"https://marga.eknathalabs.com/skills/platform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Platform engineering</a></p><h1>Platform APIs with Crossplane and operators</h1><p class="lede">Use the Kubernetes control plane pattern to offer your own infrastructure APIs: a developer files a small resource, a controller reconciles it into cloud resources, and the platform keeps it correct over time.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>A form or a pipeline creates things once. A control plane keeps them right. Kubernetes popularised the idea: you declare the state you want, and controllers continuously work to make reality match. Platform teams reuse that pattern to offer their own APIs, such as <code>Database</code> or <code>Environment</code>, and let controllers do the work behind them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Why a declarative API suits infrastructure</li>
+<li>How Crossplane compositions map a simple request to cloud resources</li>
+<li>When to write an operator or controller instead</li>
+<li>How to keep the abstraction honest</li>
+</ul>
+<h2 id="declare-then-reconcile">Declare, then reconcile</h2>
+<p>In an imperative script, you tell the system what steps to run. In a declarative API, you say what should exist, and a controller compares desired state with actual state and acts on the difference. It repeats forever, so drift is corrected and failures are retried. The same loop that restarts a crashed pod can recreate a deleted bucket or resize a database.</p>
+<p>This gives platforms three useful properties: a single source of truth for what was asked, automatic repair, and an API that other tools can read, such as the catalog or a pipeline.</p>
+<h2 id="crossplane-in-outline">Crossplane in outline</h2>
+<p>Crossplane extends Kubernetes so that cloud resources are managed as Kubernetes objects. The core ideas are:</p>
+<ul>
+<li><strong>Providers</strong> that know how to talk to a cloud or service and expose its resources as managed resources</li>
+<li><strong>Composite resource definitions</strong> that define your own API, with a schema</li>
+<li><strong>Compositions</strong> that map one of your API objects onto several managed resources and decide the defaults</li>
+</ul>
+<p>A developer writes a short object. The platform team has already decided what it expands into.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">platform.example.org/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Database</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">orders</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">team-payments</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">engine:</span> <span class="hljs-string">postgres</span>
+  <span class="hljs-attr">size:</span> <span class="hljs-string">small</span>
+  <span class="hljs-attr">environment:</span> <span class="hljs-string">dev</span></code></pre></div>
+<p>Behind that, a composition might create a database instance, a subnet group, a backup schedule and a secret holding the connection details, with the size mapped to concrete instance classes. Crossplane&#39;s APIs and recommended structure have changed between versions, so use the documentation for the version you run when you write real definitions.</p>
+<h2 id="why-not-give-people-the-cloud-api-directly">Why not give people the cloud API directly?</h2>
+<p>Cloud APIs are wide and powerful. A developer who wants &quot;a small Postgres&quot; would have to choose among dozens of options, any of which might violate policy, cost too much or lack backups. A platform API narrows the choices to the ones the company supports, bakes in encryption, backups, tags and network placement, and gives each request a clear owner and namespace. It also lets you change the implementation, for example moving from one instance type to another, without every team rewriting its configuration.</p>
+<h2 id="when-to-write-an-operator">When to write an operator</h2>
+<p>Compositions cover the common case of mapping one object to several resources. When you need custom logic, such as running a step-by-step migration, calling an internal system or managing a stateful workload, a custom controller or operator is the tool. Frameworks such as Kubebuilder help. Prefer composition when it is enough, because a custom controller is code you must test, run and upgrade.</p>
+<h2 id="keep-the-abstraction-honest">Keep the abstraction honest</h2>
+<p>Abstractions leak. Decide in advance what the user can see and change, and what they cannot. Show the status of the underlying resources in the object&#39;s status, with clear conditions such as <code>Ready</code> and a message when something fails. Document the escape hatch for needs the abstraction does not cover. Version the API and plan migrations, because teams will depend on it.</p>
+<h2 id="check-a-request-against-supported-sizes">Check a request against supported sizes</h2>
+<p>Here is a small stand-in for the logic a composition applies: map a friendly size to concrete settings and refuse anything outside the supported set.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">SIZES = {
+    <span class="hljs-string">&quot;small&quot;</span>: {<span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&quot;memory_gb&quot;</span>: <span class="hljs-number">8</span>, <span class="hljs-string">&quot;storage_gb&quot;</span>: <span class="hljs-number">50</span>},
+    <span class="hljs-string">&quot;medium&quot;</span>: {<span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-number">4</span>, <span class="hljs-string">&quot;memory_gb&quot;</span>: <span class="hljs-number">16</span>, <span class="hljs-string">&quot;storage_gb&quot;</span>: <span class="hljs-number">200</span>},
+}
+ENGINES = {<span class="hljs-string">&quot;postgres&quot;</span>, <span class="hljs-string">&quot;mysql&quot;</span>}
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">expand</span>(<span class="hljs-params">spec</span>):
+    <span class="hljs-keyword">if</span> spec[<span class="hljs-string">&quot;engine&quot;</span>] <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> ENGINES:
+        <span class="hljs-keyword">raise</span> ValueError(<span class="hljs-string">&quot;engine not supported: &quot;</span> + spec[<span class="hljs-string">&quot;engine&quot;</span>])
+    <span class="hljs-keyword">if</span> spec[<span class="hljs-string">&quot;size&quot;</span>] <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> SIZES:
+        <span class="hljs-keyword">raise</span> ValueError(<span class="hljs-string">&quot;size not supported: &quot;</span> + spec[<span class="hljs-string">&quot;size&quot;</span>])
+    plan = <span class="hljs-built_in">dict</span>(SIZES[spec[<span class="hljs-string">&quot;size&quot;</span>]])
+    plan.update(engine=spec[<span class="hljs-string">&quot;engine&quot;</span>], backups=<span class="hljs-literal">True</span>, encrypted=<span class="hljs-literal">True</span>, tags={<span class="hljs-string">&quot;env&quot;</span>: spec[<span class="hljs-string">&quot;environment&quot;</span>]})
+    <span class="hljs-keyword">return</span> plan
+
+<span class="hljs-built_in">print</span>(expand({<span class="hljs-string">&quot;engine&quot;</span>: <span class="hljs-string">&quot;postgres&quot;</span>, <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-string">&quot;small&quot;</span>, <span class="hljs-string">&quot;environment&quot;</span>: <span class="hljs-string">&quot;dev&quot;</span>}))</code></pre></div>
+<h2 id="operate-the-control-plane-like-a-product">Operate the control plane like a product</h2>
+<p>The controllers are production software. Monitor reconcile errors and queue depth. Alert on resources stuck not-ready. Back up the control plane state. Plan upgrades of the controllers and providers, and test them against a copy of real resources first. A broken provider upgrade can stall changes everywhere.</p>
+<figure class="dg" style="--rows:4"><figcaption class="dg-title">A request becomes cloud resources</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="37.5" x2="30.0" y2="37.5"/><line x1="30.0" y1="37.5" x2="50.0" y2="37.5"/><line x1="50.0" y1="37.5" x2="70.0" y2="37.5"/><line x1="70.0" y1="37.5" x2="90.0" y2="37.5"/><line x1="90.0" y1="37.5" x2="50.0" y2="87.5"/><line x1="50.0" y1="87.5" x2="10.0" y2="37.5"/></svg><button type="button" class="dg-node k-service" style="left:10.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Database object</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-process" style="left:30.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Platform API</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Composition</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:70.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Provider</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-store" style="left:90.0%;top:37.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Cloud resources</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:87.5%;--w:17.6%" aria-pressed="false"><span class="dg-name">Status</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Database object to Platform API; 2, Platform API to Composition; 3, Composition to Provider; 4, Provider to Cloud resources; 5, Cloud resources to Status; 6, Status to Database object (visible to user).</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Database object <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> A short request in the team's namespace.</dd><dd><span class="dg-k">If it fails or is weak:</span> Free-form options that bypass policy.</dd></div><div class="dg-item"><dt>Platform API <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Schema, defaults and validation.</dd><dd><span class="dg-k">If it fails or is weak:</span> Breaking changes without versions.</dd></div><div class="dg-item"><dt>Composition <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Maps the request to managed resources.</dd><dd><span class="dg-k">If it fails or is weak:</span> Hidden defaults nobody documented.</dd></div><div class="dg-item"><dt>Provider <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Calls the cloud API.</dd><dd><span class="dg-k">If it fails or is weak:</span> Credentials with too much access.</dd></div><div class="dg-item"><dt>Cloud resources <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Instance, backup, subnets and secret.</dd><dd><span class="dg-k">If it fails or is weak:</span> Drift from manual changes.</dd></div><div class="dg-item"><dt>Status <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Conditions reported back to the user.</dd><dd><span class="dg-k">If it fails or is weak:</span> Errors hidden in controller logs.</dd></div></dl></figure>
+<h2 id="incident-ready-but-not-really">Incident: Ready, but not really</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A team created a Database object, saw it as &quot;created&quot;, and began deploying. The instance never came up because of a quota limit, and the application failed for an hour.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl get database orders -n team-payments</span><span class="ln out">NAME     READY   SYNCED   AGE</span><span class="ln out">orders   False   True     41m</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The object had been accepted, but the readiness condition was false because the provider hit a quota error that only appeared in controller logs. The platform team surfaced the cloud error message in the object&#39;s status, added an alert for resources not ready after ten minutes, and wrote the quota check into the pre-request validation.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Exposing the full cloud API instead of a narrow, supported one</li>
+<li>Writing a custom controller when a composition would do</li>
+<li>Hiding underlying errors from users</li>
+<li>Changing an API without versioning and a migration path</li>
+<li>Giving the provider far more cloud permissions than the APIs need</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/platform/platform-apis-with-crossplane-and-operators">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/platform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../scaffolding-templates-and-self-service-workflows/">Previous: Scaffolding, templates and self-service workflows</a> <a href="../guardrails-policy-as-code-and-secure-defaults/">Next: Guardrails, policy as code and secure defaults</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

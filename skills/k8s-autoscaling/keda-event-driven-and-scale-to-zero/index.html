@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KEDA, event driven scaling and scale to zero | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter | MARGA by EknathaLabs</title>
+<meta name="description" content="Scale workers on queue depth and other event sources with KEDA, including scaling to zero and back. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/k8s-autoscaling/keda-event-driven-and-scale-to-zero/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="KEDA, event driven scaling and scale to zero | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter">
+<meta property="og:description" content="Scale workers on queue depth and other event sources with KEDA, including scaling to zero and back. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/k8s-autoscaling/keda-event-driven-and-scale-to-zero/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"KEDA, event driven scaling and scale to zero | Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","item":"https://marga.eknathalabs.com/skills/k8s-autoscaling/keda-event-driven-and-scale-to-zero/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"KEDA, event driven scaling and scale to zero","description":"Scale workers on queue depth and other event sources with KEDA, including scaling to zero and back.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT8M","isPartOf":{"@type":"Course","name":"Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter","url":"https://marga.eknathalabs.com/skills/k8s-autoscaling/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Kubernetes autoscaling and cost: HPA, VPA, KEDA and Karpenter</a></p><h1>KEDA, event driven scaling and scale to zero</h1><p class="lede">Scale workers on queue depth and other event sources with KEDA, including scaling to zero and back.</p><p class="small">8 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>CPU is a poor signal for a worker that reads a queue. The queue length says how much work waits, and that is what you want to scale on. KEDA adds event driven scaling to Kubernetes and can scale a workload down to zero pods when there is nothing to do.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>What KEDA adds on top of the HPA</li>
+<li>A ScaledObject for a queue consumer</li>
+<li>Scale to zero and the cost of cold starts</li>
+<li>ScaledJob for batch work</li>
+<li>Authentication to event sources</li>
+</ul>
+<h2 id="how-keda-works">How KEDA works</h2>
+<p>KEDA runs an operator and a metrics adapter. You create a <strong>ScaledObject</strong> that points at a Deployment and lists one or more <strong>triggers</strong>, such as a Kafka lag, an SQS queue length, a Prometheus query or a cron schedule. For scaling between one and many pods, KEDA creates and feeds a normal HPA. For scaling between zero and one, KEDA itself activates and deactivates the workload.</p>
+<h2 id="a-queue-consumer">A queue consumer</h2>
+<p>This ScaledObject scales a Deployment on the length of a RabbitMQ queue, aiming for 20 messages per pod, with a ceiling of 50 pods and the ability to scale to zero.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">keda.sh/v1alpha1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">ScaledObject</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">worker</span>
+  <span class="hljs-attr">namespace:</span> <span class="hljs-string">jobs</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">worker</span>
+  <span class="hljs-attr">minReplicaCount:</span> <span class="hljs-number">0</span>
+  <span class="hljs-attr">maxReplicaCount:</span> <span class="hljs-number">50</span>
+  <span class="hljs-attr">pollingInterval:</span> <span class="hljs-number">15</span>
+  <span class="hljs-attr">cooldownPeriod:</span> <span class="hljs-number">120</span>
+  <span class="hljs-attr">triggers:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">rabbitmq</span>
+      <span class="hljs-attr">metadata:</span>
+        <span class="hljs-attr">queueName:</span> <span class="hljs-string">orders</span>
+        <span class="hljs-attr">mode:</span> <span class="hljs-string">QueueLength</span>
+        <span class="hljs-attr">value:</span> <span class="hljs-string">&quot;20&quot;</span>
+      <span class="hljs-attr">authenticationRef:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">rabbitmq-auth</span></code></pre></div>
+<p>The <strong>pollingInterval</strong> says how often KEDA checks the source. The <strong>cooldownPeriod</strong> is how long it waits after the last activity before scaling to zero. Pick values from your latency target and the cost of a pod start.</p>
+<h2 id="scale-to-zero">Scale to zero</h2>
+<p>A workload at zero pods costs nothing for compute, which suits batch, webhooks and nightly work. The price is a cold start for the first message: the pod must be scheduled, maybe a node added, an image pulled and the process started. For user facing paths keep a minimum of one or two pods. For HTTP workloads, pair KEDA with an HTTP add on or an event gateway that holds requests during the start.</p>
+<h2 id="scaledjob">ScaledJob</h2>
+<p>When each message needs a separate run to completion, a <strong>ScaledJob</strong> creates one Kubernetes Job per batch of messages instead of scaling a Deployment. This fits video processing or report generation, where a long task should not be interrupted by a scale down. Set a limit on parallel jobs and a sensible job timeout.</p>
+<h2 id="authentication">Authentication</h2>
+<p>Triggers need credentials for the queue or the metrics source. KEDA defines a <strong>TriggerAuthentication</strong> object that reads from a Secret or a cloud identity, so the ScaledObject holds no password. Prefer workload identity on your cloud over long lived keys, and give the identity read only access to queue metadata.</p>
+<h2 id="choosing-a-trigger-value">Choosing a trigger value</h2>
+<p>Estimate the work one pod can finish in the time your latency target allows, and use that as the per pod value. If a pod processes ten messages a second and the target is to clear a backlog in ten seconds, a value of 100 messages per pod fits. Measure, then adjust. A value that is too low creates too many pods that fight for the same database.</p>
+<h2 id="protect-the-downstream">Protect the downstream</h2>
+<p>Scaling a consumer to 50 pods can overload a database or an external API. Cap the maximum replicas by what the downstream can bear, add connection pooling, and use the queue as the buffer it was meant to be. Autoscaling that melts the database is not a success.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">KEDA, event driven scaling and scale to zero</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="16.7" x2="50.0" y2="50.0"/><line x1="50.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="50.0" y1="83.3" x2="83.3" y2="50.0"/><line x1="50.0" y1="50.0" x2="83.3" y2="50.0"/></svg><button type="button" class="dg-node k-queue" style="left:16.7%;top:16.7%;--w:29.3%" aria-pressed="false"><span class="dg-name">Queue or event source</span><span class="dg-kind">Queue</span></button><button type="button" class="dg-node k-process" style="left:50.0%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">KEDA operator</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-service" style="left:50.0%;top:83.3%;--w:29.3%" aria-pressed="false"><span class="dg-name">HPA</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-service" style="left:83.3%;top:50.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Worker pods</span><span class="dg-kind">Service</span></button></div><p class="sr">Flow in order: 1, Queue or event source to KEDA operator; 2, KEDA operator to HPA; 3, HPA to Worker pods; 4, KEDA operator to Worker pods.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-queue" aria-hidden="true"></i>Queue</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Queue or event source <span class="dg-kt">Queue</span></dt><dd><span class="dg-k">What it does:</span> Kafka, SQS, RabbitMQ, Prometheus.</dd><dd><span class="dg-k">If it fails or is weak:</span> Credentials expire.</dd></div><div class="dg-item"><dt>KEDA operator <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Polls and activates.</dd><dd><span class="dg-k">If it fails or is weak:</span> Interval too slow.</dd></div><div class="dg-item"><dt>HPA <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Scales from one to many.</dd><dd><span class="dg-k">If it fails or is weak:</span> Max too high.</dd></div><div class="dg-item"><dt>Worker pods <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Consume the work.</dd><dd><span class="dg-k">If it fails or is weak:</span> Cold start.</dd></div></dl></figure>
+<h2 id="incident-fifty-workers-and-one-database">Incident: Fifty workers and one database</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A backlog caused KEDA to scale a consumer to 50 pods, which exhausted database connections.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>kubectl logs deploy/worker -n <span class="hljs-built_in">jobs</span> --<span class="hljs-built_in">tail</span>=2</span><span class="ln out">FATAL: remaining connection slots are reserved for non-replication superuser connections</span><span class="ln out">FATAL: remaining connection slots are reserved for non-replication superuser connections</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The database allowed 100 connections and each pod used five. The team capped the maximum at 12 pods, added a connection pooler, and made the backlog alert fire on age of the oldest message instead of on pod count.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Scaling to zero on a user facing path</li>
+<li>A maximum that exceeds what the downstream can bear</li>
+<li>Long lived queue credentials in the manifest</li>
+<li>A cooldown shorter than the cold start</li>
+<li>Scaling on CPU for a queue worker</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/k8s-autoscaling/keda-event-driven-and-scale-to-zero">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/k8s-autoscaling">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../vpa-and-right-sizing-requests/">Previous: VPA and right sizing requests</a> <a href="../karpenter-and-node-autoscaling-for-cost/">Next: Karpenter and node autoscaling for cost</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

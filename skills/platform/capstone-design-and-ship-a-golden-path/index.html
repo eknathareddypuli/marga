@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capstone: design and ship a golden path | Platform engineering | MARGA by EknathaLabs</title>
+<meta name="description" content="Bring the whole course together: define a golden path for a web service, build a scaffolder that validates a request and produces a catalog entry and policy-checked manifest, and plan its rollout.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/platform/capstone-design-and-ship-a-golden-path/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Capstone: design and ship a golden path | Platform engineering">
+<meta property="og:description" content="Bring the whole course together: define a golden path for a web service, build a scaffolder that validates a request and produces a catalog entry and policy-checked manifest, and plan its rollout.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/platform/capstone-design-and-ship-a-golden-path/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Capstone: design and ship a golden path | Platform engineering","item":"https://marga.eknathalabs.com/skills/platform/capstone-design-and-ship-a-golden-path/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Capstone: design and ship a golden path","description":"Bring the whole course together: define a golden path for a web service, build a scaffolder that validates a request and produces a catalog entry and policy-checked manifest, and plan its rollout and measures.","learningResourceType":"lesson","educationalLevel":"Advanced","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Platform engineering","url":"https://marga.eknathalabs.com/skills/platform/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Platform engineering</a></p><h1>Capstone: design and ship a golden path</h1><p class="lede">Bring the whole course together: define a golden path for a web service, build a scaffolder that validates a request and produces a catalog entry and policy-checked manifest, and plan its rollout and measures.</p><p class="small">9 minute lesson. Level: Advanced.</p></header>
+<article class="prose" id="prose"><p>This lesson is a design and build exercise. You will specify one golden path end to end, write a small scaffolder that validates a request and generates the files, check the result against policy, and plan how you would roll the path out and know it works. The code is a toy, but each part is a miniature of something a real platform does.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>How to turn a path specification into automation</li>
+<li>How to generate a catalog entry and a manifest from one request</li>
+<li>How to check the output against policy before it is created</li>
+<li>How to plan adoption and measures for the result</li>
+</ul>
+<h2 id="step-1-write-the-path-spec">Step 1: Write the path spec</h2>
+<p>Write one page that answers these questions for the path &quot;web service&quot;:</p>
+<ul>
+<li><strong>Who is it for?</strong> Product teams building stateless HTTP services</li>
+<li><strong>What do they get?</strong> Repository, pipeline, deployment manifest, catalog entry, dashboard and alerts</li>
+<li><strong>What is fixed?</strong> Base image, security checks, labels, resource limits</li>
+<li><strong>What can they change?</strong> Name, team, tier, replicas within a range, extra environment variables</li>
+<li><strong>What does support look like on and off the path?</strong></li>
+<li><strong>What does success look like?</strong> Time to first deploy under an hour and 90 percent of new services created through the path within two quarters</li>
+</ul>
+<h2 id="step-2-build-the-scaffolder">Step 2: Build the scaffolder</h2>
+<p>The script below validates a request, produces a catalog entry and a deployment manifest as Python structures, and runs the policy checks from earlier lessons. Real systems would write files and call APIs. Here you can read the logic in a few lines.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> json
+<span class="hljs-keyword">import</span> re
+
+TEAMS = {<span class="hljs-string">&quot;payments&quot;</span>, <span class="hljs-string">&quot;search&quot;</span>, <span class="hljs-string">&quot;platform&quot;</span>}
+TIERS = {<span class="hljs-string">&quot;critical&quot;</span>: (<span class="hljs-number">3</span>, <span class="hljs-number">10</span>), <span class="hljs-string">&quot;standard&quot;</span>: (<span class="hljs-number">2</span>, <span class="hljs-number">6</span>), <span class="hljs-string">&quot;experimental&quot;</span>: (<span class="hljs-number">1</span>, <span class="hljs-number">2</span>)}
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">validate</span>(<span class="hljs-params">req</span>):
+    errors = []
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> re.fullmatch(<span class="hljs-string">r&quot;[a-z][a-z0-9-]{2,29}&quot;</span>, req.get(<span class="hljs-string">&quot;name&quot;</span>, <span class="hljs-string">&quot;&quot;</span>)):
+        errors.append(<span class="hljs-string">&quot;name must be 3-30 lowercase letters, digits or hyphens&quot;</span>)
+    <span class="hljs-keyword">if</span> req.get(<span class="hljs-string">&quot;team&quot;</span>) <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> TEAMS:
+        errors.append(<span class="hljs-string">&quot;unknown team&quot;</span>)
+    tier = req.get(<span class="hljs-string">&quot;tier&quot;</span>)
+    <span class="hljs-keyword">if</span> tier <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> TIERS:
+        errors.append(<span class="hljs-string">&quot;tier must be one of &quot;</span> + <span class="hljs-string">&quot;, &quot;</span>.join(<span class="hljs-built_in">sorted</span>(TIERS)))
+    <span class="hljs-keyword">else</span>:
+        lo, hi = TIERS[tier]
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> lo &lt;= req.get(<span class="hljs-string">&quot;replicas&quot;</span>, lo) &lt;= hi:
+            errors.append(<span class="hljs-string">f&quot;replicas for <span class="hljs-subst">{tier}</span> must be <span class="hljs-subst">{lo}</span>-<span class="hljs-subst">{hi}</span>&quot;</span>)
+    <span class="hljs-keyword">return</span> errors
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">render</span>(<span class="hljs-params">req</span>):
+    catalog = {
+        <span class="hljs-string">&quot;kind&quot;</span>: <span class="hljs-string">&quot;Component&quot;</span>, <span class="hljs-string">&quot;name&quot;</span>: req[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-string">&quot;team-&quot;</span> + req[<span class="hljs-string">&quot;team&quot;</span>],
+        <span class="hljs-string">&quot;lifecycle&quot;</span>: <span class="hljs-string">&quot;production&quot;</span> <span class="hljs-keyword">if</span> req[<span class="hljs-string">&quot;tier&quot;</span>] != <span class="hljs-string">&quot;experimental&quot;</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;experimental&quot;</span>,
+        <span class="hljs-string">&quot;tier&quot;</span>: req[<span class="hljs-string">&quot;tier&quot;</span>], <span class="hljs-string">&quot;links&quot;</span>: [<span class="hljs-string">&quot;dashboard/&quot;</span> + req[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;runbook/&quot;</span> + req[<span class="hljs-string">&quot;name&quot;</span>]],
+    }
+    deploy = {
+        <span class="hljs-string">&quot;name&quot;</span>: req[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;replicas&quot;</span>: req.get(<span class="hljs-string">&quot;replicas&quot;</span>, TIERS[req[<span class="hljs-string">&quot;tier&quot;</span>]][<span class="hljs-number">0</span>]),
+        <span class="hljs-string">&quot;labels&quot;</span>: {<span class="hljs-string">&quot;owner&quot;</span>: <span class="hljs-string">&quot;team-&quot;</span> + req[<span class="hljs-string">&quot;team&quot;</span>], <span class="hljs-string">&quot;tier&quot;</span>: req[<span class="hljs-string">&quot;tier&quot;</span>]},
+        <span class="hljs-string">&quot;containers&quot;</span>: [{<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;app&quot;</span>, <span class="hljs-string">&quot;image&quot;</span>: <span class="hljs-string">&quot;registry.example/&quot;</span> + req[<span class="hljs-string">&quot;name&quot;</span>] + <span class="hljs-string">&quot;:latest&quot;</span>,
+                         <span class="hljs-string">&quot;resources&quot;</span>: {<span class="hljs-string">&quot;limits&quot;</span>: {<span class="hljs-string">&quot;memory&quot;</span>: <span class="hljs-string">&quot;512Mi&quot;</span>, <span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-string">&quot;500m&quot;</span>}}, <span class="hljs-string">&quot;run_as_root&quot;</span>: <span class="hljs-literal">False</span>}],
+    }
+    <span class="hljs-keyword">return</span> catalog, deploy
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">policy</span>(<span class="hljs-params">deploy</span>):
+    out = []
+    <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> deploy[<span class="hljs-string">&quot;containers&quot;</span>]:
+        <span class="hljs-keyword">if</span> c[<span class="hljs-string">&quot;image&quot;</span>].endswith(<span class="hljs-string">&quot;:latest&quot;</span>):
+            out.append(<span class="hljs-string">&quot;image tag latest is not allowed: pin a version&quot;</span>)
+        <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;limits&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> c[<span class="hljs-string">&quot;resources&quot;</span>]:
+            out.append(<span class="hljs-string">&quot;missing resource limits&quot;</span>)
+        <span class="hljs-keyword">if</span> c[<span class="hljs-string">&quot;run_as_root&quot;</span>]:
+            out.append(<span class="hljs-string">&quot;must not run as root&quot;</span>)
+    <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;owner&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> deploy[<span class="hljs-string">&quot;labels&quot;</span>]:
+        out.append(<span class="hljs-string">&quot;missing owner label&quot;</span>)
+    <span class="hljs-keyword">return</span> out
+
+req = {<span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;billing&quot;</span>, <span class="hljs-string">&quot;team&quot;</span>: <span class="hljs-string">&quot;payments&quot;</span>, <span class="hljs-string">&quot;tier&quot;</span>: <span class="hljs-string">&quot;standard&quot;</span>, <span class="hljs-string">&quot;replicas&quot;</span>: <span class="hljs-number">3</span>}
+errs = validate(req)
+<span class="hljs-keyword">if</span> errs:
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;REJECTED:&quot;</span>, errs)
+<span class="hljs-keyword">else</span>:
+    catalog, deploy = render(req)
+    problems = policy(deploy)
+    <span class="hljs-built_in">print</span>(json.dumps({<span class="hljs-string">&quot;catalog&quot;</span>: catalog[<span class="hljs-string">&quot;name&quot;</span>], <span class="hljs-string">&quot;owner&quot;</span>: catalog[<span class="hljs-string">&quot;owner&quot;</span>], <span class="hljs-string">&quot;policy_problems&quot;</span>: problems}, indent=<span class="hljs-number">2</span>))</code></pre></div>
+<p>Run it. The generated manifest uses a <code>latest</code> tag, so the policy check reports a problem. This is deliberate: the template has a bug, and the policy check is what finds it before a service is created. Fix the template to use a pinned version, rerun and confirm the problem list is empty.</p>
+<h2 id="step-3-extend-it">Step 3: Extend it</h2>
+<p>Try these extensions, one at a time:</p>
+<ol>
+<li>Reject a request whose replica count falls outside the tier&#39;s range, and test it.</li>
+<li>Add a check that rejects names already in an existing-services list.</li>
+<li>Add a <code>deprecation</code> field to the catalog entry that the path can set when a path version is retired.</li>
+<li>Add a function that takes a list of existing services and reports which are missing owner, dashboard or runbook entries.</li>
+<li>Write three tests: a good request, a bad name and an out-of-range replica count.</li>
+</ol>
+<h2 id="step-4-plan-the-rollout">Step 4: Plan the rollout</h2>
+<p>Write down a short plan:</p>
+<ul>
+<li><strong>Pilot:</strong> which two teams, with what success criteria</li>
+<li><strong>Waves:</strong> how you will group the remaining services</li>
+<li><strong>Migration kit:</strong> what you will offer so moving is cheap</li>
+<li><strong>Measures:</strong> time to first deploy, share of new services on the path, change failure rate and a developer satisfaction question</li>
+<li><strong>Support:</strong> who answers questions during the first month</li>
+<li><strong>Deprecation:</strong> what old route you will retire and by when</li>
+</ul>
+<h2 id="what-to-check">What to check</h2>
+<p>A good capstone has a one-page spec, a scaffolder that refuses bad input with clear messages, a policy check that catches an unsafe default, tests, and a rollout plan with dates and measures. Ask a colleague to try your path as a new user and time how long it takes them.</p>
+<figure class="dg" style="--rows:3"><figcaption class="dg-title">The capstone end to end</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="10.0" y1="50.0" x2="30.0" y2="16.7"/><line x1="30.0" y1="16.7" x2="50.0" y2="16.7"/><line x1="50.0" y1="16.7" x2="70.0" y2="50.0"/><line x1="70.0" y1="50.0" x2="90.0" y2="50.0"/><line x1="10.0" y1="50.0" x2="50.0" y2="83.3"/><line x1="90.0" y1="50.0" x2="50.0" y2="83.3"/></svg><button type="button" class="dg-node k-store" style="left:10.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Path specification</span><span class="dg-kind">Data store</span></button><button type="button" class="dg-node k-service" style="left:30.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Request</span><span class="dg-kind">Service</span></button><button type="button" class="dg-node k-security" style="left:50.0%;top:16.7%;--w:17.6%" aria-pressed="false"><span class="dg-name">Validate</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-process" style="left:70.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Generate</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-security" style="left:90.0%;top:50.0%;--w:17.6%" aria-pressed="false"><span class="dg-name">Policy check</span><span class="dg-kind">Security</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:83.3%;--w:17.6%" aria-pressed="false"><span class="dg-name">Rollout plan</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Path specification to Request; 2, Request to Validate; 3, Validate to Generate; 4, Generate to Policy check; 5, Path specification to Rollout plan; 6, Policy check to Rollout plan (feedback).</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-store" aria-hidden="true"></i>Data store</li><li><i class="dg-sw k-service" aria-hidden="true"></i>Service</li><li><i class="dg-sw k-security" aria-hidden="true"></i>Security</li><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Path specification <span class="dg-kt">Data store</span></dt><dd><span class="dg-k">What it does:</span> Who, what, fixed and flexible, success.</dd><dd><span class="dg-k">If it fails or is weak:</span> A spec nobody reads.</dd></div><div class="dg-item"><dt>Request <span class="dg-kt">Service</span></dt><dd><span class="dg-k">What it does:</span> Name, team, tier and replicas.</dd><dd><span class="dg-k">If it fails or is weak:</span> Too many questions.</dd></div><div class="dg-item"><dt>Validate <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Naming, team, tier and range checks.</dd><dd><span class="dg-k">If it fails or is weak:</span> Checks after creation.</dd></div><div class="dg-item"><dt>Generate <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Catalog entry and manifest.</dd><dd><span class="dg-k">If it fails or is weak:</span> Template with unsafe defaults.</dd></div><div class="dg-item"><dt>Policy check <span class="dg-kt">Security</span></dt><dd><span class="dg-k">What it does:</span> Image tag, limits, root and owner.</dd><dd><span class="dg-k">If it fails or is weak:</span> Policy not run in the template.</dd></div><div class="dg-item"><dt>Rollout plan <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Pilot, waves, kit and measures.</dd><dd><span class="dg-k">If it fails or is weak:</span> No dates or owners.</dd></div></dl></figure>
+<h2 id="incident-the-template-that-shipped-latest">Incident: The template that shipped latest</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A golden path template used an unpinned image tag. For a month, new services deployed whatever the newest image happened to be, and one release broke three services at once.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>platformctl lint template web-service</span><span class="ln out">FAIL image tag is latest in deploy/manifest.yaml</span><span class="ln out">FAIL no policy check in template pipeline</span><span class="ln out">(this is a simulated illustration, not a real incident)</span></code></pre></div>
+<p>The template had never been tested in CI, and its pipeline did not run the same policy as the cluster. The team added a CI job that generated a sample service and ran the full policy check, pinned the image tag in the template, and added an automatic pull request to update existing services.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Writing the template before the spec</li>
+<li>Skipping tests of the template itself</li>
+<li>Running policy only in the cluster, not at creation time</li>
+<li>Giving no plan for existing services</li>
+<li>Measuring only how many services use the template, not whether they are better off</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/platform/capstone-design-and-ship-a-golden-path">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/platform">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../adoption-migration-and-deprecation/">Previous: Adoption, migration and deprecation</a> </p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

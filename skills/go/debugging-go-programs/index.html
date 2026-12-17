@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging Go programs: panics, leaks, races and profiles | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read a Go stack trace, find goroutine leaks and races, and use pprof to see where time and memory go. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/debugging-go-programs/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Debugging Go programs: panics, leaks, races and profiles | Go for DevOps engineers">
+<meta property="og:description" content="Read a Go stack trace, find goroutine leaks and races, and use pprof to see where time and memory go. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/debugging-go-programs/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Debugging Go programs: panics, leaks, races and profiles | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/debugging-go-programs/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Debugging Go programs: panics, leaks, races and profiles","description":"Read a Go stack trace, find goroutine leaks and races, and use pprof to see where time and memory go.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT11M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>Debugging Go programs: panics, leaks, races and profiles</h1><p class="lede">Read a Go stack trace, find goroutine leaks and races, and use pprof to see where time and memory go.</p><p class="small">11 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>A Go service in production fails in a few characteristic ways: a panic with a stack trace, memory that grows until the process is killed, CPU that spikes, or requests that hang. Go ships with excellent diagnostic tools, and most of them work on a running process. Knowing the handful of commands turns a vague report into a specific line of code.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Read a panic and a goroutine dump</li>
+<li>Find goroutine leaks and deadlocks</li>
+<li>Profile CPU and memory with pprof</li>
+<li>Use the race detector and delve for deeper investigation</li>
+</ul>
+<h2 id="read-the-trace">Read the trace</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">panic: runtime error: invalid memory address or nil pointer dereference
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x4a1f3c]
+
+goroutine 33 [running]:
+main.(*Client).Fetch(0x0, {0xc000014080, 0x9})
+    /src/client.go:48 +0x1c
+main.handle(...)
+    /src/server.go:91</code></pre></div>
+<p>Read from the top: the first line says what happened, the first frame in your own code shows where (<code>client.go:48</code>), and the receiver value <code>0x0</code> shows the method was called on a nil pointer. Frames below show who called it. Most panics are nil pointers, out-of-range indexes, closed channels and nil map writes, each visible in that first line.</p>
+<h2 id="leaks-and-hangs">Leaks and hangs</h2>
+<p>If requests hang or memory grows, look at goroutines. Send <code>SIGQUIT</code> (Ctrl+backslash) to dump all stacks, or expose pprof:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">import</span> _ <span class="hljs-string">&quot;net/http/pprof&quot;</span>
+
+<span class="hljs-keyword">go</span> <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">()</span></span> { log.Println(http.ListenAndServe(<span class="hljs-string">&quot;127.0.0.1:6060&quot;</span>, <span class="hljs-literal">nil</span>)) }()</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">curl -s <span class="hljs-string">&quot;http://127.0.0.1:6060/debug/pprof/goroutine?debug=1&quot;</span> | <span class="hljs-built_in">head</span> -30</code></pre></div>
+<p>Thousands of goroutines at the same line, for example <code>chan send</code> or <code>select</code>, is a leak: something is waiting for a receiver or a cancellation that never comes. <code>all goroutines are asleep - deadlock!</code> means every goroutine is blocked, usually on a channel or a lock. Bind the pprof port to localhost and reach it through a port-forward, never expose it publicly.</p>
+<h2 id="profiling">Profiling</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">go tool pprof -http=:0 <span class="hljs-string">&quot;http://127.0.0.1:6060/debug/pprof/profile?seconds=30&quot;</span>   <span class="hljs-comment"># CPU</span>
+go tool pprof -http=:0 <span class="hljs-string">&quot;http://127.0.0.1:6060/debug/pprof/heap&quot;</span>                <span class="hljs-comment"># memory in use</span></code></pre></div>
+<p>The flame graph and <code>top</code> view show which functions use the most CPU or hold the most memory. For memory, compare two heap profiles taken some minutes apart (<code>-base</code>) to see what grows. Also check <code>GODEBUG=gctrace=1</code> for garbage-collection pressure, and the <code>runtime/metrics</code> or Prometheus Go collector for goroutine count, heap size and GC pauses on dashboards. Profile before guessing: the slow part is rarely where you expect.</p>
+<h2 id="races-and-the-debugger">Races and the debugger</h2>
+<p>The race detector (<code>go test -race</code>, or <code>go build -race</code> for a staging binary) reports two goroutines touching the same variable. Treat each report as a real bug. For logic errors, <strong>delve</strong> (<code>dlv debug</code>, <code>dlv test</code>, <code>dlv attach PID</code>) lets you set breakpoints and inspect variables, including goroutines. Add structured logging with request IDs, and in incidents capture a goroutine dump and a heap profile before restarting, because a restart destroys the evidence.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> A service restarts every night because memory grows. What two profiles do you capture, and what do you compare?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> Two heap profiles some time apart, and a goroutine dump. Compare them to see which allocations or goroutines grow.</p><p>Capture before restarting; compare to find growth.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Debugging Go programs: panics, leaks, races and... fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Read the trace</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Leaks and hangs</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Profiling</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Races and the debugger</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Read the trace to Leaks and hangs; 2, Leaks and hangs to Profiling; 3, Profiling to Races and the debugger.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Read the trace <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Read from the top: the first line says what happened, the first frame in your own code shows where (client.go:48), and the receiver value 0x0 shows the method was called...</dd><dd><span class="dg-k">If it fails or is weak:</span> Check the Common mistakes list below this diagram for what usually goes wrong here.</dd></div><div class="dg-item"><dt>Leaks and hangs <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> If requests hang or memory grows, look at goroutines.</dd><dd><span class="dg-k">If it fails or is weak:</span> Exposing pprof publicly.</dd></div><div class="dg-item"><dt>Profiling <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> The flame graph and top view show which functions use the most CPU or hold the most memory.</dd><dd><span class="dg-k">If it fails or is weak:</span> Guessing at performance without a profile.</dd></div><div class="dg-item"><dt>Races and the debugger <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> The race detector (go test -race, or go build -race for a staging binary) reports two goroutines touching the same variable.</dd><dd><span class="dg-k">If it fails or is weak:</span> Restarting before capturing a dump.</dd></div></dl></figure>
+<h2 id="incident-forty-thousand-goroutines">Incident: Forty thousand goroutines</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Memory in a webhook forwarder climbed 100 MB per hour until the pod was killed.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>curl -s <span class="hljs-string">&quot;http://127.0.0.1:6060/debug/pprof/goroutine?debug=1&quot;</span> | <span class="hljs-built_in">head</span> -4</span><span class="ln out">goroutine profile: total 40871</span><span class="ln out">40112 @ 0x43a2e6 0x4062b9 0x4057d5</span><span class="ln out">#	0x4057d4	main.forward+0x94	/src/forward.go:63</span></code></pre></div>
+<p>Each webhook started a goroutine that sent to an unbuffered results channel, but the receiver returned early on timeout, leaving the sender blocked forever. The fix used a buffered channel of size one and checked ctx.Done() in the sender. A goroutine-count alert was added to the dashboard so a repeat would be seen within an hour.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Restarting before capturing a dump</li>
+<li>Exposing pprof publicly</li>
+<li>Guessing at performance without a profile</li>
+<li>Ignoring race detector reports</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/debugging-go-programs">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../building-containers-and-cli-tools/">Previous: Building CLI tools and small container images</a> <a href="../configuration-logging-and-metrics-in-go-services/">Next: Configuration, logging and metrics in Go services</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

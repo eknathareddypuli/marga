@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP services, clients and JSON | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Build a small HTTP service with handlers, middleware, health endpoints and JSON, and call other services safely. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/http-services-and-json/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="HTTP services, clients and JSON | Go for DevOps engineers">
+<meta property="og:description" content="Build a small HTTP service with handlers, middleware, health endpoints and JSON, and call other services safely. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/http-services-and-json/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"HTTP services, clients and JSON | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/http-services-and-json/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HTTP services, clients and JSON","description":"Build a small HTTP service with handlers, middleware, health endpoints and JSON, and call other services safely.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT9M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>HTTP services, clients and JSON</h1><p class="lede">Build a small HTTP service with handlers, middleware, health endpoints and JSON, and call other services safely.</p><p class="small">9 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>Much operations work is an API: a webhook receiver, a metrics exporter, a small internal service that Kubernetes probes and other teams call. The Go standard library is enough to build these without a framework. This lesson shows the shape of a clean service: routing, JSON in and out, a health endpoint, a bit of middleware, and a client that behaves well.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Write handlers and route requests with http.ServeMux</li>
+<li>Encode and decode JSON with struct tags and validation</li>
+<li>Add middleware for logging and recovery</li>
+<li>Expose health endpoints and call other services with a tuned client</li>
+</ul>
+<h2 id="handlers-and-routing">Handlers and routing</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">mux := http.NewServeMux()
+mux.HandleFunc(<span class="hljs-string">&quot;GET /healthz&quot;</span>, <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">(w http.ResponseWriter, r *http.Request)</span></span> {
+    w.WriteHeader(http.StatusOK)
+    fmt.Fprintln(w, <span class="hljs-string">&quot;ok&quot;</span>)
+})
+mux.HandleFunc(<span class="hljs-string">&quot;GET /hosts/{name}&quot;</span>, getHost)
+mux.HandleFunc(<span class="hljs-string">&quot;POST /hosts&quot;</span>, createHost)</code></pre></div>
+<p>Since Go 1.22 the standard router understands methods and path variables like <code>{name}</code>, read with <code>r.PathValue(&quot;name&quot;)</code>. A handler receives the response writer and the request, and you set headers and status before writing the body. Return an appropriate code: 400 for bad input, 404 for missing, 500 for your own bugs.</p>
+<h2 id="json-in-and-out">JSON in and out</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">type</span> Host <span class="hljs-keyword">struct</span> {
+    Name <span class="hljs-type">string</span> <span class="hljs-string">`json:&quot;name&quot;`</span>
+    Port <span class="hljs-type">int</span>    <span class="hljs-string">`json:&quot;port&quot;`</span>
+}
+
+<span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">createHost</span><span class="hljs-params">(w http.ResponseWriter, r *http.Request)</span></span> {
+    r.Body = http.MaxBytesReader(w, r.Body, <span class="hljs-number">1</span>&lt;&lt;<span class="hljs-number">20</span>)
+    <span class="hljs-keyword">var</span> h Host
+    dec := json.NewDecoder(r.Body)
+    dec.DisallowUnknownFields()
+    <span class="hljs-keyword">if</span> err := dec.Decode(&amp;h); err != <span class="hljs-literal">nil</span> {
+        http.Error(w, <span class="hljs-string">&quot;bad json: &quot;</span>+err.Error(), http.StatusBadRequest)
+        <span class="hljs-keyword">return</span>
+    }
+    <span class="hljs-keyword">if</span> h.Name == <span class="hljs-string">&quot;&quot;</span> || h.Port &lt; <span class="hljs-number">1</span> || h.Port &gt; <span class="hljs-number">65535</span> {
+        http.Error(w, <span class="hljs-string">&quot;name and a valid port are required&quot;</span>, http.StatusBadRequest)
+        <span class="hljs-keyword">return</span>
+    }
+    w.Header().Set(<span class="hljs-string">&quot;Content-Type&quot;</span>, <span class="hljs-string">&quot;application/json&quot;</span>)
+    w.WriteHeader(http.StatusCreated)
+    _ = json.NewEncoder(w).Encode(h)
+}</code></pre></div>
+<p>Limit the body size, reject unknown fields if your API is strict, and validate the values, because decoding only checks the shape. Struct tags name the fields; <code>omitempty</code> skips empty ones.</p>
+<h2 id="middleware">Middleware</h2>
+<p>Middleware wraps a handler to add behaviour such as logging or panic recovery.</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">logging</span><span class="hljs-params">(next http.Handler)</span></span> http.Handler {
+    <span class="hljs-keyword">return</span> http.HandlerFunc(<span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">(w http.ResponseWriter, r *http.Request)</span></span> {
+        start := time.Now()
+        next.ServeHTTP(w, r)
+        log.Printf(<span class="hljs-string">&quot;%s %s %s&quot;</span>, r.Method, r.URL.Path, time.Since(start))
+    })
+}
+
+srv := &amp;http.Server{Addr: <span class="hljs-string">&quot;:8080&quot;</span>, Handler: logging(mux)}</code></pre></div>
+<p>Chain them for recovery, request IDs, authentication and metrics. Use structured logging (<code>log/slog</code>) so fields such as the request ID can be searched.</p>
+<h2 id="health-endpoints-and-clients">Health endpoints and clients</h2>
+<p>Expose two endpoints: <strong>liveness</strong> (<code>/healthz</code>, the process is not stuck) and <strong>readiness</strong> (<code>/readyz</code>, it can take traffic: database reachable, caches warm). Kubernetes probes use them. Keep liveness cheap and do not make it depend on the database, or a database blip will restart every pod.</p>
+<p>For outbound calls, reuse one <code>http.Client</code> (it pools connections), set <code>Timeout</code>, always close <code>resp.Body</code>, check the status code, and retry only idempotent requests with backoff and a limit. Never build a new client per request; it leaks connections and sockets.</p>
+<div class="predict"><p class="predict-q"><strong>Predict first.</strong> Liveness probes call the database. The database restarts for one minute. What happens to your pods?</p><label class="predict-l">Your guess<textarea rows="2" class="predict-guess" placeholder="Type what you expect, then reveal the answer."></textarea></label><button type="button" class="btn btn-primary" aria-expanded="false">Reveal the answer</button><div class="predict-out" hidden><p class="predict-ans"><strong>Answer:</strong> They fail liveness and are restarted, turning a short database blip into an outage. Keep liveness independent and use readiness for dependencies.</p><p>Probes encode what a failure means.</p></div></div>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How HTTP services, clients and JSON fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="12.5" y1="25.0" x2="37.5" y2="75.0"/><line x1="37.5" y1="75.0" x2="62.5" y2="25.0"/><line x1="62.5" y1="25.0" x2="87.5" y2="75.0"/></svg><button type="button" class="dg-node k-process" style="left:12.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Handlers and routing</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:37.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">JSON in and out</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-process" style="left:62.5%;top:25.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Middleware</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-client" style="left:87.5%;top:75.0%;--w:22.0%" aria-pressed="false"><span class="dg-name">Health endpoints and clients</span><span class="dg-kind">Client</span></button></div><p class="sr">Flow in order: 1, Handlers and routing to JSON in and out; 2, JSON in and out to Middleware; 3, Middleware to Health endpoints and clients.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-client" aria-hidden="true"></i>Client</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Handlers and routing <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Since Go 1.22 the standard router understands methods and path variables like {name}, read with r.PathValue(&quot;name&quot;).</dd><dd><span class="dg-k">If it fails or is weak:</span> No body size limit on requests.</dd></div><div class="dg-item"><dt>JSON in and out <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Limit the body size, reject unknown fields if your API is strict, and validate the values, because decoding only checks the shape.</dd><dd><span class="dg-k">If it fails or is weak:</span> Skipping validation after decoding.</dd></div><div class="dg-item"><dt>Middleware <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Middleware wraps a handler to add behaviour such as logging or panic recovery.</dd><dd><span class="dg-k">If it fails or is weak:</span> Creating a client per request.</dd></div><div class="dg-item"><dt>Health endpoints and clients <span class="dg-kt">Client</span></dt><dd><span class="dg-k">What it does:</span> Expose two endpoints: liveness (/healthz, the process is not stuck) and readiness (/readyz, it can take traffic: database reachable, caches warm).</dd><dd><span class="dg-k">If it fails or is weak:</span> Liveness probes that check dependencies.</dd></div></dl></figure>
+<h2 id="incident-a-fresh-client-for-each-request">Incident: A fresh client for each request</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>A collector service slowly ran out of sockets and began failing with connection errors.</p>
+</aside>
+<div class="code console"><button class="copy" type="button" aria-label="Copy commands">Copy commands</button><pre tabindex="0"><code class="hljs"><span class="ln out">dial tcp 10.2.4.7:443: connect: cannot assign requested address</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>ss -tan | grep -c TIME-WAIT</span><span class="ln out">61204</span><span class="ln cmd"><span class="ps" aria-hidden="true">$ </span>grep -n <span class="hljs-string">&quot;http.Client{&quot;</span> collector/*.go</span><span class="ln out">collector/fetch.go:31:	c := &amp;http.Client{}</span></code></pre></div>
+<p>Each fetch created a new client with its own transport, so connections were never reused and thousands sat in TIME-WAIT. The team created one shared client with a timeout and a tuned transport, closed response bodies in all code paths, and added a metric for open connections. Socket use dropped by 99 percent.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>No body size limit on requests</li>
+<li>Skipping validation after decoding</li>
+<li>Creating a client per request</li>
+<li>Liveness probes that check dependencies</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/http-services-and-json">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../context-timeouts-and-cancellation/">Previous: Context, timeouts and graceful shutdown</a> <a href="../testing-benchmarks-and-tooling/">Next: Testing, benchmarks and tooling</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>

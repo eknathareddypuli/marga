@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net 'sha256-hazjT3fwR0XhQB9pRq50ODtI2yFu9YRdSltIQOfrIU8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://abacus.jasoncameron.dev https://go.dev https://play.golang.org https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration, logging and metrics in Go services | Go for DevOps engineers | MARGA by EknathaLabs</title>
+<meta name="description" content="Read configuration from flags and environment, log with slog and expose Prometheus metrics so Go services are easy to run and observe. Free lesson with a quiz.">
+<link rel="canonical" href="https://marga.eknathalabs.com/skills/go/configuration-logging-and-metrics-in-go-services/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MARGA by EknathaLabs">
+<meta property="og:title" content="Configuration, logging and metrics in Go services | Go for DevOps engineers">
+<meta property="og:description" content="Read configuration from flags and environment, log with slog and expose Prometheus metrics so Go services are easy to run and observe. Free lesson with a quiz.">
+<meta property="og:url" content="https://marga.eknathalabs.com/skills/go/configuration-logging-and-metrics-in-go-services/">
+<meta property="og:image" content="https://marga.eknathalabs.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2B2E">
+<link rel="icon" href="../../../icon.svg" type="image/svg+xml">
+<script>
+(function(){try{var t=localStorage.getItem('ea.theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="stylesheet" href="../../../assets/app.css?v=4ceff022">
+<script src="../../../assets/a11y.js?v=4ceff022"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MARGA","item":"https://marga.eknathalabs.com/"},{"@type":"ListItem","position":2,"name":"Configuration, logging and metrics in Go services | Go for DevOps engineers","item":"https://marga.eknathalabs.com/skills/go/configuration-logging-and-metrics-in-go-services/"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Configuration, logging and metrics in Go services","description":"Read configuration from flags and environment, log with slog and expose Prometheus metrics so Go services are easy to run and observe.","learningResourceType":"lesson","educationalLevel":"Intermediate","isAccessibleForFree":true,"inLanguage":"en","timeRequired":"PT7M","isPartOf":{"@type":"Course","name":"Go for DevOps engineers","url":"https://marga.eknathalabs.com/skills/go/"},"provider":{"@type":"Organization","name":"EknathaLabs","url":"https://eknathalabs.com"}}</script>
+</head>
+<body class="standalone">
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="../../../"><img src="../../../icon.svg" alt="" width="26" height="26"><span><b>MARGA</b><span class="bn"> by EknathaLabs</span></span></a>
+  <nav class="topnav" aria-label="Site"><a href="../../../skills/">Skills</a><a href="../../../linux-labs/">Real Linux labs</a><a href="../../../plans/">30 and 100 day plans</a><a href="../../../cheatsheets/">Cheat sheets</a><a href="../../../errors/">Errors</a></nav>
+</div></header>
+<main class="wrap sheet-page" id="main">
+<header class="page-head"><p class="small"><a href="../../">All skills</a> / <a href="../">Go for DevOps engineers</a></p><h1>Configuration, logging and metrics in Go services</h1><p class="lede">Read configuration from flags and environment, log with slog and expose Prometheus metrics so Go services are easy to run and observe.</p><p class="small">7 minute lesson. Level: Intermediate.</p></header>
+<article class="prose" id="prose"><p>The code that runs your logic is only part of a production service. It must also accept configuration safely, explain itself in logs and expose numbers that tools can graph.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<ul>
+<li>Configuration with flags, environment and validation</li>
+<li>Structured logging with log/slog</li>
+<li>Metrics with the Prometheus client</li>
+<li>Health endpoints and redaction</li>
+</ul>
+<h2 id="configuration">Configuration</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">package</span> main
+
+<span class="hljs-keyword">import</span> (
+    <span class="hljs-string">&quot;flag&quot;</span>
+    <span class="hljs-string">&quot;fmt&quot;</span>
+    <span class="hljs-string">&quot;os&quot;</span>
+    <span class="hljs-string">&quot;time&quot;</span>
+)
+
+<span class="hljs-keyword">type</span> Config <span class="hljs-keyword">struct</span> {
+    Addr    <span class="hljs-type">string</span>
+    DSN     <span class="hljs-type">string</span>
+    Timeout time.Duration
+}
+
+<span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">load</span><span class="hljs-params">()</span></span> (Config, <span class="hljs-type">error</span>) {
+    c := Config{}
+    flag.StringVar(&amp;c.Addr, <span class="hljs-string">&quot;addr&quot;</span>, envOr(<span class="hljs-string">&quot;ADDR&quot;</span>, <span class="hljs-string">&quot;:8080&quot;</span>), <span class="hljs-string">&quot;listen address&quot;</span>)
+    flag.DurationVar(&amp;c.Timeout, <span class="hljs-string">&quot;timeout&quot;</span>, <span class="hljs-number">5</span>*time.Second, <span class="hljs-string">&quot;request timeout&quot;</span>)
+    flag.Parse()
+    c.DSN = os.Getenv(<span class="hljs-string">&quot;DATABASE_DSN&quot;</span>)
+    <span class="hljs-keyword">if</span> c.DSN == <span class="hljs-string">&quot;&quot;</span> {
+        <span class="hljs-keyword">return</span> c, fmt.Errorf(<span class="hljs-string">&quot;DATABASE_DSN is required&quot;</span>)
+    }
+    <span class="hljs-keyword">return</span> c, <span class="hljs-literal">nil</span>
+}
+
+<span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">envOr</span><span class="hljs-params">(k, d <span class="hljs-type">string</span>)</span></span> <span class="hljs-type">string</span> {
+    <span class="hljs-keyword">if</span> v := os.Getenv(k); v != <span class="hljs-string">&quot;&quot;</span> {
+        <span class="hljs-keyword">return</span> v
+    }
+    <span class="hljs-keyword">return</span> d
+}</code></pre></div>
+<p>Validate at start and fail fast with a clear message. Never log the DSN or any secret.</p>
+<h2 id="logging-with-slog">Logging with slog</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs">logger := slog.New(slog.NewJSONHandler(os.Stdout, &amp;slog.HandlerOptions{Level: slog.LevelInfo}))
+logger.Info(<span class="hljs-string">&quot;request&quot;</span>, <span class="hljs-string">&quot;request_id&quot;</span>, id, <span class="hljs-string">&quot;method&quot;</span>, r.Method, <span class="hljs-string">&quot;path&quot;</span>, r.URL.Path, <span class="hljs-string">&quot;status&quot;</span>, status, <span class="hljs-string">&quot;duration_ms&quot;</span>, ms)
+logger.Error(<span class="hljs-string">&quot;db query failed&quot;</span>, <span class="hljs-string">&quot;err&quot;</span>, err, <span class="hljs-string">&quot;request_id&quot;</span>, id)</code></pre></div>
+<p>JSON logs with stable keys can be searched and aggregated. Include a request ID in every line for a request and pass it through the context.</p>
+<h2 id="metrics-and-health">Metrics and health</h2>
+<div class="code"><button class="copy" type="button" aria-label="Copy code">Copy</button><pre tabindex="0"><code class="hljs"><span class="hljs-keyword">var</span> reqs = promauto.NewCounterVec(
+    prometheus.CounterOpts{Name: <span class="hljs-string">&quot;http_requests_total&quot;</span>, Help: <span class="hljs-string">&quot;Requests&quot;</span>},
+    []<span class="hljs-type">string</span>{<span class="hljs-string">&quot;method&quot;</span>, <span class="hljs-string">&quot;code&quot;</span>},
+)
+<span class="hljs-keyword">var</span> dur = promauto.NewHistogram(prometheus.HistogramOpts{Name: <span class="hljs-string">&quot;http_request_duration_seconds&quot;</span>, Buckets: prometheus.DefBuckets})
+
+http.Handle(<span class="hljs-string">&quot;/metrics&quot;</span>, promhttp.Handler())
+http.HandleFunc(<span class="hljs-string">&quot;/healthz&quot;</span>, <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">(w http.ResponseWriter, _ *http.Request)</span></span> { w.WriteHeader(<span class="hljs-number">200</span>) })</code></pre></div>
+<p>Keep metric labels low-cardinality: never use user IDs or full URLs. Separate <strong>liveness</strong> from <strong>readiness</strong> checks, and make readiness reflect dependencies such as the database.</p>
+<h2 id="how-the-parts-fit-together">How the parts fit together</h2>
+<p>The lesson in one picture: each box is a section of this lesson, in the order you meet it. Select a box to see what it does and the mistake that usually goes with it.</p>
+<figure class="dg" style="--rows:2"><figcaption class="dg-title">How Configuration, logging and metrics in Go services fits together</figcaption><div class="dg-stage"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line x1="16.7" y1="25.0" x2="50.0" y2="75.0"/><line x1="50.0" y1="75.0" x2="83.3" y2="25.0"/></svg><button type="button" class="dg-node k-process" style="left:16.7%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Configuration</span><span class="dg-kind">Step</span></button><button type="button" class="dg-node k-observe" style="left:50.0%;top:75.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Logging with slog</span><span class="dg-kind">Observability</span></button><button type="button" class="dg-node k-observe" style="left:83.3%;top:25.0%;--w:29.3%" aria-pressed="false"><span class="dg-name">Metrics and health</span><span class="dg-kind">Observability</span></button></div><p class="sr">Flow in order: 1, Configuration to Logging with slog; 2, Logging with slog to Metrics and health.</p><ul class="dg-legend" aria-label="Legend"><li><i class="dg-sw k-process" aria-hidden="true"></i>Step</li><li><i class="dg-sw k-observe" aria-hidden="true"></i>Observability</li><li><i class="dg-arrow" aria-hidden="true"></i>Numbered arrows show the order of the flow</li></ul><p class="dg-hint small">Select a component to see what it does and what happens when it fails. <button type="button" class="btn btn-quiet dg-flow-btn" aria-pressed="false">Show the flow</button></p><div class="dg-live" role="status" aria-live="polite"></div><dl class="dg-list"><div class="dg-item"><dt>Configuration <span class="dg-kt">Step</span></dt><dd><span class="dg-k">What it does:</span> Validate at start and fail fast with a clear message.</dd><dd><span class="dg-k">If it fails or is weak:</span> Free-text logs with no identifiers.</dd></div><div class="dg-item"><dt>Logging with slog <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> JSON logs with stable keys can be searched and aggregated.</dd><dd><span class="dg-k">If it fails or is weak:</span> Logging secrets or full connection strings.</dd></div><div class="dg-item"><dt>Metrics and health <span class="dg-kt">Observability</span></dt><dd><span class="dg-k">What it does:</span> Keep metric labels low-cardinality: never use user IDs or full URLs.</dd><dd><span class="dg-k">If it fails or is weak:</span> High-cardinality metric labels.</dd></div></dl></figure>
+<h2 id="incident-one-request-in-a-haystack">Incident: One request in a haystack</h2>
+<aside class="callout callout-incident"><div class="callout-title">Incident</div><p>Free-text logs made tracing a single failing request very slow.</p>
+</aside>
+<div class="code console"><pre tabindex="0"><code class="hljs"><span class="ln out">14:07:11 ERROR something went wrong</span><span class="ln out">14:07:11 INFO handled order</span><span class="ln out">14:07:12 ERROR something went wrong</span><span class="ln out">customer reported failure at 14:07, no request id to search for</span></code></pre></div>
+<p>The logs had no stable fields or identifiers, so engineers had to read thousands of lines. The team moved to structured logs with request IDs, returned the ID to clients in a header and made support quote it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Free-text logs with no identifiers</li>
+<li>High-cardinality metric labels</li>
+<li>Logging secrets or full connection strings</li>
+<li>One health check for liveness and readiness</li>
+</ul>
+</article>
+<p class="actions"><a class="btn btn-primary" href="../../../#/lesson/go/configuration-logging-and-metrics-in-go-services">Take the quiz and flashcards</a> <a class="btn btn-quiet" href="../../../#/module/go">Start from lesson 1</a></p>
+<p class="small">Lessons in the app unlock in order, so the quiz opens once the earlier lessons are done.</p>
+<p class="small"><a href="../debugging-go-programs/">Previous: Debugging Go programs: panics, leaks, races and profiles</a> <a href="../writing-kubernetes-clients-and-controllers-in-go/">Next: Writing Kubernetes clients and controllers in Go</a></p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><span>MARGA by EknathaLabs</span><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="../../../#/interview">Interview questions</a><p class="foot-promise">Free · No login · No ads · No cookies</p></div></footer>
+</body>
+</html>
