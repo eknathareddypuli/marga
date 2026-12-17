@@ -294,14 +294,23 @@ window.MargaR66 = function (A) {
     if (window.caches && caches.keys) p.push(caches.keys().then(function (ks) { var k = ks.filter(function (x) { return /^marga-/.test(x); })[0]; if (!k) return null; return caches.open(k).then(function (c) { return c.keys(); }).then(function (r) { o.files = r.length; }); }));
     if (navigator.storage && navigator.storage.estimate) p.push(navigator.storage.estimate().then(function (es) { o.mb = Math.round((es.usage || 0) / 1048576); }));
     if (navigator.storage && navigator.storage.persisted) p.push(navigator.storage.persisted().then(function (v) { o.persisted = v; }));
+    if (o.ctl) p.push(new Promise(function (res) {
+      var done = false, fin = function (m) { if (done) return; done = true; navigator.serviceWorker.removeEventListener('message', on); if (m && m.type === 'status') { o.total = m.total; o.cached = m.cached; } res(); };
+      var on = function (ev) { fin(ev.data); };
+      navigator.serviceWorker.addEventListener('message', on);
+      try { navigator.serviceWorker.controller.postMessage({ type: 'status' }); } catch (x) { fin(); }
+      setTimeout(fin, 2000);
+    }));
     Promise.all(p.map(function (x) { return x.catch(function () { return null; }); })).then(function () { cb(o); });
   }
   function offlineHtml(o) {
-    var ready = o.ctl && o.files, t;
+    var ready = o.ctl && o.files && (!o.total || o.cached >= o.total), t, part = o.ctl && o.total && o.cached < o.total;
     if (!o.sw) t = 'This browser cannot save MARGA for offline use. Lessons still load while you are online.';
     else if (ready) t = 'Ready offline. ' + plural(o.files, 'file') + ' saved' + (o.mb ? ', about ' + o.mb + ' MB in total including your progress' : '') + '. You can turn off your connection and keep learning.';
+    else if (part) t = 'Saving the rest in the background: ' + o.cached + ' of ' + o.total + ' files so far. The lessons you have opened already work offline. Keep the app open on a good connection to finish.';
     else t = 'Not ready yet. The offline copy downloads in the background on the first visit. Keep this page open for a minute, then check again.';
     return '<p class="inst-state ' + (ready ? 'ok' : 'wait') + '"><b>' + (ready ? 'Offline: ready' : 'Offline: not ready yet') + '</b> ' + e(t) + '</p>' +
+      (part ? '<p><button type="button" class="btn btn-quiet" data-act="inst-warm">Save everything for offline now</button></p>' : '') +
       '<p class="small">To prove it, switch on airplane mode and reload this page. It should open.</p>' +
       (navigator.storage && navigator.storage.persist ? '<p><button type="button" class="btn btn-quiet" data-act="inst-persist">' + (o.persisted ? 'Progress is protected on this device' : 'Protect my progress from automatic clean-up') + '</button></p>' : '') +
       '<p class="small">Progress lives in this browser only. To move it to another device, use a <a href="#/progress">transfer code</a>.</p>';
@@ -314,6 +323,11 @@ window.MargaR66 = function (A) {
   }
   A.addRoute(/^\/install$/, installView);
   A.onAct('inst-go', function () { if (!deferred) { A.route(); return; } var d = deferred; deferred = null; d.prompt(); if (d.userChoice) d.userChoice.then(function () { A.route(); }); });
+  A.onAct('inst-warm', function () {
+    try { if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'warm' }); } catch (x) { /* ignore */ }
+    A.toast('Saving in the background. Open this page again in a minute to check.');
+    setTimeout(function () { if (/^#\/install/.test(location.hash)) A.route(); }, 8000);
+  });
   A.onAct('inst-persist', function () {
     if (!navigator.storage || !navigator.storage.persist) return;
     navigator.storage.persist().then(function (ok) { A.toast(ok ? 'Done. Your browser will keep MARGA data unless you clear it yourself.' : 'Your browser did not allow it. Use a transfer code to keep a backup.'); A.route(); });
