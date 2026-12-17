@@ -2,7 +2,7 @@
 company: Facebook
 year: 2021
 area: Network and DNS
-modules: networking, cloud, sre, aiops, baremetal, aiops-practice, k8s-dr, cloud-networking
+modules: networking, cloud, sre, aiops, baremetal, aiops-practice, k8s-dr, cloud-networking, fleet-os-lifecycle
 source: Meta engineering | https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/
 what: In October 2021 Facebook, Instagram and WhatsApp were unreachable for about six hours. Even internal tools and badge access stopped working, which slowed recovery.
 cause: A maintenance command to assess backbone capacity unintentionally disconnected the data centers from each other. A bug in the audit tool failed to stop it. DNS servers saw that they could not reach the data centers and withdrew their BGP routes, so the outside world could no longer find Facebook.
@@ -46,7 +46,7 @@ lesson: Make deletion reversible, validate script input, and practise restoring 
 company: Knight Capital Group
 year: 2012
 area: Deployment and release
-modules: cicd, sre, ansible, argocd, aiops, aiops-practice, platform, leadership, reliability-practice, policy-as-code
+modules: cicd, sre, ansible, argocd, aiops, aiops-practice, platform, leadership, reliability-practice, policy-as-code, golden-images
 source: SEC administrative order | https://www.sec.gov/files/litigation/admin/2013/34-70694.pdf
 what: On 1 August 2012 a trading firm lost about 440 million dollars in roughly 45 minutes when its systems sent a flood of unintended orders.
 cause: A new feature was deployed by hand to eight servers, but one server was missed. A flag reused from older code activated unused code on that server. There was no kill switch, and alerts were not acted on.
@@ -57,7 +57,7 @@ lesson: Automate and verify deployments, remove dead code, and give operators a 
 company: CrowdStrike
 year: 2024
 area: Deployment and release
-modules: cicd, linux, sre, ansible, argocd, platform, reliability-practice, infra-design, k3s-edge
+modules: cicd, linux, sre, ansible, argocd, platform, reliability-practice, infra-design, k3s-edge, golden-images, fleet-os-lifecycle
 source: CrowdStrike root cause analysis | https://www.crowdstrike.com/wp-content/uploads/2024/08/Channel-File-291-Incident-Root-Cause-Analysis-08.06.2024.pdf
 what: On 19 July 2024 a security update caused millions of Windows computers to crash and fail to restart. Airlines, hospitals and banks were disrupted worldwide.
 cause: A content update defined a template with more input fields than the sensor code expected. The mismatch caused an out-of-bounds memory read in a kernel driver. The update went to all customers at once, and validation did not catch the mismatch.

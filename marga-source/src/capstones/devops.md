@@ -85,3 +85,25 @@ check:
 - Nothing in the code contains a credential.
 - You can explain what `must be replaced` means before you apply it.
 stretch: Add a policy check that fails a plan which opens SSH to the whole internet.
+
+## Build and roll out a hardened image to 200 servers
+level: Advanced
+hours: 10
+modules: golden-images, baremetal, fleet-os-lifecycle
+summary: Build, test, sign and release a hardened server image, then roll it out to 200 servers across 3 racks in waves with a rollback ready.
+goal: Replace the operating system on 200 servers without an outage and prove that a bad image would have been stopped.
+build: An image template, hardening rules, an automated test suite, a signed release with a software bill of materials, a wave plan by rack and a rollback runbook.
+steps:
+- Write an image template that pins the base image by digest, applies hardening rules and records an image version.
+- Add tests that must pass before release: configuration conformance, a vulnerability scan and an application smoke test.
+- Sign the image, publish a software bill of materials and move it from candidate to stable only when every test passes.
+- Plan waves across 3 racks of about 67 servers each: one canary host first, then one rack at a time, with one rack never holding all of a service.
+- Define health gates for each wave, such as error rate and boot success, and a rule that stops the rollout when a gate fails.
+- Roll out the first wave in a test environment, then simulate a bad image by skipping one test and show that the gate stops the rollout.
+- Write a rollback runbook that returns hosts to the last stable image and record how long it takes.
+check:
+- Every image has a version, a signature and a software bill of materials.
+- A failing smoke test blocks promotion, and you have a recorded example.
+- No wave touches more than one rack and no service loses all its hosts at once.
+- You can roll back one wave in the time your runbook states.
+stretch: Add a drift check that reports any host not running the stable image and opens a ticket for it.
