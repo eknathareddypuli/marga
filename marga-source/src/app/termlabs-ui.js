@@ -5,7 +5,7 @@ window.MargaTermLabs = function (A) {
 'use strict';
 var D = A.D, view = A.view, $ = A.$, e = A.e, plural = A.plural, LABS = D.termlabs || [];
 var ENGINE = ['term-fs.js', 'term-parse.js', 'term-exec.js', 'term-cmds.js', 'term-text.js', 'term-awk.js', 'term-jq.js', 'term-sys.js', 'term-net.js', 'term-k8s.js', 'term-docker.js', 'term-cloud.js', 'term-iac.js', 'term-helm.js', 'term-infra.js', 'term-hw.js', 'term-labs.js'];
-var STAGES = ['linux', 'bash', 'networking', 'python', 'kubernetes', 'docker', 'cloud', 'terraform', 'helm', 'virtualization', 'storage', 'sql-ops', 'gpu-serving', 'openstack', 'baremetal', 'service-mesh', 'multi'];
+var STAGES = ['linux', 'bash', 'networking', 'python', 'kubernetes', 'docker', 'cloud', 'terraform', 'helm', 'virtualization', 'storage', 'sql-ops', 'gpu-serving', 'openstack', 'baremetal', 'service-mesh', 'golden-images', 'fleet-os-lifecycle', 'multi'];
 var BANNER = '<strong>This is a simulation.</strong> The terminal is a program written for MARGA that imitates a Linux shell, a small network, a few services, a Kubernetes cluster, a Docker engine, and a small cloud account with imitations of the aws and az commands. It is not a real kernel, a real network, a real cluster or a real Docker, and the output of real tools can differ in the details. Python labs run real Python (Pyodide) in your browser. Nothing you type leaves your device.';
 function bag() { var s = A.state(); if (!s.tl || typeof s.tl !== 'object' || Array.isArray(s.tl)) s.tl = {}; return s.tl; }
 function find(id) { for (var i = 0; i < LABS.length; i++) if (LABS[i].id === id) return LABS[i]; return null; }
@@ -264,7 +264,7 @@ async function runChecks() {
   var html = '<div class="drill-res ' + (all ? 'ok' : 'no') + '"><p><strong>' + (all ? 'All checks passed.' : pass + ' of ' + rs.length + ' checks passed.') + '</strong></p>' + resultsHtml(rs) + '</div>';
   if (all) {
     var b = bag(), first = !b[cur.lab.id] || !b[cur.lab.id].d;
-    b[cur.lab.id] = { d: (b[cur.lab.id] && b[cur.lab.id].d) || new Date().toISOString().slice(0, 10), h: cur.hintsShown, s: cur.solShown ? 1 : 0 };
+    b[cur.lab.id] = { l: A.dayKey(), d: (b[cur.lab.id] && b[cur.lab.id].d) || new Date().toISOString().slice(0, 10), h: cur.hintsShown, s: cur.solShown ? 1 : 0 };
     if (first) { A.markActive(); A.save(); A.renderChrome(); A.setNav(view.nav); }
     var took = cur.hardMode && cur.t0 ? '<p><strong>Fixed again without hints in ' + Math.max(1, Math.round((Date.now() - cur.t0) / 1000)) + ' seconds.</strong></p>' : '';
     html += took + '<p class="actions"><button type="button" class="btn btn-quiet" data-act="tl-break">Break it again</button><button type="button" class="btn btn-quiet" id="tl-replay" data-act="tl-replay">Watch a replay</button></p><div class="tl-explain"><h3>What this lab showed</h3><p>' + plain(cur.lab.explain) + '</p></div>' +
