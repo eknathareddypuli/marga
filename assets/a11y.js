@@ -5,6 +5,7 @@
 var KEY = 'ea.a11y';
 var OPTIONS = [
   { id: 'theme', label: 'Colour theme', values: [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']], def: 'auto' },
+  { id: 'look', label: 'Look (Paper, Terminal and Midnight set light or dark for you)', values: [['standard', 'Standard'], ['paper', 'Paper: warm light'], ['terminal', 'Terminal: green on black'], ['midnight', 'Midnight: deep violet']], def: 'standard' },
   { id: 'read', label: 'Reading mode', values: [['off', 'Off'], ['on', 'On: narrow column, larger text, no side panels']], def: 'off' },
   { id: 'fs', label: 'Text size', values: [['100', 'Standard'], ['115', 'Large'], ['130', 'Larger'], ['150', 'Largest']], def: '100' },
   { id: 'font', label: 'Font', values: [['default', 'Standard'], ['atkinson', 'Atkinson Hyperlegible'], ['dyslexic', 'OpenDyslexic']], def: 'default' },
@@ -37,7 +38,8 @@ function sysTheme() { try { return matchMedia('(prefers-color-scheme: dark)').ma
 function apply(s) {
   var h = document.documentElement;
   OPTIONS.forEach(function (o) { if (o.id === 'theme') return; if (s[o.id] === o.def) h.removeAttribute('data-a-' + o.id); else h.setAttribute('data-a-' + o.id, s[o.id]); });
-  h.setAttribute('data-theme', s.theme === 'auto' ? sysTheme() : s.theme);
+  var base = s.theme === 'auto' ? sysTheme() : s.theme; if (s.look === 'paper') base = 'light'; else if (s.look === 'terminal' || s.look === 'midnight') base = 'dark';
+  h.setAttribute('data-theme', base);
 }
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (cur.theme === 'auto') apply(cur); }); } catch (x3) { /* ignore */ }
 function persist() {

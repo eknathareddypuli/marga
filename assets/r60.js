@@ -57,7 +57,7 @@ window.MargaR60 = function (A) {
 
   function offlineText() {
     if (!('serviceWorker' in navigator)) return 'Offline use needs a browser with service workers.';
-    return navigator.serviceWorker.controller ? 'Ready offline: every lesson, quiz and cheat sheet is saved in this browser. You can disconnect now.' : 'Offline copy is downloading in the background. Keep this page open for a minute on your first visit.';
+    return navigator.serviceWorker.controller ? 'Offline: lessons you open are saved in this browser, and the rest finishes saving in the background. The Install page shows progress.' : 'Offline copy is downloading in the background. Keep this page open for a minute on your first visit.';
   }
   function progressExtra() {
     var host = document.querySelector('.modbars'); if (!host || $('#r60-transfer')) return;

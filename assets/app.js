@@ -291,6 +291,8 @@ function renderChrome() {
   var st = streaks();
   $('#chrome').innerHTML =
     '<div class="utilbar"><div class="wrap utilbar-in"><span class="util-promise">Free \u00b7 No login \u00b7 No ads \u00b7 No cookies</span>' +
+    (D.counter ? '<button class="visitors vpill" id="visitors" type="button" data-vpill aria-expanded="false" aria-controls="vpanel" aria-label="Visits, anonymous count. Open for details." hidden><span class="vp-n"></span><span class="vp-s" aria-hidden="true"></span></button>' +
+    '<div class="vpanel" id="vpanel" role="note" hidden><b>Anonymous visit count</b><span>Counts visits only. No cookies, no names, and nothing from your progress is sent.</span><span class="vp-today">Visitors today: \u2014</span></div>' : '') +
     '</div></div>' +
     '<header class="topbar"><div class="wrap topbar-in">' +
     '<a class="brand" href="#/" aria-label="MARGA home"><img src="icon.svg" alt="" width="26" height="26"><span><b>MARGA</b></span></a>' +
@@ -318,7 +320,7 @@ function renderChrome() {
     '<a href="cheatsheets/">Printable cheat sheets</a><a href="packs/">PDF packs</a><a href="#/studio">Studio</a><a href="#/tour">Take the tour</a><a href="https://interviewhub.eknathalabs.com" target="_blank" rel="noopener">InterviewHub</a><a href="https://kubedrill.eknathalabs.com" target="_blank" rel="noopener">KubeDrill<span class="sr"> (opens in a new tab)</span></a><a href="https://aatakode.eknathalabs.com" target="_blank" rel="noopener">AataKode<span class="sr"> (opens in a new tab)</span></a><a href="https://hopbyhop.eknathalabs.com" target="_blank" rel="noopener">Hop by Hop<span class="sr"> (opens in a new tab)</span></a><a href="https://db.eknathalabs.com" target="_blank" rel="noopener">DB Encyclopedia<span class="sr"> (opens in a new tab)</span></a><a href="#/interview">Interview questions</a><a href="#/practice">Practice</a><a href="#/glossary">Glossary</a><a href="#/terminal-labs">Terminal labs</a><a href="#/badges">Badges</a><a href="#/license">Open content license</a>' +
     '<span class="foot-note">Progress is saved in this browser only.</span>' +
     '<p class="foot-proof">' + plural(Object.keys(LES).length, 'lesson') + ' and ' + plural((D.games || []).length, 'game') + ', free, and they work offline once loaded.' +
-    (D.counter ? ' <span class="visitors" id="visitors" role="status" aria-label="Visitor count" hidden></span>' : '') + '</p>' +
+    '</p>' +
     '<p class="foot-promise">Free \u00b7 No login \u00b7 No ads \u00b7 No cookies</p><p class="small foot-ver">Version ' + siteVer() + '</p></div></footer>';
   if (window.MargaCounter && D.counter) MargaCounter.rebind('#visitors');
 }
@@ -579,7 +581,7 @@ function homeView() {
   var nCases = (D.cases || []).length, nArch = (D.arch || []).length, nDrills = (D.drills || []).length, nIv = (IV || []).length, nEx = (window.MARGA_EXPLAINERS || []).length;
   var stats = [[MODS.length, 'skills'], [(D.vmlabs || []).length, 'real Linux labs'], [t.total, 'lessons with checks'], [nCases, 'real incidents']].map(function (x) { return '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('');
   var TL = [['09:37', 'An engineer runs a command to remove a few servers.'], ['09:37', 'A mistyped input removes far more than intended.', 1], ['After', 'The index and placement subsystems stop serving requests.'], ['Midday', 'A full restart takes much longer than expected.'], ['About four hours', 'S3 is fully back.']];
-  var tools = [['#/subnet', 'Subnet and CIDR', 'Split networks, plan VLSM, merge routes.'], ['#/playground/yaml', 'YAML playground', 'Find errors and risky Kubernetes settings.'], ['#/playground/python', 'Python playground', 'Run Python with built-in tests.'], ['#/playground/go', 'Go playground', '50 Go exercises run on the Go Playground.'], ['#/playground/hcl', 'Terraform playground', '50 HCL exercises checked in the browser.'], ['#/playground/sql', 'SQL for SREs', '50 SQL exercises on a real SQLite engine.'], ['#/explainers', 'Animated explainers', 'DNS, TLS, pods, rolling updates and more.'], ['#/skill-lab', 'Skill-writing lab', 'Write a SKILL.md and check its header, description, size and safety.']];
+  var tools = [['#/subnet', 'Subnet and CIDR', 'Split networks, plan VLSM, merge routes.'], ['#/playground/yaml', 'YAML playground', 'Find errors and risky Kubernetes settings.'], ['#/playground/python', 'Python playground', 'Run Python with built-in tests.'], ['#/playground/go', 'Go playground', '50 Go exercises run on the Go Playground.'], ['#/playground/hcl', 'Terraform playground', '50 HCL exercises checked in the browser.'], ['#/playground/sql', 'SQL for SREs', '50 SQL exercises on a real SQLite engine.'], ['#/explainers', 'Animated explainers', 'DNS, TLS, pods, rolling updates and more.'], ['#/skill-lab', 'Skill-writing lab', 'Write a SKILL.md and check its header, description, size and safety.'], ['#/design-review', 'Design review', 'Read a design and mark which points are real flaws.'], ['#/prove', 'Prove it', 'Solve three terminal labs with no solution shown and keep a dated record.']];
   view.html =
     '<section class="hero hero2"><div class="wrap hero-grid2">' +
     '<div class="hero-copy">' + (meGet().n ? meGreet() : '') + '<div class="hero-mark" lang="te" aria-hidden="true">మార్గ</div><h1>Learn to fix production before production breaks.</h1>' +
@@ -1306,7 +1308,7 @@ function importText(text) {
             }
           };
           if (o.iv && typeof o.iv === 'object' && !Array.isArray(o.iv)) fill(S.iv, o.iv);
-          ['cs', 'dr', 'fc', 'dc', 'py', 'lab', 'wk', 'cap', 'gm', 'bd', 'tl', 'wgt', 'pl', 'pz', 'sr', 'fx', 'lg', 'cm', 'wi', 'sp', 'pos', 'bp', 'rl', 'wu', 'last', 'vis'].forEach(function (key) {
+          ['cs', 'dr', 'fc', 'dc', 'py', 'lab', 'wk', 'cap', 'gm', 'bd', 'tl', 'wgt', 'pl', 'pz', 'sr', 'fx', 'lg', 'cm', 'wi', 'sp', 'pos', 'bp', 'rl', 'wu', 'last', 'vis', 'r70'].forEach(function (key) {
             if (o[key] && typeof o[key] === 'object' && !Array.isArray(o[key])) { S[key] = S[key] || {}; fill(S[key], o[key]); }
           });
           if (Array.isArray(o.mock)) S.mock = (S.mock || []).concat(o.mock).slice(-20);
@@ -1708,6 +1710,9 @@ if (typeof window.MargaR65 === "function") window.MargaR65(api);
 if (typeof window.MargaR66 === "function") window.MargaR66(api);
 if (typeof window.MargaR67 === "function") window.MargaR67(api);
 if (typeof window.MargaR68 === "function") window.MargaR68(api);
+if (typeof window.MargaR70 === "function") window.MargaR70(api);
+if (typeof window.MargaR71 === "function") window.MargaR71(api);
+if (typeof window.MargaR73 === "function") window.MargaR73(api);
 if (typeof window.MargaTour === "function") window.MargaTour(api);
 if (typeof window.MargaGuru === "function") window.MargaGuru(api);
 if (typeof window.MargaJourney === "function") window.MargaJourney(api);
@@ -1750,8 +1755,8 @@ visitors();
 if (!meGet().n) meDialog(null, true);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW && !reloaded) { var go = function () { reloaded = true; location.reload(); }; if (typeof window.MargaR70Update === 'function') window.MargaR70Update(go); else go(); } });
   window.addEventListener('load', function () { var cn = navigator.connection; if (cn && cn.saveData) return; setTimeout(function () { loadAll().catch(function () { /* loads on demand instead */ }); }, 4000); });
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { try { r.update(); } catch (x) { /* ignore */ } }).catch(function () { /* offline cache is optional */ }); });
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { try { r.update(); } catch (x) { /* ignore */ } var cn = navigator.connection; if (!(cn && (cn.saveData || /(^|-)2g$/.test(cn.effectiveType || '')))) navigator.serviceWorker.ready.then(function (rr) { setTimeout(function () { try { if (rr.active) rr.active.postMessage({ type: 'warm' }); } catch (x) { /* ignore */ } }, 3000); }); }).catch(function () { /* offline cache is optional */ }); });
 }
 })();
